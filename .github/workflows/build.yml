@@ -22,8 +22,9 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules "$AGENT_TOOLSDIRECTORY" || true
           sudo docker image prune --all --force >/dev/null 2>&1 || true
           sudo swapoff -a || true
-          sudo fallocate -l 12G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon /swapfile2
-          free -h; df -h /
+          # Swap goes on the runner's second disk (/mnt), so the build keeps the main disk.
+          sudo fallocate -l 12G /mnt/swapfile2 && sudo chmod 600 /mnt/swapfile2 && sudo mkswap /mnt/swapfile2 >/dev/null && sudo swapon /mnt/swapfile2
+          free -h; df -h / /mnt
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -77,7 +78,8 @@ jobs:
           chmod +x gradlew
           # Memory limits that fit the 7 GB machine: one Gradle JVM, Kotlin compiled inside it,
           # two workers at a time.
-          ./gradlew :app:assembleFullDebug --build-cache --no-daemon --max-workers=2 \
+          # -PlivetvTestBuild=true: one APK for every device instead of three (less disk, faster).
+          ./gradlew :app:assembleFullDebug --build-cache --no-daemon --max-workers=2 -PlivetvTestBuild=true \
             -Dorg.gradle.jvmargs="-Xmx8g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             -Pkotlin.compiler.execution.strategy=in-process \
             -Pkotlin.incremental=false
@@ -85,7 +87,7 @@ jobs:
       - name: Show memory and disk after the build
         if: always()
         run: |
-          free -h; df -h /
+          free -h; df -h / /mnt
 
       - name: Name the APK
         run: |
