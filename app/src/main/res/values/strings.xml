@@ -3750,6 +3750,9 @@
     <string name="nachos_problem_no_addon_url">This add-on has no address set in the dashboard.</string>
     <string name="nachos_problem_other">Not connected (%1$s).</string>
     <string name="nachos_source_iptv_ready">In Live TV</string>
+    <string name="nachos_source_iptv_channels">In Live TV · %1$d channels</string>
+    <string name="nachos_source_iptv_loading">In Live TV · loading channels…</string>
+    <string name="nachos_source_iptv_guide_problem">TV guide not loaded: %1$s</string>
     <string name="nachos_problem_iptv_error">The IPTV provider did not send channels. Check the address and login in the dashboard.</string>
     <string name="nachos_problem_iptv_add_failed">This IPTV source could not be added.</string>
     <string name="nachos_nav_live_tv">Live TV</string>

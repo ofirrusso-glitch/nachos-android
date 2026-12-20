@@ -266,6 +266,7 @@ class LiveTvRepository @Inject constructor(
             )
         }
         val guideId = addGuideForNewPlaylist(id, name.ifBlank { statusText(R.string.iptv_settings_support_playlist_fallback) }, epgUrl)
+        setNewGuideUserAgent(guideId, userAgent)
         scope.launch { refreshInternal(forcePlaylists = false, forceEpg = false, forceIds = setOfNotNull(id, guideId)) }
         return id
     }
@@ -276,6 +277,13 @@ class LiveTvRepository @Inject constructor(
      * link was given. The same link as a guide already added: that guide is switched on for the
      * new playlist (it is already, unless every other playlist has it off) and no copy is made.
      */
+    /** A user agent given with a new playlist is used for the guide added with it too (if it has none). */
+    private suspend fun setNewGuideUserAgent(guideId: String?, userAgent: String) {
+        val ua = userAgent.trim()
+        if (guideId == null || ua.isEmpty()) return
+        prefs.updateEpgSources { list -> list.map { if (it.id == guideId && it.userAgent.isBlank()) it.copy(userAgent = ua) else it } }
+    }
+
     private suspend fun addGuideForNewPlaylist(playlistId: String, playlistName: String, epgUrl: String): String? {
         val url = PlaylistSource.tidyLink(epgUrl)
         if (url.isBlank()) return null
@@ -358,7 +366,8 @@ class LiveTvRepository @Inject constructor(
         importLive: Boolean = true,
         epgUrl: String = "",
         backupHosts: List<String> = emptyList(),
-        sportsOnly: Boolean = false
+        sportsOnly: Boolean = false,
+        userAgent: String = ""
     ): String {
         val id = UUID.randomUUID().toString()
         // Accept a pasted full link: keep just the server, and take the login from it if needed.
@@ -371,6 +380,7 @@ class LiveTvRepository @Inject constructor(
                 xtreamServer = PlaylistSource.cleanXtreamServer(server),
                 xtreamUsername = user, xtreamPassword = pass,
                 xtreamBackupHosts = backupHosts,
+                userAgent = userAgent.trim(),
                 sportsOnly = sportsOnly,
                 importVod = importVod,
                 importLive = importLive
@@ -378,6 +388,7 @@ class LiveTvRepository @Inject constructor(
         }
         XtreamHostRouting.update(prefs.currentPlaylists())
         val guideId = addGuideForNewPlaylist(id, name.ifBlank { "Xtream" }, epgUrl)
+        setNewGuideUserAgent(guideId, userAgent)
         scope.launch { refreshInternal(forcePlaylists = false, forceEpg = false, forceIds = setOfNotNull(id, guideId)) }
         return id
     }

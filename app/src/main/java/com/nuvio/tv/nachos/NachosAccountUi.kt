@@ -278,7 +278,19 @@ private fun SourceStatusLine(source: NachosSourceStatus) {
             style = MaterialTheme.typography.bodyMedium,
             color = NuvioTheme.colors.TextPrimary
         )
-        Text(text = text, style = MaterialTheme.typography.bodySmall, color = color)
+        val iptv = source.kind.startsWith("iptv")
+        val line = if (iptv && source.state == NachosSourceStatus.State.WORKING) {
+            if (source.channelCount > 0) stringResource(R.string.nachos_source_iptv_channels, source.channelCount)
+            else stringResource(R.string.nachos_source_iptv_loading)
+        } else text
+        Text(text = line, style = MaterialTheme.typography.bodySmall, color = color)
+        if (iptv && !source.guideProblem.isNullOrBlank()) {
+            Text(
+                text = stringResource(R.string.nachos_source_iptv_guide_problem, source.guideProblem),
+                style = MaterialTheme.typography.bodySmall,
+                color = NuvioTheme.colors.Error
+            )
+        }
     }
 }
 

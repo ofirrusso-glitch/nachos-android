@@ -64,7 +64,11 @@ data class NachosSourceStatus(
     val kind: String,
     val state: State,
     /** Backend or app code explaining a problem, e.g. server_unreachable. */
-    val problem: String? = null
+    val problem: String? = null,
+    /** IPTV: channels loaded so far (0 while the first download runs). */
+    val channelCount: Int = 0,
+    /** IPTV: the guide couldn't be loaded; the provider's answer (e.g. "HTTP 403"), shown as is. */
+    val guideProblem: String? = null
 ) {
     enum class State { WORKING, PROBLEM, WAITING_FOR_FEATURE }
 }
@@ -79,6 +83,8 @@ data class NachosIptvSource(
     val username: String = "",
     val password: String = "",
     val epgUrl: String = "",
+    /** Set in the dashboard for providers that only answer some apps. Blank: automatic. */
+    val userAgent: String = "",
     val priority: Int = 100
 ) {
     override fun toString(): String = "NachosIptvSource(name=$name, kind=$kind)"

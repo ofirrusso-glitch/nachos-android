@@ -95,11 +95,15 @@ class NachosAccountManager @Inject constructor(
     /** Called whenever the app comes to the front: starts the periodic check, or checks now. */
     fun onForeground() {
         if (loop?.isActive == true) {
-            scope.launch { refresh() }
+            scope.launch { runCatching { refresh() } }
         } else {
             loop = scope.launch {
+                // At app start the first check can run before Live TV and the servers are ready:
+                // a second one shortly after fills in anything that was missed.
+                runCatching { refresh() }
+                delay(15_000L)
                 while (isActive) {
-                    refresh()
+                    runCatching { refresh() }
                     delay(REFRESH_INTERVAL_MS)
                 }
             }
@@ -123,6 +127,14 @@ class NachosAccountManager @Inject constructor(
             prefs.edit().remove(KEY_ENDED_USER).remove(KEY_ENDED_REASON).remove(KEY_VERSION).apply()
             mutableState.value = NachosAccountState.Ready(session, readConfig())
             syncLocked(session)
+        }
+        // Right after sign-in the rest of the app is still starting (profiles, Live TV, servers).
+        // Check again shortly, so everything assigned shows up without "Check for changes".
+        scope.launch {
+            for (wait in AFTER_SIGN_IN_CHECKS_MS) {
+                delay(wait)
+                runCatching { refresh() }
+            }
         }
     }
 
@@ -304,7 +316,7 @@ class NachosAccountManager @Inject constructor(
             val existing = managed[assignmentId]
             val playlist = existing?.let { current[it.playlistId] }
             if (playlist != null && existing?.fingerprint == fingerprint) {
-                statuses += iptvStatus(source, playlist.lastError)
+                statuses += iptvStatus(source, playlist)
                 continue
             }
             if (existing != null) {
@@ -320,13 +332,15 @@ class NachosAccountManager @Inject constructor(
                         password = source.password,
                         importVod = com.nuvio.tv.NachosFeatures.ON_DEMAND,
                         importLive = true,
-                        epgUrl = source.epgUrl
+                        epgUrl = source.epgUrl,
+                        userAgent = source.userAgent
                     )
                 } else {
                     liveTv.addPlaylist(
                         name = source.name,
                         url = source.url,
                         epgUrl = source.epgUrl,
+                        userAgent = source.userAgent,
                         importVod = com.nuvio.tv.NachosFeatures.ON_DEMAND
                     )
                 }
@@ -345,16 +359,28 @@ class NachosAccountManager @Inject constructor(
         writeManagedPlaylists(managed)
     }
 
-    private fun iptvStatus(source: NachosIptvSource, lastError: String?): NachosSourceStatus =
-        if (lastError.isNullOrBlank()) {
-            NachosSourceStatus(source.name, source.kind, NachosSourceStatus.State.WORKING)
-        } else {
-            NachosSourceStatus(source.name, source.kind, NachosSourceStatus.State.PROBLEM, "iptv_error")
+    /**
+     * Channels and guide are told apart: a playlist whose channels loaded is working even when
+     * its guide was refused, and the guide's own answer from the provider is shown with it.
+     */
+    private suspend fun iptvStatus(source: NachosIptvSource, playlist: com.nuvio.tv.livetv.model.PlaylistSource): NachosSourceStatus {
+        val guideProblem = source.epgUrl.trim().takeIf { it.isNotEmpty() }?.let { link ->
+            fun key(u: String) = u.trim().trimEnd('/').substringAfter("://").lowercase()
+            runCatching { liveTvPrefs.currentEpgSources() }.getOrDefault(emptyList())
+                .firstOrNull { key(it.url) == key(link) }?.lastError?.takeIf { it.isNotBlank() }
         }
+        return if (playlist.lastError.isNullOrBlank()) {
+            NachosSourceStatus(source.name, source.kind, NachosSourceStatus.State.WORKING,
+                channelCount = playlist.channelCount, guideProblem = guideProblem)
+        } else {
+            NachosSourceStatus(source.name, source.kind, NachosSourceStatus.State.PROBLEM, "iptv_error",
+                channelCount = playlist.channelCount, guideProblem = guideProblem)
+        }
+    }
 
     /** Changes when anything that needs a fresh download changes; never stored as plain text. */
     private fun fingerprint(source: NachosIptvSource): String {
-        val raw = listOf(source.kind, source.url, source.username, source.password, source.epgUrl, source.name).joinToString("\u0000")
+        val raw = listOf(source.kind, source.url, source.username, source.password, source.epgUrl, source.name, source.userAgent).joinToString("\u0000")
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
         return digest.joinToString("") { "%02x".format(it) }
     }
@@ -434,6 +460,7 @@ class NachosAccountManager @Inject constructor(
         const val KEY_ENDED_REASON = "ended_reason"
         const val REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         const val TOKEN_MARGIN_MS = 2 * 60 * 1000L
+        val AFTER_SIGN_IN_CHECKS_MS = listOf(4_000L, 20_000L)
     }
 }
 
