@@ -157,6 +157,22 @@ class NachosSubtitles @Inject constructor(
         null
     }
 
+    /**
+     * "Out of sync" for this video file: remembered for everyone, so this subtitle is never picked
+     * first again for the same file.
+     */
+    suspend fun reportOutOfSync(subtitle: Subtitle, filename: String?) = withContext(Dispatchers.IO) {
+        val id = subtitle.id.removePrefix(ID_PREFIX).takeIf { subtitle.id.startsWith(ID_PREFIX) } ?: return@withContext
+        val name = filename?.takeIf { it.isNotBlank() } ?: return@withContext
+        val access = account.backendAccess(FUNCTION) ?: return@withContext
+        post(access, buildJsonObject {
+            put("action", "report_unsynced")
+            put("file", id)
+            put("filename", name.take(300))
+        })
+        Unit
+    }
+
     private fun fileUrl(access: NachosBackendAccess, id: String, lookup: Lookup): String {
         val episodePart = if (lookup.isEpisode) "&season=${lookup.season}&episode=${lookup.episode}" else ""
         return "${access.url}?file=${enc(id)}$episodePart"
@@ -197,7 +213,7 @@ class NachosSubtitles @Inject constructor(
         private const val FUNCTION = "subtitles"
         const val ID_PREFIX = "nachos:"
         const val TRANSLATED_LABEL = "AI"
-        private const val MAX_TRANSLATE_CALLS = 8
+        private const val MAX_TRANSLATE_CALLS = 40
         private const val RETRY_WAIT_MS = 20_000L
         private val JSON_TYPE = "application/json".toMediaType()
 

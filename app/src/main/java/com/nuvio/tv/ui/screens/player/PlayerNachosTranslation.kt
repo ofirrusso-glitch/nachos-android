@@ -49,17 +49,21 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
     nachosTranslationKey = source.id
     val displayTitle = state.contentName ?: title
     nachosTranslationJob = scope.launch {
-        showNachosToast(com.nuvio.tv.R.string.nachos_translating)
+        _uiState.update { it.copy(nachosTranslationProgress = 0f) }
         val translated = try {
             val text = if (source.id.startsWith(NachosSubtitles.ID_PREFIX)) null
             else downloadSubtitleBody(source.url, source.lang, source.headers)
-            nachos.translateToHebrew(source, displayTitle, sourceText = text)
+            nachos.translateToHebrew(source, displayTitle, sourceText = text) { done, total ->
+                if (total > 0) _uiState.update { it.copy(nachosTranslationProgress = done.toFloat() / total) }
+            }
         } catch (e: CancellationException) {
+            _uiState.update { it.copy(nachosTranslationProgress = null) }
             throw e
         } catch (e: Exception) {
             Log.w(PlayerRuntimeController.TAG, "Hebrew translation failed: ${e.javaClass.simpleName}")
             null
         }
+        _uiState.update { it.copy(nachosTranslationProgress = null) }
         if (translated == null) {
             showNachosToast(com.nuvio.tv.R.string.nachos_translation_failed)
             return@launch
@@ -94,6 +98,11 @@ internal fun PlayerRuntimeController.nachosFixSubtitle() {
         val tries = nachosFixTries[current.url] ?: 0
         nachosFixTries[current.url] = tries + 1
         if (tries == 0) {
+            // Remembered for everyone: this subtitle goes last for this file from now on.
+            val filename = currentFilename
+            runCatching {
+                EntryPointAccessors.fromApplication(context.applicationContext, NachosSubtitlesEntryPoint::class.java).nachosSubtitles()
+            }.getOrNull()?.let { nachos -> scope.launch { runCatching { nachos.reportOutOfSync(current, filename) } } }
             applySubtitleSyncAction(SubtitleSyncAction.FORCE_AUDIO)
             return
         }

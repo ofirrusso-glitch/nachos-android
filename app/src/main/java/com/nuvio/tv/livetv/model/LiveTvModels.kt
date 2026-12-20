@@ -556,7 +556,7 @@ data class LiveTvSettings(
     val infoBannerSeconds: Int = 5,
     val playlistRefreshHours: Int = 24,
     val epgRefreshHours: Int = 12,
-    val epgPastHours: Int = 24,
+    val epgPastHours: Int = 168, // Nachos: a week back, for catch-up
     val epgFutureDays: Int = 3,
     val use24HourClock: Boolean = false,
     val autoReconnect: Boolean = true,

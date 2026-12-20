@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,5 +100,43 @@ internal fun NachosQualityPanel(
     }
     LaunchedEffect(qualities.size) {
         if (qualities.isNotEmpty()) runCatching { focusRequester.requestFocus() }
+    }
+}
+
+/** Nachos: shown while subtitles are being translated into Hebrew, with how far along it is. */
+@Composable
+internal fun NachosTranslationBadge(progress: Float, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .width(320.dp)
+            .background(Color(0xD9101014), RoundedCornerShape(16.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                text = stringResource(R.string.nachos_translating),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White
+            )
+            if (progress > 0f) Text(
+                text = "${(progress * 100).toInt().coerceIn(0, 100)}%",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.8f)
+            )
+        }
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
+        ) {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.coerceIn(0.03f, 1f))
+                    .height(5.dp)
+                    .background(Color.White, RoundedCornerShape(50))
+            )
+        }
     }
 }

@@ -2100,6 +2100,16 @@ fun PlayerScreen(
             }
         }
 
+        // Nachos: Hebrew subtitles being translated — how far along it is.
+        uiState.nachosTranslationProgress?.let { progress ->
+            Box(modifier = Modifier.fillMaxSize().zIndex(3f)) {
+                NachosTranslationBadge(
+                    progress = progress,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 48.dp)
+                )
+            }
+        }
+
         AnimatedVisibility(
             visible = uiState.showPartyPanel && uiState.error == null,
             enter = fadeIn(animationSpec = tween(120)),

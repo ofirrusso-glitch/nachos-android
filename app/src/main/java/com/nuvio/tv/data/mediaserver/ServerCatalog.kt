@@ -188,7 +188,7 @@ class ServerCatalog @Inject constructor(
         val resume = CatalogDescriptor(
             type = ContentType.MOVIE,
             id = RESUME_ID,
-            name = "${connection.name} · ${context.getString(R.string.servers_resume_row)}",
+            name = context.getString(R.string.servers_resume_row), // Nachos: no server name in front
             showInHome = true,
             hasExplicitShowInHome = true
         ).takeIf { provider.supports(ServerCapability.USER_STATE_READ) }
@@ -197,7 +197,7 @@ class ServerCatalog @Inject constructor(
                 type = library.kind.domainType(),
                 rawType = library.kind.contentType,
                 id = library.id,
-                name = "${connection.name} · ${library.name}",
+                name = library.name, // Nachos: no server name in front
                 extra = listOf(CatalogExtra(name = "skip")),
                 showInHome = true,
                 hasExplicitShowInHome = true
@@ -210,7 +210,7 @@ class ServerCatalog @Inject constructor(
                     type = kind.domainType(),
                     rawType = kind.contentType,
                     id = SEARCH_PREFIX + kind.contentType,
-                    name = "${connection.name} · ${context.getString(kind.searchLabel())}",
+                    name = context.getString(kind.searchLabel()),
                     extra = listOf(CatalogExtra(name = "search", isRequired = true))
                 )
             }

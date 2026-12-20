@@ -269,12 +269,10 @@ internal fun HomeViewModel.observeInstalledAddonsPipeline() {
             addonRepository.installedAddonsLoaded,
             serverCatalog.addons
         ) { installed, installedLoaded, servers ->
-            // Nachos: when a media server is connected, home shows only what's on it (everything
-            // there plays, and new additions appear by themselves). The other catalogs stay
-            // installed for details and search; without a server, home works as before.
-            val rows = if (com.nuvio.tv.NachosFeatures.HOME_FROM_SERVER_ONLY && servers.isNotEmpty()) servers
-            else installed.enabledAddons() + servers
-            rows to (installedLoaded || servers.isNotEmpty())
+            // Nachos: TMDB rows (trending, popular, services…) in the app's language come first; with
+            // a media server connected, their rows keep only what's on it (see nachosServerFiltered),
+            // and the server's own rows (continue watching, recently added, libraries) follow.
+            (installed.enabledAddons() + servers) to (installedLoaded || servers.isNotEmpty())
         }
             .distinctUntilChanged()
             .collectLatest { (addons, installedLoaded) ->
@@ -658,9 +656,10 @@ internal fun HomeViewModel.loadCatalogPipeline(
                     if (generation != catalogLoadGeneration) return@collect
                     when (result) {
                         is NetworkResult.Success -> {
+                            val pageData = nachosServerFiltered(addon.baseUrl, result.data)
                             val previousRow = if (isRefresh) readCatalogRow(key) else null
-                            if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser, forceReplace)) {
-                                replaceCatalogRow(key, result.data)
+                            if (!isRefresh || !mergeRefreshedCatalogRow(key, pageData, requestedByUser, forceReplace)) {
+                                replaceCatalogRow(key, pageData)
                             }
                             val rowChanged = !isRefresh || readCatalogRow(key) !== previousRow
                             openingCatalogLoad?.let { load ->
@@ -856,8 +855,9 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
         ).collect { result ->
             when (result) {
                 is NetworkResult.Success -> {
+                    val pageData = nachosServerFiltered(addon.baseUrl, result.data)
                     updateCatalogRow(key) { latestRow ->
-                        val mergedRow = latestRow.mergeCatalogPage(result.data)
+                        val mergedRow = latestRow.mergeCatalogPage(pageData)
                         mergedRow
                     }
                     _loadingCatalogs.update { it - key }
@@ -1535,4 +1535,24 @@ internal fun HomeViewModel.refreshVisibleCatalogsPipeline(requestedByUser: Boole
     toRefresh.forEach { (addon, catalog) ->
         loadCatalogPipeline(addon, catalog, generation, isRefresh = true, requestedByUser = requestedByUser, forceReplace = forceReplace)
     }
+}
+
+/**
+ * Nachos: a row from a catalog add-on (TMDB etc.) keeps only titles that are on the connected
+ * media server, so every title on Home plays. Server rows and setups without a server are unchanged.
+ */
+internal suspend fun HomeViewModel.nachosServerFiltered(
+    addonBaseUrl: String,
+    row: com.nuvio.tv.domain.model.CatalogRow
+): com.nuvio.tv.domain.model.CatalogRow {
+    if (!com.nuvio.tv.NachosFeatures.HOME_FROM_SERVER_ONLY) return row
+    if (ServerCatalog.isServerAddon(addonBaseUrl)) return row
+    val availability = runCatching {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(
+            appContext, com.nuvio.tv.nachos.NachosAvailabilityEntryPoint::class.java
+        ).nachosAvailability()
+    }.getOrNull() ?: return row
+    return runCatching { availability.filterToServer(row) }
+        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        .getOrDefault(row)
 }

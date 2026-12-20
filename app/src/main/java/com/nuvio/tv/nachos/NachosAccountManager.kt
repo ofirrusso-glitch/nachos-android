@@ -391,6 +391,13 @@ class NachosAccountManager @Inject constructor(
         val managed = readManagedPlaylists().toMutableMap()
         val current = runCatching { liveTvPrefs.currentPlaylists() }.getOrDefault(emptyList()).associateBy { it.id }
         val wanted = config.iptv.associateBy { it.assignmentId }
+        // Nachos: keep a week of past shows in the guide (catch-up), once per install.
+        if (wanted.isNotEmpty() && !prefs.getBoolean(KEY_WEEK_GUIDE, false)) {
+            runCatching {
+                liveTvPrefs.updateSettings { it.copy(epgPastHours = maxOf(it.epgPastHours, 168)) }
+                prefs.edit().putBoolean(KEY_WEEK_GUIDE, true).apply()
+            }
+        }
 
         for ((assignmentId, source) in wanted) {
             val fingerprint = fingerprint(source)
@@ -541,6 +548,7 @@ class NachosAccountManager @Inject constructor(
         const val KEY_ENDED_REASON = "ended_reason"
         const val KEY_APPLIED_LANGUAGE = "applied_language"
         const val KEY_APPLIED_PLAYER = "applied_player_preferences"
+        const val KEY_WEEK_GUIDE = "week_guide_set"
         const val REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         const val TOKEN_MARGIN_MS = 2 * 60 * 1000L
         val AFTER_SIGN_IN_CHECKS_MS = listOf(4_000L, 20_000L)
