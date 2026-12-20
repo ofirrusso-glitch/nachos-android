@@ -691,7 +691,7 @@ private fun HeroTitleContent(
 ) {
     val preview = previewProvider() ?: return
     val highlighterEnabled = LocalRecompositionHighlighterEnabled.current
-    val descriptionMaxLines = 4
+    val descriptionMaxLines = 3
     val descriptionScale = if (portraitMode) 0.90f else 1f
     val titleScale = if (portraitMode) 0.92f else 1f
     val metaScale = 1f
@@ -703,8 +703,8 @@ private fun HeroTitleContent(
     val headlineLarge = MaterialTheme.typography.headlineLarge
     val labelMedium = MaterialTheme.typography.labelMedium
     val bodyMedium = MaterialTheme.typography.bodyMedium
-    val logoMaxWidthPx = remember(density) { with(density) { 220.dp.roundToPx() } }
-    val logoHeightPx = remember(density) { with(density) { 100.dp.roundToPx() } }
+    val logoMaxWidthPx = remember(density) { with(density) { NachosHeroLogoMaxWidth.roundToPx() } }
+    val logoHeightPx = remember(density) { with(density) { NachosHeroLogoHeight.roundToPx() } }
 
     val logoModel = remember(context, preview.logo, logoMaxWidthPx, logoHeightPx) {
         preview.logo?.let {
@@ -748,8 +748,8 @@ private fun HeroTitleContent(
                 contentDescription = preview.title,
                 onError = { logoLoadFailed = true },
                 modifier = Modifier
-                    .height(100.dp)
-                    .widthIn(min = 100.dp, max = 220.dp)
+                    .height(NachosHeroLogoHeight)
+                    .widthIn(min = 120.dp, max = NachosHeroLogoMaxWidth)
                     .fillMaxWidth(),
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.CenterStart
@@ -1017,6 +1017,10 @@ private fun HeroMetaDivider(
             .background(NuvioTheme.colors.TextTertiary.copy(alpha = 0.78f))
     )
 }
+
+// Nachos: a large title logo, like the Apple TV app's hero.
+private val NachosHeroLogoMaxWidth = 400.dp
+private val NachosHeroLogoHeight = 140.dp
 
 internal const val HOME_HERO_TRAILER_OWNER = "home_hero"
 private const val HERO_TRAILER_HOLD_MS = 700L

@@ -36,7 +36,7 @@ object ThemeColors {
         secondaryVariant = Color(0xFF481FA0),
         accentGradient = listOf(Color(0xFF481FA0), Color(0xFF3672D7)),
         focusRing = Color(0xFFF2F4FF),
-        focusRingGradient = listOf(Color(0xFF9C86FF), Color(0xFF7FB0FF)),
+        focusRingGradient = listOf(Color(0xFFF2F4FF)),
         focusBackground = Color(0xFF262A40),
         background = Color(0xFF0E0E0F),
         backgroundElevated = Color(0xFF19191B),

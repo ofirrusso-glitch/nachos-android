@@ -3775,15 +3775,16 @@ private fun ProgressBar(
                 .fillMaxWidth()
                 .height(if (isFocused) NuvioTheme.spacing.md else NuvioTheme.spacing.sm)
                 .clip(RoundedCornerShape(3.dp))
+                // Nachos (Apple TV style): a white bar; buffered part lighter, the rest faint.
                 .background(
-                    if (isFocused) Color.White.copy(alpha = 0.45f)
-                    else Color.White.copy(alpha = 0.3f)
+                    if (isFocused) Color.White.copy(alpha = 0.28f)
+                    else Color.White.copy(alpha = 0.2f)
                 )
                 .playerProgressFill(
                     progress = { animatedProgress },
                     bufferedProgress = { animatedBufferedProgress },
-                    bufferedColor = NuvioTheme.colors.Secondary,
-                    playedBrush = accentBrush
+                    bufferedColor = Color.White.copy(alpha = 0.4f),
+                    playedBrush = androidx.compose.ui.graphics.SolidColor(Color.White)
                 )
                 // Chapter marks, drawn over the fill.
                 .drawBehind {

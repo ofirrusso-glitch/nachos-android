@@ -292,10 +292,11 @@ private fun SidebarNavigationItem(
     val shape = RoundedCornerShape(NuvioRadii.tokens.full)
     val palette = NuvioTheme.palette
     val accentColor = palette.secondary
+    // Nachos (like the Apple TV app): the focused item is a solid white pill with dark text;
+    // the current page keeps a soft light pill.
     val backgroundColorTarget = when {
-        isFocused && selected -> accentColor.copy(alpha = 0.28f)
-        isFocused -> Color.White.copy(alpha = 0.12f)
-        selected -> accentColor.copy(alpha = 0.15f)
+        isFocused -> Color.White
+        selected -> Color.White.copy(alpha = 0.14f)
         else -> Color.Transparent
     }
     val animatedBackgroundColor by animateColorAsState(
@@ -306,8 +307,8 @@ private fun SidebarNavigationItem(
     val backgroundColor = if (selected && !isFocused) backgroundColorTarget else animatedBackgroundColor
 
     val contentColorTarget = when {
-        selected -> accentColor
-        isFocused -> colors.TextPrimary
+        isFocused -> NachosOnWhite
+        selected -> Color.White
         else -> colors.text.onOverlay
     }
     val animatedContentColor by animateColorAsState(
@@ -317,10 +318,10 @@ private fun SidebarNavigationItem(
     )
     val contentColor = if (selected && !isFocused) contentColorTarget else animatedContentColor
 
-    val iconBrush = if (selected) palette.accentBrush() else null
+    val iconBrush: Brush? = null
     val iconTintTarget = when {
+        isFocused -> NachosOnWhite
         selected -> Color.White
-        isFocused -> colors.TextPrimary
         else -> colors.text.onOverlay
     }
     val animatedIconTint by animateColorAsState(
@@ -330,7 +331,7 @@ private fun SidebarNavigationItem(
     )
     val iconTint = if (selected && !isFocused) iconTintTarget else animatedIconTint
     val itemScale by animateFloatAsState(
-        targetValue = if (isFocused) 1.1f else 1f,
+        targetValue = if (isFocused) 1.04f else 1f,
         animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast, easing = NuvioMotion.tokens.easings.standard),
         label = "sidebarItemScale"
     )
@@ -520,3 +521,6 @@ private fun SidebarProfileItem(
         }
     }
 }
+
+/** Text and icons on a focused (white) Nachos menu item. */
+private val NachosOnWhite = Color(0xFF111114)
