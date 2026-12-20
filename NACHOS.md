@@ -25,6 +25,23 @@ Repository secrets needed (Settings → Secrets and variables → Actions → Ne
 `TRAKT_CLIENT_SECRET`. Builds are signed with `keystore/nachos-debug.jks`, so each new APK installs
 over the previous one.
 
+## Automatic updates
+Every push to `main` builds a release signed with your private key and publishes it under
+**Releases** as `v1.0.<build number>`. Each installed Nachos checks your releases on start and
+every 3 hours, downloads the newest one in the background, and installs it when nothing is
+playing (Android 12 and newer, after "Install unknown apps" is allowed once for Nachos).
+
+One-time setup:
+1. Create the release key (Android Studio → Terminal), and keep the file and passwords safe:
+   `keytool -genkeypair -v -keystore nachos-release.jks -alias nachos -keyalg RSA -keysize 4096 -validity 10000`
+   If this key is lost, installed apps can't be updated any more (they'd need a reinstall).
+2. Turn it into text (PowerShell, in the same folder):
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("nachos-release.jks")) | Set-Clipboard`
+3. GitHub → repository → Settings → Secrets and variables → Actions → New repository secret:
+   `NACHOS_KEYSTORE_BASE64` (paste), `NACHOS_KEYSTORE_PASSWORD`, `NACHOS_KEY_ALIAS` (`nachos`),
+   `NACHOS_KEY_PASSWORD`.
+4. Never commit `nachos-release.jks` to the repository.
+
 ## IPTV (from Nuvio + IPTV)
 
 IPTV sources assigned in the dashboard are added to Live TV automatically (M3U or Xtream, with the

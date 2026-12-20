@@ -1,8 +1,12 @@
-# Builds the Nachos Android TV app (APK) in the cloud on every push, and on demand from the
-# Actions tab ("Run workflow"). Download it from the run's page under "Artifacts".
-# Keys come from repository secrets (Settings → Secrets and variables → Actions):
-#   NACHOS_BACKEND_KEY   publishable key (sb_publishable_...) — never the secret key
-#   TMDB_API_KEY, TRAKT_CLIENT_ID, TRAKT_CLIENT_SECRET   (optional but recommended)
+# Builds Nachos for Android TV in the cloud on every push to main (and on demand: Actions tab →
+# "Run workflow"), signs it with your private release key, and publishes it as a GitHub release.
+# Every installed Nachos checks those releases and updates itself.
+#
+# Secrets (Settings → Secrets and variables → Actions):
+#   NACHOS_BACKEND_KEY        publishable key (sb_publishable_...) — never the secret key
+#   TMDB_API_KEY, TRAKT_CLIENT_ID, TRAKT_CLIENT_SECRET   (recommended)
+#   NACHOS_KEYSTORE_BASE64    your release keystore file, base64 (see NACHOS.md → "Automatic updates")
+#   NACHOS_KEYSTORE_PASSWORD, NACHOS_KEY_ALIAS, NACHOS_KEY_PASSWORD
 name: Build Nachos
 
 on:
@@ -10,36 +14,36 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write   # to publish the release the apps update from
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      # Private repositories get a small machine (2 CPUs, 7 GB memory, little free disk). This
-      # project is large: make room on disk and add swap so the build is not killed half-way.
       - name: Make room (disk and memory)
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules "$AGENT_TOOLSDIRECTORY" || true
           sudo docker image prune --all --force >/dev/null 2>&1 || true
           sudo swapoff -a || true
-          # Swap goes on the runner's second disk (/mnt), so the build keeps the main disk.
-          sudo fallocate -l 12G /mnt/swapfile2 && sudo chmod 600 /mnt/swapfile2 && sudo mkswap /mnt/swapfile2 >/dev/null && sudo swapon /mnt/swapfile2
+          sudo fallocate -l 8G /mnt/swapfile2 && sudo chmod 600 /mnt/swapfile2 && sudo mkswap /mnt/swapfile2 >/dev/null && sudo swapon /mnt/swapfile2
           free -h; df -h / /mnt
 
       - name: Checkout
         uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.27.3"
-          cache-dependency-path: vpn-android/native/go.sum
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+
+      # Keeps Gradle's downloads and finished build steps between runs.
+      - name: Set up Gradle with a cache between builds
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: Make sure CMake 3.22.1 is installed
         run: |
@@ -65,6 +69,8 @@ jobs:
           add TRAKT_CLIENT_ID "$TRAKT_CLIENT_ID"
           add TRAKT_CLIENT_SECRET "$TRAKT_CLIENT_SECRET"
           add INTRODB_API_URL "https://api.introdb.app/"
+          add NACHOS_UPDATE_OWNER "${GITHUB_REPOSITORY%%/*}"
+          add NACHOS_UPDATE_REPO "${GITHUB_REPOSITORY##*/}"
           # Dolby Vision profile 7 → 8.1 conversion (prebuilt libdovi in DV7/libdovi).
           add DOVI_NATIVE_ENABLED true
           add DOVI_EXTRACTOR_HOOK_READY true
@@ -73,14 +79,30 @@ jobs:
           cp local.properties local.dev.properties
           echo "Keys set:"; cut -d= -f1 local.properties
 
-      - name: Build APK
+      # The release key never touches the repository: it's rebuilt from the secret for this run
+      # and deleted at the end. Without it no release is made (an update signed with another key
+      # would be refused by every TV).
+      - name: Release key
+        env:
+          NACHOS_KEYSTORE_BASE64: ${{ secrets.NACHOS_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$NACHOS_KEYSTORE_BASE64" ]; then
+            echo "::error::Add the NACHOS_KEYSTORE_BASE64, NACHOS_KEYSTORE_PASSWORD, NACHOS_KEY_ALIAS and NACHOS_KEY_PASSWORD secrets (NACHOS.md → Automatic updates)."
+            exit 1
+          fi
+          echo "$NACHOS_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nachos-release.jks"
+          echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/nachos-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build the release APKs
+        env:
+          NUVIO_RELEASE_STORE_PASSWORD: ${{ secrets.NACHOS_KEYSTORE_PASSWORD }}
+          NUVIO_RELEASE_KEY_ALIAS: ${{ secrets.NACHOS_KEY_ALIAS }}
+          NUVIO_RELEASE_KEY_PASSWORD: ${{ secrets.NACHOS_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          # Memory limits that fit the 7 GB machine: one Gradle JVM, Kotlin compiled inside it,
-          # two workers at a time.
-          # -PlivetvTestBuild=true: one APK for every device instead of three (less disk, faster).
-          ./gradlew :app:assembleFullDebug --build-cache --no-daemon --max-workers=2 -PlivetvTestBuild=true \
-            -Dorg.gradle.jvmargs="-Xmx8g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+          ./gradlew :app:assembleFullRelease --build-cache --no-daemon --max-workers=3 \
+            -PnachosBuildNumber=${{ github.run_number }} \
+            -Dorg.gradle.jvmargs="-Xmx10g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             -Pkotlin.compiler.execution.strategy=in-process \
             -Pkotlin.incremental=false
 
@@ -88,17 +110,31 @@ jobs:
         if: always()
         run: |
           free -h; df -h / /mnt
+          rm -f "$RUNNER_TEMP/nachos-release.jks"
 
-      - name: Name the APK
+      - name: Name the APKs
         run: |
           mkdir -p out
-          apk=$(find app/build/outputs/apk/full/debug -name "*.apk" | head -n 1)
-          cp "$apk" "out/Nachos-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}.apk"
+          v="1.0.${{ github.run_number }}"
+          for apk in $(find app/build/outputs/apk/full/release -name "*.apk"); do
+            abi=universal
+            case "$apk" in *arm64-v8a*) abi=arm64-v8a;; *armeabi-v7a*) abi=armeabi-v7a;; esac
+            cp "$apk" "out/Nachos-$v-$abi.apk"
+          done
           ls -la out
 
-      - name: Upload APK
+      - name: Keep the APKs on this run's page
         uses: actions/upload-artifact@v4
         with:
           name: Nachos-APK
           path: out/*.apk
           retention-days: 30
+
+      # The TVs update from the newest release.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="1.0.${{ github.run_number }}"
+          notes=$(git log -1 --pretty=%B | head -c 2000)
+          gh release create "v$v" out/*.apk --title "Nachos $v" --notes "$notes" --target "$GITHUB_SHA"

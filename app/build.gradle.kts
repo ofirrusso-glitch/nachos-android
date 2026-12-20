@@ -209,8 +209,9 @@ android {
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
 
         // In-app updater (GitHub Releases)
-        buildConfigField("String", "GITHUB_OWNER", "\"homelessbrian\"")
-        buildConfigField("String", "GITHUB_REPO", "\"NuvioPlusIPTV\"")
+        // Nachos: updates come from the owner's own repository's releases (made by the cloud build).
+        buildConfigField("String", "GITHUB_OWNER", "\"${localProperties.getProperty("NACHOS_UPDATE_OWNER", "ofirrusso-glitch")}\"")
+        buildConfigField("String", "GITHUB_REPO", "\"${localProperties.getProperty("NACHOS_UPDATE_REPO", "nachos-android")}\"")
     }
 
     flavorDimensions += "distribution"
@@ -218,8 +219,8 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            // Nachos: the updater downloads Nuvio releases, so it stays off.
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")
+            // Nachos: automatic updates from the owner's GitHub releases.
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
@@ -437,6 +438,13 @@ val livetvBuildNumber = (findProperty("livetvBuildNumber") as String?)?.toIntOrN
 android.defaultConfig.versionCode = (android.defaultConfig.versionCode ?: 1) * 100 + livetvBuildNumber
 (findProperty("livetvVersionName") as String?)?.takeIf { it.isNotBlank() }?.let {
     android.defaultConfig.versionName = it
+}
+
+// Nachos versioning: the cloud build passes -PnachosBuildNumber (its run number). Every build is
+// 1.0.<n> with version code 1,000,000 + n, so each new build installs as an update of the last.
+(findProperty("nachosBuildNumber") as String?)?.toIntOrNull()?.let { n ->
+    android.defaultConfig.versionCode = 1_000_000 + n
+    android.defaultConfig.versionName = "1.0.$n"
 }
 
 // Test builds (-PlivetvTestBuild=true) are their own app ("Nuvio + IPTV Test") on their own update track.

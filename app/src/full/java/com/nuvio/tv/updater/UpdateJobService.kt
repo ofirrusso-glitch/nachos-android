@@ -31,7 +31,7 @@ private const val TAG = "UpdateJobs"
 private const val JOB_ID_CHECK = 10_020
 private const val JOB_ID_INSTALL = 10_021
 private const val JOB_ID_CHECK_NOW = 10_022
-private const val CHECK_INTERVAL_MS = 12 * 60 * 60_000L
+private const val CHECK_INTERVAL_MS = 3 * 60 * 60_000L // Nachos: every 3 hours
 private const val EXTRA_MANUAL_CHECK = "manual_check"
 
 /**

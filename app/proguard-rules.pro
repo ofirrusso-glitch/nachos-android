@@ -170,3 +170,6 @@
 # Audio Sync speech recognition uses JNI to read configuration fields by name.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep interface com.k2fsa.sherpa.onnx.** { *; }
+
+# Nachos: account, sync and subtitle code (JSON models and Hilt entry points) kept as written.
+-keep class com.nuvio.tv.nachos.** { *; }
