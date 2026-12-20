@@ -22,7 +22,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules "$AGENT_TOOLSDIRECTORY" || true
           sudo docker image prune --all --force >/dev/null 2>&1 || true
           sudo swapoff -a || true
-          sudo fallocate -l 10G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon /swapfile2
+          sudo fallocate -l 12G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon /swapfile2
           free -h; df -h /
 
       - name: Checkout
@@ -78,7 +78,7 @@ jobs:
           # Memory limits that fit the 7 GB machine: one Gradle JVM, Kotlin compiled inside it,
           # two workers at a time.
           ./gradlew :app:assembleFullDebug --build-cache --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.jvmargs="-Xmx8g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             -Pkotlin.compiler.execution.strategy=in-process \
             -Pkotlin.incremental=false
 
