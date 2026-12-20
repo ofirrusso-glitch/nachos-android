@@ -132,7 +132,7 @@ class CatalogRepositoryImpl(
         posterScreen: com.nuvio.tv.core.poster.CustomPosterScreen,
         profileId: Int?
     ) {
-        if (ServerCatalog.isServerAddon(addonBaseUrl)) return
+        if (ServerCatalog.isServerAddon(addonBaseUrl) || com.nuvio.tv.nachos.NachosHomeCatalog.isAddon(addonBaseUrl)) return
         val currentActiveProfileId = activeProfileIdFlow?.value
         val targetProfileId = profileId ?: currentActiveProfileId ?: 1
         if (profileId != null && currentActiveProfileId != null && currentActiveProfileId != profileId) {
@@ -229,6 +229,21 @@ class CatalogRepositoryImpl(
         bypassPrefetch: Boolean
     ): Flow<NetworkResult<CatalogRow>> = flow {
         emit(NetworkResult.Loading)
+
+        if (com.nuvio.tv.nachos.NachosHomeCatalog.isAddon(addonBaseUrl)) {
+            val row = try {
+                dagger.hilt.android.EntryPointAccessors.fromApplication(
+                    context.applicationContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java
+                ).nachosHomeCatalog().catalog(catalogId, catalogName, skip)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                emit(NetworkResult.Error(error.message ?: "TMDB"))
+                return@flow
+            }
+            emit(NetworkResult.Success(row))
+            return@flow
+        }
 
         if (ServerCatalog.isServerAddon(addonBaseUrl)) {
             val row = try {

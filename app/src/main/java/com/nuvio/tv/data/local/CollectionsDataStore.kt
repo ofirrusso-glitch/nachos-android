@@ -222,7 +222,8 @@ class CollectionsDataStore @Inject constructor(
         val catalogSources: List<SerializableCatalogSource> = emptyList(),
         val heroBackdropUrl: String? = null,
         val heroVideoUrl: String? = null,
-        val titleLogoUrl: String? = null
+        val titleLogoUrl: String? = null,
+        val textCardTint: Long? = null
     )
 
     @androidx.annotation.Keep
@@ -293,6 +294,7 @@ class CollectionsDataStore @Inject constructor(
                 heroBackdropUrl = folder.heroBackdropUrl,
                 heroVideoUrl = folder.heroVideoUrl,
                 titleLogoUrl = folder.titleLogoUrl,
+                textCardTint = folder.textCardTint,
                 sources = folder.sources.map { it.toSerializableSource() },
                 catalogSources = folder.catalogSources.map { source ->
                     SerializableCatalogSource(
@@ -377,6 +379,7 @@ class CollectionsDataStore @Inject constructor(
                 heroBackdropUrl = folder.heroBackdropUrl,
                 heroVideoUrl = folder.heroVideoUrl,
                 titleLogoUrl = folder.titleLogoUrl,
+                textCardTint = folder.textCardTint,
                 sources = folder.sources?.mapNotNull { it.toDomainSource() }
                     ?: folder.catalogSources.map { source ->
                         AddonCatalogCollectionSource(

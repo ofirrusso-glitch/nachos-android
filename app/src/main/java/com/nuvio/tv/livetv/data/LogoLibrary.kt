@@ -179,7 +179,7 @@ object TmdbLogos {
     private const val IMG = "https://image.tmdb.org/t/p/w500"
 
     suspend fun find(name: String): List<LogoChoice> = withContext(Dispatchers.IO) {
-        val key = com.nuvio.tv.BuildConfig.TMDB_API_KEY
+        val key = com.nuvio.tv.nachos.NachosKeys.tmdb
         if (key.isBlank() || name.isBlank()) return@withContext emptyList()
         val q = java.net.URLEncoder.encode(name.trim(), "UTF-8")
         val search = get("https://api.themoviedb.org/3/search/multi?api_key=$key&include_adult=false&query=$q") ?: return@withContext emptyList()

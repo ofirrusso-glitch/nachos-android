@@ -486,9 +486,11 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     /** Custom poster URL pattern with `{placeholder}` tokens. Empty string means disabled. */
     val customPosterUrlPattern: Flow<String> = profileFlow { prefs ->
-        // Nachos: BetterPosters (btttr.cc) for every title with an IMDb id; its own plain poster when it
-        // has no designed one, and the normal artwork for titles without an IMDb id.
-        prefs[customPosterUrlPatternKey] ?: "https://btttr.cc/poster-n/imdb/poster-default/{imdb_id}.jpg?fallback=true"
+        // Nachos: BetterPosters (btttr.cc) for every title with an IMDb id in English. Its labels are
+        // printed in English on the artwork, so in Hebrew the posters come from TMDB in Hebrew
+        // (where one exists), as the Apple app does.
+        prefs[customPosterUrlPatternKey] ?: if (com.nuvio.tv.nachos.nachosAppLanguage() == "he") ""
+            else "https://btttr.cc/poster-n/imdb/poster-default/{imdb_id}.jpg?fallback=true"
     }
 
     val customPosterEnabledScreens: Flow<Set<com.nuvio.tv.core.poster.CustomPosterScreen>> = profileFlow { prefs ->

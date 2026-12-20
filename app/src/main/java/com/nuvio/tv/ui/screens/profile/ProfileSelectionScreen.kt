@@ -1846,6 +1846,7 @@ internal fun EditProfileOverlay(
         mutableStateOf(profile.profileBackgroundUrl?.takeIf { it.isNotBlank() })
     }
     var selectedEditorTab by remember(profile.id) { mutableStateOf(ProfileEditorTab.Avatar) }
+    var kidsProfile by remember(profile.id) { mutableStateOf(profile.isKids) }
     var focusedAvatarName by remember { mutableStateOf<String?>(null) }
     val selectedAvatar = remember(avatarCatalog, selectedAvatarId) {
         avatarCatalog.find { it.id == selectedAvatarId }
@@ -1927,6 +1928,14 @@ internal fun EditProfileOverlay(
                         fontWeight = FontWeight.Black
                     )
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                if (!profile.isPrimary) {
+                    OverlayButton(
+                        text = stringResource(if (kidsProfile) R.string.nachos_kids_on else R.string.nachos_kids_off),
+                        isPrimary = false,
+                        onClick = { kidsProfile = !kidsProfile }
+                    )
+                }
                 OverlayButton(
                     text = if (isSaving) stringResource(R.string.profile_saving)
                            else stringResource(R.string.profile_save),
@@ -1940,11 +1949,13 @@ internal fun EditProfileOverlay(
                                 avatarId = selectedAvatarId,
                                 avatarUrl = if (hasChangedAvatarSelection) null else profile.avatarUrl,
                                 profileBackgroundId = selectedBackgroundId,
-                                profileBackgroundUrl = selectedBackgroundUrl
+                                profileBackgroundUrl = selectedBackgroundUrl,
+                                isKids = kidsProfile
                             )
                         )
                     }
                 )
+                }
             }
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))

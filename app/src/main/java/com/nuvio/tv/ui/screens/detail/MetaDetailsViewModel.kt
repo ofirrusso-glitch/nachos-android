@@ -1130,7 +1130,20 @@ class MetaDetailsViewModel @Inject constructor(
 
     private suspend fun applyMetaWithEnrichment(meta: Meta) {
         if (!isServerItem) loadMoreLikeThisAsync(meta)
-        val enriched = if (isServerItem) meta else enrichMeta(meta)
+        // Nachos: server titles get TMDB's details in the app's language too (cast photos, Hebrew
+        // descriptions), when their TMDB or IMDb id is known.
+        val enriched = if (isServerItem && meta.imdbId.isNullOrBlank()) meta else enrichMeta(meta).let { e ->
+            if (isServerItem) e.copy(id = meta.id, videos = if (e.videos.size == meta.videos.size) e.videos else meta.videos) else e
+        }
+        // Nachos: a kids profile opens only titles rated for children.
+        val nachosKids = runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java)
+                .nachosKids().active.value
+        }.getOrDefault(false)
+        if (nachosKids && !com.nuvio.tv.nachos.NachosKids.allows(enriched.ageRating)) {
+            _uiState.update { it.copy(isLoading = false, meta = null, error = context.getString(R.string.nachos_kids_blocked)) }
+            return
+        }
 
         syncEffectiveContentId(enriched)
         val cachedNextToWatch = metaDetailsSessionState.getNextToWatch(

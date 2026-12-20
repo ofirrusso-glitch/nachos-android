@@ -1471,7 +1471,7 @@ private fun ModernCarouselCard(
                     }
                 )
             } else if (payload?.textCardTint != null) {
-                com.nuvio.tv.ui.components.TextFolderCardFace(title = item.title, tint = payload.textCardTint, locked = payload.textCardLocked)
+                com.nuvio.tv.ui.components.TextFolderCardFace(title = item.title, tint = payload.textCardTint, locked = payload.textCardLocked, imageUrl = payload.heroBackdropUrl)
             } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
                 Box(
                     modifier = mediaLayerModifier,

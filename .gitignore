@@ -61,10 +61,13 @@ local-assets/supporter-profile-backgrounds/
 logs
 AGENTS.md
 /PR.md
-docs/
+docs/*
 status-page/
 
 # Nachos: release signing keys never go into the repository
 nachos-release.jks
 *.jks
 !keystore/nachos-debug.jks
+
+# Nachos: the QR sign-in page is published with GitHub Pages from docs/
+!docs/link.html

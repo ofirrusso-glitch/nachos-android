@@ -75,7 +75,7 @@ class TitleMatchFixes @Inject constructor(
      * into the box finds that exact title instead.
      */
     suspend fun search(text: String, series: Boolean?, year: Int?): List<Candidate> = withContext(Dispatchers.IO) {
-        val key = com.nuvio.tv.BuildConfig.TMDB_API_KEY
+        val key = com.nuvio.tv.nachos.NachosKeys.tmdb
         val q = text.trim()
         if (key.isBlank() || q.isEmpty()) return@withContext emptyList()
         exactId(q, series)?.let { (id, isSeries) ->

@@ -9,7 +9,9 @@ data class UserProfile(
     val avatarId: String? = null,
     val avatarUrl: String? = null,
     val profileBackgroundId: String? = null,
-    val profileBackgroundUrl: String? = null
+    val profileBackgroundUrl: String? = null,
+    /** Nachos: a kids profile only sees titles rated for children and has no Live TV. */
+    val isKids: Boolean = false
 ) {
     val isPrimary: Boolean get() = id == 1
 }

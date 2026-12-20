@@ -797,7 +797,7 @@ class TidyViewSource @Inject constructor(
     private fun yearOf(date: String?): Int? = date?.take(4)?.toIntOrNull()?.takeIf { it > 1800 }
 
     private companion object {
-        val KEY: String = BuildConfig.TMDB_API_KEY
+        val KEY: String get() = com.nuvio.tv.nachos.NachosKeys.tmdb
         const val BACKDROP = "https://image.tmdb.org/t/p/w780"
         const val PHOTO = "https://image.tmdb.org/t/p/w342"
         /** 25 pages of 20: TMDB's top 500 this week, so ~200 of them are likely in a big catalog. */

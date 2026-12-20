@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.MapSerializer
@@ -62,7 +64,8 @@ class NachosAccountManager @Inject constructor(
     private val liveTv: LiveTvRepository,
     private val liveTvPrefs: LiveTvPreferences,
     private val playerSettings: com.nuvio.tv.data.local.PlayerSettingsDataStore,
-    private val tmdbSettings: com.nuvio.tv.data.local.TmdbSettingsDataStore
+    private val tmdbSettings: com.nuvio.tv.data.local.TmdbSettingsDataStore,
+    private val profileManager: dagger.Lazy<com.nuvio.tv.core.profile.ProfileManager>
 ) {
     private val prefs = context.getSharedPreferences("nachos_backend_account", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -121,7 +124,31 @@ class NachosAccountManager @Inject constructor(
     }
 
     suspend fun signIn(username: String, password: String) {
-        val session = client.signIn(username, password)
+        signInWith(client.signIn(username, password))
+    }
+
+    /** QR sign-in: a code for this TV to show; [pollLink] then waits for a phone to approve it. */
+    suspend fun startLink(): NachosLinkCode = client.linkStart(deviceModel())
+
+    /** True once the phone approved [code] and this TV is signed in; false while still waiting. */
+    suspend fun pollLink(code: NachosLinkCode): Boolean {
+        val session = client.linkPoll(code) ?: return false
+        signInWith(session)
+        return true
+    }
+
+    /** The address the QR code opens (the owner's link page), or null when none is set. */
+    fun linkPage(): String? = prefs.getString(KEY_LINK_PAGE, null)?.takeIf { it.startsWith("https://") }
+        ?: com.nuvio.tv.BuildConfig.NACHOS_LINK_PAGE.takeIf { it.startsWith("https://") }
+
+    /** What the QR code holds: the link page with the code and the backend's public address and key. */
+    fun linkUrl(code: NachosLinkCode): String? {
+        val page = linkPage() ?: return null
+        fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
+        return page.substringBefore('#') + "#c=" + code.code + "&u=" + enc(client.backendUrl) + "&k=" + enc(client.publicKey)
+    }
+
+    private suspend fun signInWith(session: NachosSession) {
         mutex.withLock {
             try {
                 client.registerDevice(session, deviceId, deviceModel(), BuildConfig.VERSION_NAME)
@@ -131,7 +158,8 @@ class NachosAccountManager @Inject constructor(
             }
             writeSession(session)
             prefs.edit().remove(KEY_ENDED_USER).remove(KEY_ENDED_REASON).remove(KEY_VERSION)
-                .remove(KEY_APPLIED_LANGUAGE).remove(KEY_APPLIED_PLAYER).apply()
+                .remove(KEY_APPLIED_LANGUAGE).remove(KEY_APPLIED_PLAYER).remove(KEY_PROFILES_PULLED)
+                .remove(KEY_PROFILES_SYNCED).apply()
             mutableState.value = NachosAccountState.Ready(session, readConfig())
             syncLocked(session)
         }
@@ -233,10 +261,113 @@ class NachosAccountManager @Inject constructor(
         val statuses = mutableListOf<NachosSourceStatus>()
         runCatching { applyLanguage(config) }.onFailure { Log.w(TAG, "Language not applied: ${it.javaClass.simpleName}") }
         runCatching { applyPlayerPreferences(config) }.onFailure { Log.w(TAG, "Preferences not applied: ${it.javaClass.simpleName}") }
+        runCatching { applyApp(config) }.onFailure { Log.w(TAG, "App settings not applied: ${it.javaClass.simpleName}") }
+        runCatching { applyProfiles(session, config) }.onFailure { Log.w(TAG, "Profiles not applied: ${it.javaClass.simpleName}") }
         applyServers(session, config, statuses)
         applyAddons(config, statuses)
         applyIptv(config, statuses)
         mutableSources.value = statuses
+    }
+
+    /**
+     * The owner's app settings: the movie-database key (titles, descriptions, cast photos and
+     * posters in the app's language) and the QR sign-in page.
+     */
+    private suspend fun applyApp(config: NachosConfig) {
+        val app = config.app ?: return
+        prefs.edit().putString(KEY_LINK_PAGE, app.linkPage.trim()).apply()
+        if (app.tmdbKey.isNotBlank() && app.tmdbKey != NachosKeys.tmdb) NachosKeys.setTmdb(context, app.tmdbKey)
+        if (NachosKeys.tmdb.isBlank()) return
+        // Everything from TMDB, always in the app's own language.
+        val language = nachosAppLanguage()
+        val current = tmdbSettings.settings.first()
+        if (!current.enabled) tmdbSettings.setEnabled(true)
+        if (!current.useBasicInfo) tmdbSettings.setUseBasicInfo(true)
+        if (!current.useArtwork) tmdbSettings.setUseArtwork(true)
+        if (!current.useCredits) tmdbSettings.setUseCredits(true)
+        if (!current.useDetails) tmdbSettings.setUseDetails(true)
+        if (!current.useEpisodes) tmdbSettings.setUseEpisodes(true)
+        if (current.language != language) tmdbSettings.setLanguage(language)
+    }
+
+    /**
+     * Profiles are kept on the backend, so every TV of the account shows the same ones (with the
+     * kids setting). The first time, a TV whose account has none yet sends its own.
+     */
+    private suspend fun applyProfiles(session: NachosSession, config: NachosConfig) {
+        val manager = profileManager.get()
+        val local = manager.profiles.value
+        if (config.profiles.isEmpty()) {
+            if (!prefs.getBoolean(KEY_PROFILES_PULLED, false)) {
+                prefs.edit().putBoolean(KEY_PROFILES_PULLED, true).apply()
+                pushProfiles(session, local.map { it.toRef() })
+            }
+            return
+        }
+        val byId = local.associateBy { it.id }
+        val wanted = config.profiles.sortedBy { it.id }.map { ref ->
+            val mine = byId[ref.id]
+            (mine ?: com.nuvio.tv.domain.model.UserProfile(id = ref.id, name = ref.name, avatarColorHex = ref.color)).copy(
+                name = ref.name,
+                avatarColorHex = ref.color,
+                avatarId = ref.avatarId ?: mine?.avatarId,
+                isKids = ref.kids && ref.id != 1
+            )
+        }
+        prefs.edit().putBoolean(KEY_PROFILES_PULLED, true)
+            .putString(KEY_PROFILES_SYNCED, json.encodeToString(kotlinx.serialization.builtins.ListSerializer(NachosProfileRef.serializer()), wanted.map { it.toRef() }))
+            .apply()
+        if (wanted != local) manager.replaceAllProfiles(wanted)
+        startProfileWatch()
+    }
+
+    private var profileWatch: kotlinx.coroutines.Job? = null
+
+    /** Profiles made or changed on this TV go to the backend (and so to the account's other TVs). */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun startProfileWatch() {
+        if (profileWatch?.isActive == true) return
+        profileWatch = scope.launch {
+            profileManager.get().profiles
+                .debounce(2_000L)
+                .collect { list ->
+                    if (!prefs.getBoolean(KEY_PROFILES_PULLED, false)) return@collect
+                    val refs = list.map { it.toRef() }
+                    val synced = prefs.getString(KEY_PROFILES_SYNCED, null)
+                    val now = json.encodeToString(kotlinx.serialization.builtins.ListSerializer(NachosProfileRef.serializer()), refs)
+                    if (synced == now) return@collect
+                    val session = readSession() ?: return@collect
+                    runCatching { pushProfiles(mutex.withLock { freshSession(session) }, refs) }
+                        .onFailure { Log.w(TAG, "Profiles not saved: ${it.javaClass.simpleName}") }
+                }
+        }
+    }
+
+    private suspend fun pushProfiles(session: NachosSession, refs: List<NachosProfileRef>) {
+        client.saveProfiles(session, refs)
+        prefs.edit().putString(KEY_PROFILES_SYNCED,
+            json.encodeToString(kotlinx.serialization.builtins.ListSerializer(NachosProfileRef.serializer()), refs)).apply()
+    }
+
+    private fun com.nuvio.tv.domain.model.UserProfile.toRef() =
+        NachosProfileRef(id = id, name = name, color = avatarColorHex, avatarId = avatarId, kids = isKids && id != 1)
+
+    /** One taste mark for the active profile (see NachosRecommendations). */
+    suspend fun tasteSet(profileId: Int, itemKey: String, signal: Int?) {
+        val session = currentSession() ?: return
+        client.tasteSet(session, profileId, itemKey, signal)
+    }
+
+    suspend fun tasteList(profileId: Int): List<NachosTaste>? {
+        val session = currentSession() ?: return null
+        return client.tasteList(session, profileId)
+    }
+
+    private suspend fun currentSession(): NachosSession? {
+        if (mutableState.value !is NachosAccountState.Ready || !client.isConfigured) return null
+        val session = readSession() ?: return null
+        if (session.expiresAt - System.currentTimeMillis() > TOKEN_MARGIN_MS) return session
+        return mutex.withLock { readSession()?.let { runCatching { freshSession(it) }.getOrNull() } }
     }
 
     /**
@@ -398,6 +529,16 @@ class NachosAccountManager @Inject constructor(
                 prefs.edit().putBoolean(KEY_WEEK_GUIDE, true).apply()
             }
         }
+        // Nachos: a clean guide like the Apple TV app: logos and names, no numbers, quality
+        // badges or playlist name (once per install; still changeable in Live TV settings).
+        if (wanted.isNotEmpty() && !prefs.getBoolean(KEY_CLEAN_GUIDE, false)) {
+            runCatching {
+                liveTvPrefs.updateSettings {
+                    it.copy(showChannelNumbers = false, showQualityBadges = false, showFrameRate = false, showPlaylistInInfo = false)
+                }
+                prefs.edit().putBoolean(KEY_CLEAN_GUIDE, true).apply()
+            }
+        }
 
         for ((assignmentId, source) in wanted) {
             val fingerprint = fingerprint(source)
@@ -549,6 +690,10 @@ class NachosAccountManager @Inject constructor(
         const val KEY_APPLIED_LANGUAGE = "applied_language"
         const val KEY_APPLIED_PLAYER = "applied_player_preferences"
         const val KEY_WEEK_GUIDE = "week_guide_set"
+        const val KEY_CLEAN_GUIDE = "clean_guide_set"
+        const val KEY_LINK_PAGE = "link_page"
+        const val KEY_PROFILES_PULLED = "profiles_pulled"
+        const val KEY_PROFILES_SYNCED = "profiles_synced"
         const val REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         const val TOKEN_MARGIN_MS = 2 * 60 * 1000L
         val AFTER_SIGN_IN_CHECKS_MS = listOf(4_000L, 20_000L)

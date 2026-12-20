@@ -1207,6 +1207,8 @@ class WatchProgressRepositoryImpl(
             isWatched(progress.contentId, progress.videoId, progress.season, progress.episode).first()
         }.getOrDefault(false)
         markAsCompletedInternal(progress, profileId, broadcastTrackingHistory)
+        // Nachos: watched to the end counts toward this profile's recommendations.
+        runCatching { com.nuvio.tv.nachos.NachosTasteHook.completed?.invoke(progress.contentType, progress.contentId, profileId) }
         if (emitsAddonEvent && !wasWatched) {
             emitAddonWatchedEvents(listOf(progress))
         }

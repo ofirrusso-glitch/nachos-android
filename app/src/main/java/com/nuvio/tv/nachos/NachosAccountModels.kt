@@ -27,8 +27,39 @@ data class NachosConfig(
     val preferences: JsonObject = JsonObject(emptyMap()),
     val mediaServers: List<NachosMediaServerRef> = emptyList(),
     val iptv: List<NachosIptvSource> = emptyList(),
-    val addons: List<NachosAddonRef> = emptyList()
+    val addons: List<NachosAddonRef> = emptyList(),
+    val app: NachosAppSettings? = null,
+    val profiles: List<NachosProfileRef> = emptyList()
 )
+
+/** Settings the owner sets once in the dashboard for every app. */
+@Serializable
+data class NachosAppSettings(
+    val tmdbKey: String = "",
+    /** Web address of the QR sign-in page (link.html). */
+    val linkPage: String = ""
+)
+
+/** One of the account's profiles, as kept on the backend (the same on every TV). */
+@Serializable
+data class NachosProfileRef(
+    val id: Int,
+    val name: String,
+    val color: String = "#1E88E5",
+    val avatarId: String? = null,
+    val kids: Boolean = false
+)
+
+@Serializable
+data class NachosTaste(
+    /** "movie:tmdb:<id>" or "series:tmdb:<id>". */
+    val item: String,
+    val signal: Int,
+    val at: String? = null
+)
+
+/** A QR sign-in code and the secret only this TV knows. */
+data class NachosLinkCode(val code: String, val secret: String, val expiresInSec: Long)
 
 @Serializable
 data class NachosConfigAccount(

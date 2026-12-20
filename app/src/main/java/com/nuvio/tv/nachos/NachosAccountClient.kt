@@ -46,6 +46,9 @@ class NachosAccountClient @Inject constructor() {
     private val baseUrl: String get() = BuildConfig.NACHOS_BACKEND_URL.trim().trimEnd('/')
     private val key: String get() = BuildConfig.NACHOS_BACKEND_KEY.trim()
 
+    /** The backend address (public, like the publishable key). */
+    val backendUrl: String get() = baseUrl
+
     val isConfigured: Boolean get() = baseUrl.startsWith("https://") && key.isNotEmpty()
 
     /** Address of one of the backend's server functions, e.g. "subtitles". */
@@ -63,6 +66,52 @@ class NachosAccountClient @Inject constructor() {
         val result = post("/functions/v1/nachos", body, token = null).jsonObject
         return session(result, accessKey = "accessToken", refreshKey = "refreshToken", expiresKey = "expiresIn",
             userId = result.string("userId").orEmpty(), userName = username.trim().lowercase())
+    }
+
+    /** QR sign-in, step 1: a code to show (in a QR) and a secret only this TV keeps. */
+    suspend fun linkStart(deviceName: String): NachosLinkCode {
+        val result = post("/functions/v1/nachos", buildJsonObject {
+            put("action", "link_start")
+            put("deviceName", deviceName.take(60))
+        }, token = null).jsonObject
+        return NachosLinkCode(
+            code = result.string("code") ?: throw NachosAccountException(NachosAccountException.Reason.FAILED, "no code"),
+            secret = result.string("secret") ?: throw NachosAccountException(NachosAccountException.Reason.FAILED, "no code"),
+            expiresInSec = (result["expiresIn"] as? JsonPrimitive)?.longOrNull ?: 600L
+        )
+    }
+
+    /** QR sign-in, step 2: null while the phone hasn't approved yet; the session once it has. */
+    suspend fun linkPoll(code: NachosLinkCode): NachosSession? {
+        val result = post("/functions/v1/nachos", buildJsonObject {
+            put("action", "link_poll")
+            put("code", code.code)
+            put("secret", code.secret)
+        }, token = null).jsonObject
+        if (result.string("status") != "approved") return null
+        return session(result, accessKey = "accessToken", refreshKey = "refreshToken", expiresKey = "expiresIn",
+            userId = result.string("userId").orEmpty(), userName = result.string("username").orEmpty())
+    }
+
+    /** Saves this account's profiles (the whole list) so every TV shows the same ones. */
+    suspend fun saveProfiles(session: NachosSession, profiles: List<NachosProfileRef>) {
+        rpc(session, "nachos_save_profiles", buildJsonObject {
+            put("p_profiles", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(NachosProfileRef.serializer()), profiles))
+        })
+    }
+
+    /** One like (1), love (2), "not for me" (-1) or removal (null) for a profile. */
+    suspend fun tasteSet(session: NachosSession, profileId: Int, itemKey: String, signal: Int?) {
+        rpc(session, "nachos_taste_set", buildJsonObject {
+            put("p_profile", profileId)
+            put("p_item", itemKey)
+            put("p_signal", signal?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+        })
+    }
+
+    suspend fun tasteList(session: NachosSession, profileId: Int): List<NachosTaste> {
+        val result = rpc(session, "nachos_taste_list", buildJsonObject { put("p_profile", profileId) })
+        return json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(NachosTaste.serializer()), result)
     }
 
     suspend fun refresh(current: NachosSession): NachosSession {

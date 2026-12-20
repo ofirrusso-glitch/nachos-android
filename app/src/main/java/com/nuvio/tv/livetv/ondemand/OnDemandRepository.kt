@@ -343,7 +343,7 @@ class OnDemandRepository @Inject constructor(
      */
     fun startGenreFill() {
         if (genreJob?.isActive == true) return
-        val key = com.nuvio.tv.BuildConfig.TMDB_API_KEY
+        val key = com.nuvio.tv.nachos.NachosKeys.tmdb
         if (key.isBlank()) return
         // Low priority: it runs for a long time in the background, and mustn't slow the screen.
         genreJob = scope.launch(com.nuvio.tv.livetv.data.BackgroundWork.quiet) {

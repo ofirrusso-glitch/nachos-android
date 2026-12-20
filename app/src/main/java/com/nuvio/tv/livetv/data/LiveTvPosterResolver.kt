@@ -616,7 +616,7 @@ class LiveTvPosterResolver @Inject constructor(
      * key the app is built with; none, or no answer, gives an empty list (not remembered).
      */
     private suspend fun tmdbNamed(query: String): List<TmdbEntry> {
-        val key = com.nuvio.tv.BuildConfig.TMDB_API_KEY
+        val key = com.nuvio.tv.nachos.NachosKeys.tmdb
         if (key.isBlank()) return emptyList()
         val wanted = normalize(query)
         if (wanted.length < 2) return emptyList()

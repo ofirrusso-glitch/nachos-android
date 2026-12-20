@@ -173,7 +173,16 @@ object SeekThumbs {
     ) {
         val app = context.applicationContext
         val settings = SeekThumbSettings.load(app)
+        // Nachos: Jellyfin's ready-made trickplay pictures, when the server has them.
+        if (source is Source.Remote) JellyfinTrickplay.prepare(owner, source.url) { _version.value++ }
+        else JellyfinTrickplay.clear(owner)
         synchronized(sessions) {
+            if (JellyfinTrickplay.ready(owner)) {
+                // The server's pictures are used: nothing needs to be made on this TV.
+                sessions.remove(owner)?.stop()
+                setMessage(owner, null)
+                return
+            }
             if (!settings.enabled || durationMs < 30_000L) {
                 sessions.remove(owner)?.stop()
                 setMessage(owner, null)
@@ -218,12 +227,14 @@ object SeekThumbs {
 
     /** No thumbnails for what [owner]'s player is playing now; [reason] is shown in the preview spot. */
     fun unsupported(owner: Owner, reason: String) {
+        JellyfinTrickplay.clear(owner)
         synchronized(sessions) { sessions.remove(owner)?.stop() }
         setMessage(owner, reason)
     }
 
     /** The player stopped or moved on: its session ends (saved pictures stay). */
     fun close(owner: Owner) {
+        JellyfinTrickplay.clear(owner)
         synchronized(sessions) { sessions.remove(owner)?.stop() }
         setMessage(owner, null)
     }
@@ -236,6 +247,7 @@ object SeekThumbs {
 
     /** The picture for [positionMs], or null while there is none (yet). Never blocks. */
     fun frame(owner: Owner, positionMs: Long): Bitmap? {
+        if (JellyfinTrickplay.ready(owner)) return JellyfinTrickplay.frame(owner, positionMs) { _version.value++ }
         val s = synchronized(sessions) { sessions[owner] } ?: return null
         return s.frame(positionMs)
     }
@@ -248,7 +260,8 @@ object SeekThumbs {
         synchronized(sessions) { (sessions[owner]?.source as? Source.Buffer)?.anchorWallMs }
 
     /** Whether [owner]'s player has a working session (pictures can come). */
-    fun active(owner: Owner): Boolean = synchronized(sessions) { sessions[owner]?.alive == true }
+    fun active(owner: Owner): Boolean =
+        JellyfinTrickplay.ready(owner) || synchronized(sessions) { sessions[owner]?.alive == true }
 
     /** Spacing of the pictures: about 300 over the video, 10 s to 60 s apart. */
     internal fun intervalFor(durationMs: Long): Long =

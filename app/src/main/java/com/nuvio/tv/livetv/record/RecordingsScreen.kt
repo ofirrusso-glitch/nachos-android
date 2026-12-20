@@ -523,7 +523,7 @@ class RecordingsViewModel @Inject constructor(
         fun key(t: String) = t.lowercase(java.util.Locale.ROOT).filter { it.isLetterOrDigit() }
         val wanted = key(name).takeIf { it.length >= 3 } ?: return null
         val seasons = runCatching {
-            tmdbApi.getTvDetails(tmdbId.toInt(), com.nuvio.tv.BuildConfig.TMDB_API_KEY).body()?.seasons
+            tmdbApi.getTvDetails(tmdbId.toInt(), com.nuvio.tv.nachos.NachosKeys.tmdb).body()?.seasons
         }.getOrNull().orEmpty().mapNotNull { it.seasonNumber }.filter { it >= 0 }
         if (seasons.isEmpty()) return null
         val episodes = runCatching { tmdbMetadataService.fetchEpisodeEnrichment(tmdbId, seasons) }.getOrNull() ?: return null

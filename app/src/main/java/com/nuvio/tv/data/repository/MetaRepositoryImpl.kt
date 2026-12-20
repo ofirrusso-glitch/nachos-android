@@ -147,7 +147,7 @@ class MetaRepositoryImpl @Inject constructor(
             emitAll(serverMeta(ref))
             return@flow
         }
-        if (ServerCatalog.isServerAddon(addonBaseUrl)) {
+        if (ServerCatalog.isServerAddon(addonBaseUrl) || com.nuvio.tv.nachos.NachosHomeCatalog.isAddon(addonBaseUrl)) {
             emitAll(getMetaFromAllAddons(type, id))
             return@flow
         }

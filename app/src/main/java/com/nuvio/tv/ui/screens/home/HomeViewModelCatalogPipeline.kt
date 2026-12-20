@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import com.nuvio.tv.data.mapper.isNachosLiveCatalog
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -124,9 +125,21 @@ private fun HomeViewModel.saveOpeningCatalogLoad(load: OpeningCatalogLoad) {
 
 @OptIn(FlowPreview::class)
 internal fun HomeViewModel.observeCollectionsPipeline() {
+    val nachos = dagger.hilt.android.EntryPointAccessors.fromApplication(
+        appContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java
+    )
+    // Nachos: services, genres, decades and awards collections, added once per profile.
+    viewModelScope.launch {
+        profileManager.activeProfileId.collectLatest { id ->
+            runCatching { nachos.nachosCollections().ensure(id) }
+        }
+    }
     viewModelScope.launch {
         var emittedInitial = false
-        collectionsDataStore.collections
+        combine(collectionsDataStore.collections, nachos.nachosKids().active) { collections, kidsProfile ->
+            // A kids profile sees only its own children's rows, not the collections.
+            if (kidsProfile) emptyList() else collections
+        }
             .distinctUntilChanged()
             .debounce {
                 if (!emittedInitial) {
@@ -264,15 +277,33 @@ internal fun HomeViewModel.observeTmdbSettingsPipeline() {
 @OptIn(FlowPreview::class)
 internal fun HomeViewModel.observeInstalledAddonsPipeline() {
     viewModelScope.launch {
+        val nachos = dagger.hilt.android.EntryPointAccessors.fromApplication(
+            appContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java
+        )
         combine(
             addonRepository.getInstalledAddons(),
             addonRepository.installedAddonsLoaded,
-            serverCatalog.addons
-        ) { installed, installedLoaded, servers ->
-            // Nachos: TMDB rows (trending, popular, services…) in the app's language come first; with
-            // a media server connected, their rows keep only what's on it (see nachosServerFiltered),
-            // and the server's own rows (continue watching, recently added, libraries) follow.
-            (installed.enabledAddons() + servers) to (installedLoaded || servers.isNotEmpty())
+            serverCatalog.addons,
+            nachos.nachosHomeCatalog().addon,
+            nachos.nachosKids().active
+        ) { installed, installedLoaded, servers, nachosHome, kidsProfile ->
+            // Nachos: Home's own TMDB rows (picked for you, trending, popular, new, top rated…) in the
+            // app's language come first, narrowed to what's on the media server; then rows from any
+            // other catalog add-on (narrowed the same way), then the server's continue watching.
+            // Cinemeta's English rows are left off Home when the TMDB rows are there. A kids
+            // profile sees only the children's rows.
+            val list = when {
+                kidsProfile && nachosHome != null -> listOf(nachosHome)
+                nachosHome != null -> listOf(nachosHome) + installed.enabledAddons().map { addon ->
+                    if (addon.id == "com.linvo.cinemeta") addon.copy(catalogs = addon.catalogs.map {
+                        it.copy(showInHome = false, hasExplicitShowInHome = true)
+                    }) else addon
+                } + servers
+                else -> installed.enabledAddons() + servers
+            }
+            // Add-ons saved before this version may still list live-channel catalogs.
+            list.map { a -> a.copy(catalogs = a.catalogs.filterNot { it.isNachosLiveCatalog() }) } to
+                (installedLoaded || servers.isNotEmpty() || nachosHome != null)
         }
             .distinctUntilChanged()
             .collectLatest { (addons, installedLoaded) ->
@@ -1546,7 +1577,11 @@ internal suspend fun HomeViewModel.nachosServerFiltered(
     row: com.nuvio.tv.domain.model.CatalogRow
 ): com.nuvio.tv.domain.model.CatalogRow {
     if (!com.nuvio.tv.NachosFeatures.HOME_FROM_SERVER_ONLY) return row
-    if (ServerCatalog.isServerAddon(addonBaseUrl)) return row
+    if (ServerCatalog.isServerAddon(addonBaseUrl) || com.nuvio.tv.nachos.NachosHomeCatalog.isAddon(addonBaseUrl)) return row
+    // Add-ons that play their own titles (Israeli TV, the Telegram source…) keep their whole rows:
+    // only catalog-only add-ons (lists of titles with no sources) are narrowed to the media server.
+    val addon = addonsCache.firstOrNull { it.baseUrl == addonBaseUrl }
+    if (addon != null && addon.resources.any { it.name.equals("stream", ignoreCase = true) }) return row
     val availability = runCatching {
         dagger.hilt.android.EntryPointAccessors.fromApplication(
             appContext, com.nuvio.tv.nachos.NachosAvailabilityEntryPoint::class.java

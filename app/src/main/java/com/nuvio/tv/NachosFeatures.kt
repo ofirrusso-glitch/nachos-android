@@ -48,4 +48,14 @@ object NachosFeatures {
 
     /** Home rows only from the connected media server (playable titles), when there is one. */
     const val HOME_FROM_SERVER_ONLY = true
+
+    /** The media server's library rows ("4K Movies", "Shows"…) on Home. Off: Home is for exploring
+     *  (TMDB rows and collections); the libraries stay in the Library screen. */
+    const val SERVER_LIBRARY_ROWS_ON_HOME = false
+
+    /** The main menu as a bar at the top (instead of the side menu). */
+    const val TOP_NAV = true
+
+    /** Live channels from Stremio add-ons (off: live TV only from the owner's playlists). */
+    const val ADDON_LIVE_CHANNELS = false
 }

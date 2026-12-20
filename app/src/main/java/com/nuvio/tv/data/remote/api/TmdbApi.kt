@@ -178,6 +178,13 @@ interface TmdbApi {
     ): Response<TmdbNetworkDetailsResponse>
 
     /** Live TV fork: TMDB's trending movies or shows ([mediaType] "movie" or "tv") this week. */
+    /** Nachos: any TMDB list by path ("trending/movie/day", "discover/tv", "movie/top_rated"…) with its own query. */
+    @GET("{path}")
+    suspend fun nachosList(
+        @Path(value = "path", encoded = true) path: String,
+        @retrofit2.http.QueryMap params: Map<String, String>
+    ): Response<TmdbDiscoverResponse>
+
     @GET("trending/{media_type}/week")
     suspend fun getTrending(
         @Path("media_type") mediaType: String,

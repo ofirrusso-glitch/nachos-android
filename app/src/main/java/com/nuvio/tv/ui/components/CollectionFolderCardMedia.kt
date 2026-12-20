@@ -41,16 +41,62 @@ private fun firstNonBlank(vararg candidates: String?): String? {
  * into the theme's card colour, so it follows the theme like every other card.
  */
 @Composable
-fun TextFolderCardFace(title: String, tint: Long, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier, locked: Boolean = false) {
+fun TextFolderCardFace(
+    title: String,
+    tint: Long,
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+    locked: Boolean = false,
+    /** Nachos: artwork behind the name (genres, decades, awards), Apple TV style. */
+    imageUrl: String? = null
+) {
     val color = androidx.compose.ui.graphics.Color(tint)
+    val black = androidx.compose.ui.graphics.Color.Black
+    val white = androidx.compose.ui.graphics.Color.White
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(com.nuvio.tv.ui.theme.NuvioTheme.colors.BackgroundCard)
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(color.copy(alpha = 0.9f), color.copy(alpha = 0.15f)))),
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(color, androidx.compose.ui.graphics.lerp(color, black, 0.62f)))),
         contentAlignment = androidx.compose.ui.Alignment.Center
     ) {
         val size = (maxHeight.value * 0.2f).coerceIn(14f, 30f)
+        if (!imageUrl.isNullOrBlank()) {
+            coil3.compose.AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = androidx.compose.ui.Modifier.fillMaxSize()
+            )
+            // The card's colour rises from the corner the name sits in, so the name always reads.
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.fillMaxSize().background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to androidx.compose.ui.graphics.Color.Transparent,
+                        0.45f to color.copy(alpha = 0.18f),
+                        1f to androidx.compose.ui.graphics.lerp(color, black, 0.35f).copy(alpha = 0.92f)
+                    )
+                )
+            )
+            androidx.tv.material3.Text(
+                text = title,
+                fontSize = (size * 1.05f).sp,
+                lineHeight = (size * 1.15f).sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                color = white,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(black.copy(alpha = 0.6f), blurRadius = 8f)),
+                modifier = androidx.compose.ui.Modifier
+                    .align(androidx.compose.ui.Alignment.BottomStart)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            )
+            return@BoxWithConstraints
+        }
+        // A soft glass shine across the top.
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.fillMaxSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(white.copy(alpha = 0.16f), androidx.compose.ui.graphics.Color.Transparent))
+            )
+        )
         androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
         if (locked) androidx.tv.material3.Icon(
             androidx.compose.material.icons.Icons.Default.Lock, contentDescription = null,
@@ -59,10 +105,10 @@ fun TextFolderCardFace(title: String, tint: Long, modifier: androidx.compose.ui.
         )
         androidx.tv.material3.Text(
             text = title,
-            fontSize = size.sp,
-            lineHeight = (size * 1.1f).sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
-            color = com.nuvio.tv.ui.theme.NuvioTheme.colors.TextPrimary,
+            fontSize = (size * 1.15f).sp,
+            lineHeight = (size * 1.2f).sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+            color = white,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             maxLines = 2,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

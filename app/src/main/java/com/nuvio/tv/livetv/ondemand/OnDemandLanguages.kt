@@ -206,7 +206,7 @@ class OnDemandLanguages @Inject constructor(
 
     companion object {
         private const val TAG = "OnDemandLang"
-        private val KEY = BuildConfig.TMDB_API_KEY
+        private val KEY: String get() = com.nuvio.tv.nachos.NachosKeys.tmdb
         private const val AT_ONCE = 6
         private const val BATCH = 600
         private const val SAVE_EVERY = 30

@@ -277,6 +277,7 @@ private fun LiveTvGuideScreenBody(
     viewModel: LiveTvViewModel = hiltViewModel(),
     initialFullscreen: Boolean = false,
 ) {
+    val nachosRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     // Full screen happens right here, TiviMate style: the same video view grows from the
     // preview window to the whole screen and back. The picture never moves to a different
     // view, which is what froze it (or left it loading) on some TVs.
@@ -1853,7 +1854,7 @@ private fun LiveTvGuideScreenBody(
                                     return@onPreviewKeyEvent true
                                 }
                                 // Change Logo open: Right goes into the panel for the highlighted channel.
-                                if (logoPickerFor != null && event.key == Key.DirectionRight) {
+                                if (logoPickerFor != null && event.key.nachosMirror(nachosRtl) == Key.DirectionRight) {
                                     if (event.type == KeyEventType.KeyDown) {
                                         focusedChannel?.let { logoPickerFor = it }
                                         logoPanelFocusTick++
@@ -1861,7 +1862,7 @@ private fun LiveTvGuideScreenBody(
                                     return@onPreviewKeyEvent true
                                 }
                                 // Assign EPG open: Right goes into the panel for the highlighted channel.
-                                if (epgPickerFor != null && event.key == Key.DirectionRight) {
+                                if (epgPickerFor != null && event.key.nachosMirror(nachosRtl) == Key.DirectionRight) {
                                     if (event.type == KeyEventType.KeyDown) {
                                         focusedChannel?.let { epgPickerFor = it }
                                         epgPanelFocusTick++
@@ -1918,14 +1919,14 @@ private fun LiveTvGuideScreenBody(
                                 // Left, TiviMate style: a tap on what's on now opens the groups; holding
                                 // Left goes back into earlier shows (catch-up). The tap is acted on
                                 // when the button is let go, so a hold never opens the groups first.
-                                if (nameFocus && (event.key == Key.DirectionLeft || event.key == Key.DirectionRight)) {
+                                if (nameFocus && (event.key.nachosMirror(nachosRtl) == Key.DirectionLeft || event.key.nachosMirror(nachosRtl) == Key.DirectionRight)) {
                                     if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
-                                        if (event.key == Key.DirectionLeft) focusGroups()
+                                        if (event.key.nachosMirror(nachosRtl) == Key.DirectionLeft) focusGroups()
                                         else { nameFocus = false; resetToNow() }
                                     }
                                     return@onPreviewKeyEvent true
                                 }
-                                if (event.key == Key.DirectionLeft) {
+                                if (event.key.nachosMirror(nachosRtl) == Key.DirectionLeft) {
                                     val held = event.nativeKeyEvent.repeatCount >= 1 || event.nativeKeyEvent.isLongPress
                                     if (event.type == KeyEventType.KeyDown) {
                                         if (!held && isAtNow()) {
@@ -1986,7 +1987,7 @@ private fun LiveTvGuideScreenBody(
                                     event.key == Key.DirectionDown -> { moveRow(1); true }
                                     event.key == Key.PageUp || event.key == Key.ChannelUp -> { moveRow(-8); true }
                                     event.key == Key.PageDown || event.key == Key.ChannelDown -> { moveRow(8); true }
-                                    event.key == Key.DirectionRight -> { moveRight(); true }
+                                    event.key.nachosMirror(nachosRtl) == Key.DirectionRight -> { moveRight(); true }
                                     event.key == Key.MediaFastForward -> { repeat(4) { moveRight() }; true }
                                     event.key == Key.MediaRewind -> { repeat(4) { moveLeft(held = true) }; true }
                                     event.key == Key.Menu || event.key == Key.Info -> {
@@ -3971,6 +3972,7 @@ private fun GroupColumn(
     /** Height of a group tile: the same as a channel tile, so the two lists line up. */
     tileHeight: Dp = 32.dp
 ) {
+    val nachosRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     var focusedGroupId by remember { mutableStateOf<String?>(null) }
     // The row (group id, or "header:<playlist>") that has focus, and whether Search has it.
     var focusedKey by remember { mutableStateOf<String?>(null) }
@@ -4102,10 +4104,10 @@ private fun GroupColumn(
                         Key.Back -> { onReorderDone(); return@onPreviewKeyEvent true }
                         else -> Unit
                     }
-                    return@onPreviewKeyEvent e.key == Key.Back || e.key == Key.DirectionLeft || e.key == Key.DirectionRight ||
+                    return@onPreviewKeyEvent e.key == Key.Back || e.key == Key.DirectionLeft || e.key.nachosMirror(nachosRtl) == Key.DirectionRight ||
                         (reorderingId != null && (e.key == Key.DirectionUp || e.key == Key.DirectionDown))
                 }
-                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) {
+                if (e.type == KeyEventType.KeyDown && e.key.nachosMirror(nachosRtl) == Key.DirectionRight) {
                     onRight(); true
                 } else if (e.type == KeyEventType.KeyDown && (e.key == Key.DirectionUp || e.key == Key.DirectionDown)) {
                     stepGroup(e)
@@ -4609,6 +4611,7 @@ private fun EpgSidePanel(
     /** Goes up when the guide asks the panel to take the highlight (Right from the channels). */
     focusTick: Int = 0
 ) {
+    val nachosRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     var query by remember { mutableStateOf("") }
     var sourceFilter by remember { mutableStateOf<String?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -4896,7 +4899,7 @@ private fun EpgSidePanel(
                 .weight(1f)
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (e.key) {
+                    when (e.key.nachosMirror(nachosRtl)) {
                         // Up from the top row: back to the guide choices / buttons (not the guide).
                         Key.DirectionUp -> if (focusIndex <= 0) {
                             runCatching { if (sources.size > 1) chipsFocus.requestFocus() else buttonsFocus.requestFocus() }
@@ -5585,6 +5588,7 @@ private fun LogoSidePanel(
     /** Goes up when the guide asks the panel to take the highlight (Right from the channels). */
     focusTick: Int = 0
 ) {
+    val nachosRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val context = androidx.compose.ui.platform.LocalContext.current
     var query by remember(channel.key) { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
@@ -5800,7 +5804,7 @@ private fun LogoSidePanel(
                 .onFocusChanged { listHasFocus = it.hasFocus }
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (e.key) {
+                    when (e.key.nachosMirror(nachosRtl)) {
                         // Left: back to the guide's channels, to pick the next one (the panel follows).
                         Key.DirectionLeft -> { holdTop = false; onLeft(); true }
                         Key.DirectionRight -> true
@@ -6061,4 +6065,13 @@ internal fun GuideFixMatch(viewModel: LiveTvViewModel, program: EpgProgram, chan
         onReset = { viewModel.setMatch(program.title, null); onDone() },
         onDismiss = onDone
     )
+}
+
+
+/** Nachos: in Hebrew the guide is mirrored (earlier shows on the right), so Left and Right swap. */
+internal fun Key.nachosMirror(rtl: Boolean): Key = when {
+    !rtl -> this
+    this == Key.DirectionLeft -> Key.DirectionRight
+    this == Key.DirectionRight -> Key.DirectionLeft
+    else -> this
 }

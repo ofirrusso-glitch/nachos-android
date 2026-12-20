@@ -17,6 +17,24 @@ entitled to this modified source, so keep this repository (or the patch) availab
 - The in-app updater is off; it downloads Nuvio releases.
 - Debug builds are signed with Android Studio's own debug key, so no `nuviotv.jks` is needed.
 
+## Round 6: explore, profiles, QR sign-in, Telegram
+* **Home** comes from TMDB in the app's language: picked for you, trending, popular, new, top rated,
+  Israeli, hidden gems, family. With a media server, each row keeps only what's on it. Cinemeta's
+  English rows, "Last videos"/"Calendar videos" and the server's library rows are off Home.
+* **Collections**: streaming services, genres, decades, awards (added once per profile).
+* **Profiles**: kept on the backend, the same on every TV. A **kids profile** (Edit profile →
+  "Kids profile", or in the dashboard) sees only children's rows, no Live TV, and opens only titles
+  rated for children.
+* **Recommendations**: 👍 / 👎 on a title's page, and titles watched to the end, build each profile's
+  "Picked for you" row (stored on the backend, so it follows the profile).
+* **QR sign-in**: the sign-in screen shows a QR code. Publish `docs/link.html` with GitHub Pages:
+  repository → Settings → Pages → *Deploy from a branch* → your branch, folder `/docs`. The default
+  address is `https://<owner>.github.io/<repo>/link.html`; another one can be set in the dashboard.
+* **Seek previews**: on by default; Jellyfin's ready-made trickplay images are used when the server
+  has them (Jellyfin → Dashboard → Libraries → Trickplay), otherwise the TV makes its own.
+* **TMDB key** now comes from the dashboard (Settings), so builds without the secret still work.
+* **Telegram source**: see `telegram/README.md` in the backend package.
+
 ## Build in the cloud (recommended)
 
 Every push to `main` builds the APK on GitHub (Actions tab → latest run → **Artifacts → Nachos-APK**).

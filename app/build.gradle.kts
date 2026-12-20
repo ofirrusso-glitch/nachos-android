@@ -163,6 +163,9 @@ android {
         buildConfigField("String", "MDBLIST_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "MDBLIST_CLIENT_ID")))
         buildConfigField("String", "TMDB_API_KEY", "\"${localProperties.getProperty("TMDB_API_KEY", "")}\"")
         // Nachos backend (Supabase). The publishable key is public by design; never put a secret key here.
+        // QR sign-in page (link.html, published with GitHub Pages from the repository's docs folder).
+        buildConfigField("String", "NACHOS_LINK_PAGE", buildConfigString(localProperties.getProperty("NACHOS_LINK_PAGE",
+            "https://${localProperties.getProperty("NACHOS_UPDATE_OWNER", "ofirrusso-glitch")}.github.io/${localProperties.getProperty("NACHOS_UPDATE_REPO", "nachos-android")}/link.html")))
         buildConfigField("String", "NACHOS_BACKEND_URL", buildConfigString(localProperties.getProperty("NACHOS_BACKEND_URL", "https://eifmppyuilpxrcpplgvu.supabase.co")))
         buildConfigField("String", "NACHOS_BACKEND_KEY", buildConfigString(localProperties.getProperty("NACHOS_BACKEND_KEY", "").also {
             require(!it.startsWith("sb_secret_")) { "NACHOS_BACKEND_KEY must be the publishable key (sb_publishable_...), never a secret key" }

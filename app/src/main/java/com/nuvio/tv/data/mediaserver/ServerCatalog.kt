@@ -199,7 +199,7 @@ class ServerCatalog @Inject constructor(
                 id = library.id,
                 name = library.name, // Nachos: no server name in front
                 extra = listOf(CatalogExtra(name = "skip")),
-                showInHome = true,
+                showInHome = com.nuvio.tv.NachosFeatures.SERVER_LIBRARY_ROWS_ON_HOME,
                 hasExplicitShowInHome = true
             )
         }

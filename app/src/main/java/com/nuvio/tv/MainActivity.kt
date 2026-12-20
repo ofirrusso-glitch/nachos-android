@@ -1274,7 +1274,12 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     // Modern Interface (Settings → Live TV → Look): read by the guide and Sports hub.
                     androidx.compose.runtime.SideEffect { com.nuvio.tv.livetv.ui.ModernLook.applySwitch(liveTvSettingsNow.modernInterface) }
                     androidx.compose.runtime.SideEffect { com.nuvio.tv.livetv.modern.ModernPrefs.apply(liveTvSettingsNow) }
-                    val liveTvInSidebar = liveTvSettingsNow.showInSidebar
+                    // Nachos: kids profiles have no Live TV.
+                    val nachosKidsProfile by remember {
+                        dagger.hilt.android.EntryPointAccessors.fromApplication(applicationContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java)
+                            .nachosKids().active
+                    }.collectAsState()
+                    val liveTvInSidebar = liveTvSettingsNow.showInSidebar && !nachosKidsProfile
                     // Live TV fork: On Demand shows in the menu only when a provider's movies or
                     // series are imported.
                     val onDemandHasContent = remember { onDemandRepository.get().also { it.start() }.hasContent }
@@ -1520,14 +1525,33 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                 } else null,
                                 LocalNavViewModelStoreOwner provides navViewModelStoreOwner,
                                 com.nuvio.tv.livetv.ui.LocalSideMenuFit provides liveTvSettingsNow.sideMenuFit,
-                                // Nachos: the Live TV screens (guide, channels, multiview, recordings) are laid
-                                // out left to right even in Hebrew: a TV guide's timeline runs that way, and
-                                // their layout isn't built for mirroring. Hebrew text still reads right to left.
+                                // Nachos: Live TV is mirrored in Hebrew like the rest of the app (the guide
+                                // swaps Left and Right to match, see nachosMirror).
                                 androidx.compose.ui.platform.LocalLayoutDirection provides
-                                    if (currentRoute in NACHOS_LTR_ROUTES) androidx.compose.ui.unit.LayoutDirection.Ltr
-                                    else androidx.compose.ui.platform.LocalLayoutDirection.current
+                                    androidx.compose.ui.platform.LocalLayoutDirection.current
                             ) {
-                                if (modernSidebarEnabled) {
+                                if (NachosFeatures.TOP_NAV) {
+                                    // Nachos: the main menu as a liquid-glass bar at the top.
+                                    com.nuvio.tv.nachos.NachosTopNavScaffold(
+                                        longPressBackHeld = longPressBackHeld,
+                                        navController = navController,
+                                        startDestination = startDestination,
+                                        currentRoute = currentRoute,
+                                        rootRoutes = rootRoutes,
+                                        drawerItems = drawerItems,
+                                        selectedDrawerRoute = selectedDrawerRoute,
+                                        activeProfileName = activeProfile?.name ?: "",
+                                        activeProfileColorHex = activeProfile?.avatarColorHex ?: "#1E88E5",
+                                        activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
+                                        showProfileSelector = profiles.size > 1,
+                                        onSwitchProfile = handleSwitchProfile,
+                                        onNavigate = { optimisticRoute = it },
+                                        onDrawerRoute = { target ->
+                                            navigateToDrawerRoute(navController = navController, currentRoute = currentRoute, targetRoute = target)
+                                        },
+                                        onExitApp = handleExitApp
+                                    )
+                                } else if (modernSidebarEnabled) {
                                     ModernSidebarScaffold(
                                         longPressBackHeld = longPressBackHeld,
                                         navController = navController,

@@ -520,7 +520,7 @@ data class LiveTvSettings(
     /** Long channel names wrap onto a second line in the guide instead of being cut off. */
     val twoLineChannelNames: Boolean = false,
     val detailedGuideRows: Boolean = false,
-    val showChannelNumbers: Boolean = true,
+    val showChannelNumbers: Boolean = false,
     /** A red outline around the channel you're watching, in the guide's channel list. */
     val markPlayingChannel: Boolean = true,
     val showChannelLogos: Boolean = true,
@@ -639,9 +639,9 @@ data class LiveTvSettings(
     /** With a PIN set, playlist logins and backups need the PIN. Off by default. */
     val lockLogins: Boolean = false,
     /** Small 4K / FHD / HD / SD badges next to channels you've watched. */
-    val showQualityBadges: Boolean = true,
+    val showQualityBadges: Boolean = false,
     /** The frame rate ("50 FPS") next to the picture size on the info bar. */
-    val showFrameRate: Boolean = true,
+    val showFrameRate: Boolean = false,
     /**
      * Switch the TV's refresh rate to match the video (auto frame rate), as Nuvio's own player
      * setting: "OFF", "START" (switch when playback starts) or "START_STOP" (and put it back after).
@@ -732,7 +732,7 @@ data class LiveTvSettings(
     /** Satellite-box style: picking a group lands on the channel names (OK plays, Right opens the schedule). */
     val browseByChannelName: Boolean = false,
     /** Show which playlist the highlighted channel comes from in the info panel. */
-    val showPlaylistInInfo: Boolean = true,
+    val showPlaylistInInfo: Boolean = false,
     /** The vertical line marking the current time in the guide. */
     val showNowLine: Boolean = true,
     /** Modern Interface: the flat charcoal look (neutral grays, rounder cards) in the guide and the Sports hub. */

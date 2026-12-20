@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Nachos · חיבור טלוויזיה</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d0b16; --card:#17141f; --line:#2a2535; --text:#f4f2fa; --dim:#a7a1b8; --accent:#6b5cff; --bad:#ff6b6b; --ok:#5fd38a; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:radial-gradient(1200px 600px at 80% -10%, #2a1d63 0%, var(--bg) 60%); color:var(--text);
+         font:16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Rubik, Heebo, Arial, sans-serif; padding:24px; }
+  main { width:100%; max-width:400px; background:var(--card); border:1px solid var(--line); border-radius:22px; padding:28px; }
+  h1 { font-size:24px; margin:0 0 6px; }
+  p { color:var(--dim); margin:0 0 18px; }
+  .code { font:600 22px/1 ui-monospace, Menlo, monospace; letter-spacing:4px; background:#0f0d16; border:1px solid var(--line); border-radius:12px; padding:12px; text-align:center; margin-bottom:18px; direction:ltr; }
+  label { display:block; font-size:14px; color:var(--dim); margin:12px 0 6px; }
+  input { width:100%; padding:13px 14px; border-radius:12px; border:1px solid var(--line); background:#0f0d16; color:var(--text); font-size:17px; direction:ltr; text-align:left; }
+  input:focus { outline:2px solid var(--accent); border-color:transparent; }
+  button { width:100%; margin-top:20px; padding:14px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:17px; font-weight:600; }
+  button:disabled { opacity:.5; }
+  .msg { margin-top:16px; min-height:24px; }
+  .bad { color:var(--bad); } .ok { color:var(--ok); }
+  .en { direction:ltr; text-align:left; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">חיבור הטלוויזיה ל-Nachos</h1>
+  <p id="sub">הקוד מהמסך של הטלוויזיה כבר כאן. הכניסו את שם המשתמש והסיסמה שלכם.</p>
+  <div class="code" id="code">— — — —</div>
+  <form id="form" autocomplete="on">
+    <label for="u" id="lu">שם משתמש</label>
+    <input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="p" id="lp">סיסמה</label>
+    <input id="p" name="password" type="password" autocomplete="current-password" required>
+    <button id="go" type="submit">חיבור הטלוויזיה</button>
+  </form>
+  <div class="msg" id="msg" role="status"></div>
+</main>
+<script>
+// Nachos QR sign-in page. The TV's QR code opens this page with #c=<code>&u=<backend>&k=<public key>.
+// The name and password go only to the Nachos backend; the TV then signs itself in. Nothing is stored.
+(function () {
+  const he = !/^en/i.test(navigator.language || "");
+  const T = he ? {} : {
+    title: "Connect your TV to Nachos", sub: "The code from your TV is already here. Enter your name and password.",
+    lu: "Name", lp: "Password", go: "Connect TV", working: "Connecting…", done: "Done! Your TV is signing in now.",
+    bad_credentials: "Wrong name or password.", too_many_attempts: "Too many tries. Wait a few minutes and try again.",
+    account_disabled: "This account is turned off. Ask the owner.", code_expired: "This code expired. A new QR code is on the TV.",
+    bad_code: "This link is incomplete. Scan the QR code on the TV again.", other: "Something went wrong. Try again." };
+  const H = { working: "מתחבר…", done: "מעולה! הטלוויזיה מתחברת עכשיו.",
+    bad_credentials: "שם המשתמש או הסיסמה שגויים.", too_many_attempts: "יותר מדי ניסיונות. חכו כמה דקות ונסו שוב.",
+    account_disabled: "החשבון הזה כבוי. פנו לבעלים.", code_expired: "הקוד פג. על המסך יש קוד QR חדש.",
+    bad_code: "הקישור חסר. סרקו שוב את הקוד מהטלוויזיה.", other: "משהו השתבש. נסו שוב." };
+  const S = he ? H : T;
+  if (!he) {
+    document.documentElement.lang = "en"; document.documentElement.dir = "ltr"; document.title = "Nachos · Connect TV";
+    for (const id of ["title", "sub", "lu", "lp", "go"]) document.getElementById(id).textContent = T[id];
+  }
+  const q = new URLSearchParams(location.hash.slice(1));
+  // The fragment is never sent to any server; drop it from the address bar and history right away.
+  history.replaceState(null, "", location.pathname);
+  const code = (q.get("c") || "").toUpperCase(), base = q.get("u") || "", key = q.get("k") || "";
+  const msg = document.getElementById("msg"), go = document.getElementById("go");
+  const show = (text, cls) => { msg.textContent = text; msg.className = "msg " + (cls || ""); };
+  const valid = /^[A-Z2-9]{8}$/.test(code) && /^https:\/\/[a-z0-9.-]+\.supabase\.co$/i.test(base) && key.startsWith("sb_publishable_");
+  if (!valid) { show(S.bad_code, "bad"); go.disabled = true; return; }
+  document.getElementById("code").textContent = code.slice(0, 4) + " " + code.slice(4);
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    go.disabled = true; show(S.working);
+    try {
+      const r = await fetch(base + "/functions/v1/nachos", {
+        method: "POST", headers: { "Content-Type": "application/json", apikey: key },
+        body: JSON.stringify({ action: "link_approve", code, username: document.getElementById("u").value.trim(), password: document.getElementById("p").value }),
+      });
+      const b = await r.json().catch(() => ({}));
+      document.getElementById("p").value = "";
+      if (r.ok && b.ok) { show(S.done, "ok"); document.getElementById("form").hidden = true; return; }
+      show(S[b.error] || S.other, "bad");
+    } catch (_) { show(S.other, "bad"); }
+    go.disabled = false;
+  });
+})();
+</script>
+</body>
+</html>

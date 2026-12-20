@@ -97,6 +97,10 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.ThumbUpOffAlt
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbDownOffAlt
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.painter.Painter
@@ -345,6 +349,30 @@ fun HeroContentSection(
                             onLongPress = onLibraryLongPress,
                             onFocused = onHeroActionFocused
                         )
+
+                        // Nachos: "I like this" / "Not for me" teach this profile's recommendations.
+                        com.nuvio.tv.nachos.rememberNachosTaste(meta)?.let { taste ->
+                            ActionIconButton(
+                                icon = if ((taste.signal ?: 0) > 0) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt,
+                                contentDescription = stringResource(R.string.nachos_taste_like),
+                                onClick = { taste.toggle(com.nuvio.tv.nachos.NachosRecommendations.SIGNAL_LOVE) },
+                                selected = (taste.signal ?: 0) > 0,
+                                toggleable = true,
+                                selectedContainerColor = Color.White,
+                                selectedContentColor = Color.Black,
+                                onFocused = onHeroActionFocused
+                            )
+                            ActionIconButton(
+                                icon = if (taste.signal == -1) Icons.Default.ThumbDown else Icons.Default.ThumbDownOffAlt,
+                                contentDescription = stringResource(R.string.nachos_taste_dislike),
+                                onClick = { taste.toggle(com.nuvio.tv.nachos.NachosRecommendations.SIGNAL_NOT_FOR_ME) },
+                                selected = taste.signal == -1,
+                                toggleable = true,
+                                selectedContainerColor = Color.White,
+                                selectedContentColor = Color.Black,
+                                onFocused = onHeroActionFocused
+                            )
+                        }
 
                         // Live TV fork: the bell puts it on your Calendar (new episodes on Home).
                         com.nuvio.tv.livetv.calendar.rememberCalendarBell(meta)?.let { bell ->

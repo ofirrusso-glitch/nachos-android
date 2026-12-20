@@ -53,8 +53,8 @@ class TmdbSettingsDataStore @Inject constructor(
             TmdbSettings(
                 // Nachos: TMDB (photos of the cast, Hebrew titles and descriptions, backdrops) is on
                 // whenever this build has a TMDB key, in the app's language.
-                enabled = prefs[enabledKey] ?: com.nuvio.tv.BuildConfig.TMDB_API_KEY.isNotBlank(),
-                modernHomeEnabled = prefs[modernHomeEnabledKey] ?: com.nuvio.tv.BuildConfig.TMDB_API_KEY.isNotBlank(),
+                enabled = prefs[enabledKey] ?: com.nuvio.tv.nachos.NachosKeys.tmdb.isNotBlank(),
+                modernHomeEnabled = prefs[modernHomeEnabledKey] ?: com.nuvio.tv.nachos.NachosKeys.tmdb.isNotBlank(),
                 enrichContinueWatching = prefs[enrichContinueWatchingKey] ?: true,
                 language = prefs[languageKey] ?: nachosDefaultTmdbLanguage(),
                 useArtwork = prefs[useArtworkKey] ?: true,

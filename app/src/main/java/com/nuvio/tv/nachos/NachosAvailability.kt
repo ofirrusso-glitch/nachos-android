@@ -37,13 +37,18 @@ class NachosAvailability @Inject constructor(
     /** The row with only the titles found on a connected server (order kept). */
     suspend fun filterToServer(row: CatalogRow): CatalogRow {
         if (!hasServer() || row.items.isEmpty()) return row
+        return row.copy(items = filterItems(row.items))
+    }
+
+    /** Only the titles found on a connected server (all of them when there is no server). */
+    suspend fun filterItems(items: List<MetaPreview>): List<MetaPreview> {
+        if (!hasServer() || items.isEmpty()) return items
         val gate = Semaphore(6)
-        val keep = coroutineScope {
-            row.items.map { item ->
+        return coroutineScope {
+            items.map { item ->
                 async { gate.withPermit { item.takeIf { isOnServer(it) } } }
             }.awaitAll()
         }.filterNotNull()
-        return row.copy(items = keep)
     }
 
     suspend fun isOnServer(item: MetaPreview): Boolean {

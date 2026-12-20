@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -111,6 +112,10 @@ fun NachosSignInScreen(
             .background(Brush.linearGradient(listOf(Color(0xFF1C1238), NuvioTheme.colors.Background, Color(0xFF0F1A33)))),
         contentAlignment = Alignment.Center
     ) {
+        androidx.compose.foundation.layout.Row(
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         Column(
             modifier = Modifier
                 .width(560.dp)
@@ -174,6 +179,78 @@ fun NachosSignInScreen(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        NachosQrSignIn(manager)
+        }
+    }
+}
+
+/**
+ * Nachos: sign in by scanning a QR code with a phone. The phone opens the owner's link page,
+ * enters the name and password there, and this TV signs itself in (the password never comes here).
+ */
+@Composable
+private fun NachosQrSignIn(manager: NachosAccountManager) {
+    val page = remember { manager.linkPage() } ?: return
+    var code by remember { mutableStateOf<NachosLinkCode?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            val fresh = runCatching { manager.startLink() }.getOrNull()
+            if (fresh == null) {
+                failed = true
+                kotlinx.coroutines.delay(15_000L)
+                continue
+            }
+            failed = false
+            code = fresh
+            val until = System.currentTimeMillis() + (fresh.expiresInSec - 20).coerceAtLeast(60) * 1000L
+            while (System.currentTimeMillis() < until) {
+                kotlinx.coroutines.delay(3_000L)
+                val done = runCatching { manager.pollLink(fresh) }.getOrDefault(false)
+                if (done) return@LaunchedEffect
+            }
+        }
+    }
+    val current = code
+    Column(
+        modifier = Modifier
+            .width(360.dp)
+            .background(Color(0xCC161618), MaterialTheme.shapes.extraLarge)
+            .padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.nachos_qr_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = NuvioTheme.colors.TextPrimary
+        )
+        if (current != null) {
+            val url = manager.linkUrl(current) ?: page
+            val bitmap = remember(url) { com.nuvio.tv.core.qr.QrCodeGenerator.generate(url, 480, 2) }
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.width(240.dp).height(240.dp)
+            )
+            Text(
+                text = current.code.chunked(4).joinToString(" "),
+                style = MaterialTheme.typography.headlineSmall,
+                color = NuvioTheme.colors.TextPrimary
+            )
+        } else {
+            Box(Modifier.width(240.dp).height(240.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    text = stringResource(if (failed) R.string.nachos_qr_offline else R.string.nachos_signin_working),
+                    color = NuvioTheme.colors.TextSecondary
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.nachos_qr_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = NuvioTheme.colors.TextSecondary
+        )
     }
 }
 

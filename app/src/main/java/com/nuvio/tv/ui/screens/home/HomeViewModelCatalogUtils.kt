@@ -470,6 +470,9 @@ internal fun splitEagerHomeCatalogs(
 
 internal fun CatalogDescriptor.shouldShowOnHome(): Boolean {
     if (isSearchOnlyCatalog()) return false
+    // Nachos: catalogs that only work with extra input ("Last videos", "Calendar videos" need a
+    // list of ids; a genre/year picker with no default) are not rows to explore.
+    if (extra.any { it.isRequired } || extraRequired.isNotEmpty()) return false
     return !hasExplicitShowInHome || showInHome
 }
 

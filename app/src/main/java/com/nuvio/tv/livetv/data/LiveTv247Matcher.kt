@@ -59,7 +59,7 @@ class LiveTv247Matcher @Inject constructor(
      * first). A brand in front ("OnePlay Paw Patrol") is dropped if nothing matched as is.
      */
     suspend fun match(channel: LiveChannel, names: List<String>): Match? {
-        if (names.isEmpty() || com.nuvio.tv.BuildConfig.TMDB_API_KEY.isBlank()) return null
+        if (names.isEmpty() || com.nuvio.tv.nachos.NachosKeys.tmdb.isBlank()) return null
         val lean = leanOf(channel)
         // "247tmdb3": matches from before collections won over a single film are looked up again.
         val key = "247tmdb3|" + lean.code + "|" + norm(names.first())
@@ -110,7 +110,7 @@ class LiveTv247Matcher @Inject constructor(
     /** The match for one name, and whether TMDB answered at all. */
     private suspend fun search(name: String, lean: Lean): Pair<Match?, Boolean> = coroutineScope {
         val movies = lean.movies
-        val apiKey = com.nuvio.tv.BuildConfig.TMDB_API_KEY
+        val apiKey = com.nuvio.tv.nachos.NachosKeys.tmdb
         val q = java.net.URLEncoder.encode(name, "UTF-8")
         val multi = async { get("https://api.themoviedb.org/3/search/multi?api_key=$apiKey&include_adult=false&query=$q") }
         val coll = async { get("https://api.themoviedb.org/3/search/collection?api_key=$apiKey&query=$q") }

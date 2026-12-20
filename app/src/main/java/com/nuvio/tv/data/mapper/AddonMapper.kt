@@ -22,7 +22,7 @@ fun AddonManifestDto.toDomain(baseUrl: String): Addon {
         logo = logo,
         background = background,
         baseUrl = baseUrl,
-        catalogs = catalogs.map { it.toDomain() },
+        catalogs = catalogs.map { it.toDomain() }.filterNot { it.isNachosLiveCatalog() },
         types = manifestTypes.map { ContentType.fromString(it) },
         rawTypes = manifestTypes,
         resources = parseResources(resources, manifestTypes),
@@ -137,4 +137,18 @@ private fun StremioAddonsConfigDto.toDomain(): StremioAddonsConfig {
         issuer = issuer?.takeIf { it.isNotBlank() },
         signature = signature?.takeIf { it.isNotBlank() }
     )
+}
+
+
+/**
+ * Nachos: live channels come only from the owner's Live TV playlists, so add-ons' live-channel
+ * catalogs (Stremio type "tv"/"channel", or named live) are left out everywhere; their films and
+ * shows stay.
+ */
+fun CatalogDescriptor.isNachosLiveCatalog(): Boolean {
+    if (com.nuvio.tv.NachosFeatures.ADDON_LIVE_CHANNELS) return false
+    val t = apiType.lowercase()
+    if (t == "tv" || t == "channel" || t == "channels" || t == "live" || t == "events") return true
+    val key = (id + " " + name).lowercase()
+    return Regex("""\blive\b""").containsMatchIn(key) || key.contains("ערוצים") || key.contains("שידור חי") || key.contains("שידורים חיים")
 }

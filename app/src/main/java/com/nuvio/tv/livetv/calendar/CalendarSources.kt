@@ -341,7 +341,7 @@ internal class CalendarSources(context: Context) {
 
     // ------------------------------------------------------------------ TMDB
 
-    private val tmdbKey get() = com.nuvio.tv.BuildConfig.TMDB_API_KEY
+    private val tmdbKey get() = com.nuvio.tv.nachos.NachosKeys.tmdb
 
     private suspend fun tmdb(path: String): JSONObject? {
         val key = tmdbKey
