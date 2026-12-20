@@ -10,15 +10,26 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A new run waits for the previous one instead of stopping it.
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      # Private repositories get a small machine (2 CPUs, 7 GB memory, little free disk). This
+      # project is large: make room on disk and add swap so the build is not killed half-way.
+      - name: Make room (disk and memory)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules "$AGENT_TOOLSDIRECTORY" || true
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          sudo swapoff -a || true
+          sudo fallocate -l 10G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon /swapfile2
+          free -h; df -h /
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -69,7 +80,17 @@ jobs:
       - name: Build APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleFullDebug --parallel --build-cache
+          # Memory limits that fit the 7 GB machine: one Gradle JVM, Kotlin compiled inside it,
+          # two workers at a time.
+          ./gradlew :app:assembleFullDebug --build-cache --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            -Pkotlin.incremental=false
+
+      - name: Show memory and disk after the build
+        if: always()
+        run: |
+          free -h; df -h /
 
       - name: Name the APK
         run: |
