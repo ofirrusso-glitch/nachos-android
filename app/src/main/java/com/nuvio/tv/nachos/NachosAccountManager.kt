@@ -1,0 +1,442 @@
+package com.nuvio.tv.nachos
+
+import android.content.Context
+import android.os.Build
+import android.util.Log
+import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.sync.SyncClientIdentity
+import com.nuvio.tv.data.mediaserver.ServerFailure
+import com.nuvio.tv.data.mediaserver.ServerRepository
+import com.nuvio.tv.data.mediaserver.ServerSignIn
+import com.nuvio.tv.domain.repository.AddonRepository
+import com.nuvio.tv.livetv.data.LiveTvPreferences
+import com.nuvio.tv.livetv.data.LiveTvRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+
+sealed interface NachosAccountState {
+    data object Loading : NachosAccountState
+    data object SignedOut : NachosAccountState
+
+    /** Access ended on this device: turned off, expired, signed out by the owner, or deleted. */
+    data class TurnedOff(val userName: String, val reason: NachosAccountException.Reason) : NachosAccountState
+
+    data class Ready(
+        val session: NachosSession,
+        val config: NachosConfig?,
+        /** True while the backend cannot be reached; the last setup keeps working. */
+        val offline: Boolean = false
+    ) : NachosAccountState
+}
+
+/**
+ * Keeps this device in step with what the owner set up in the Nachos dashboard: signs in,
+ * registers the device, downloads the versioned configuration, connects the assigned media
+ * servers with tokens the backend obtains, adds and removes assigned add-ons, and clears
+ * everything when access ends.
+ */
+@Singleton
+class NachosAccountManager @Inject constructor(
+    @ApplicationContext context: Context,
+    private val client: NachosAccountClient,
+    private val identity: SyncClientIdentity,
+    private val servers: ServerRepository,
+    private val addons: AddonRepository,
+    private val liveTv: LiveTvRepository,
+    private val liveTvPrefs: LiveTvPreferences
+) {
+    private val prefs = context.getSharedPreferences("nachos_backend_account", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mutex = Mutex()
+    private var loop: Job? = null
+
+    private val mutableState = MutableStateFlow<NachosAccountState>(NachosAccountState.Loading)
+    val state: StateFlow<NachosAccountState> = mutableState.asStateFlow()
+
+    private val mutableSources = MutableStateFlow<List<NachosSourceStatus>>(emptyList())
+    /** Every assigned source and whether it works on this device. */
+    val sources: StateFlow<List<NachosSourceStatus>> = mutableSources.asStateFlow()
+
+    /** This install's id on the backend (one per device; counted against the device limit). */
+    val deviceId: String get() = "nachos-" + identity.currentClientId()
+
+    init {
+        // The old Jellyfin-based account store is no longer used.
+        context.deleteSharedPreferences("nachos_account")
+        val session = readSession()
+        val endedUser = prefs.getString(KEY_ENDED_USER, null)
+        val endedReason = prefs.getString(KEY_ENDED_REASON, null)
+            ?.let { name -> NachosAccountException.Reason.entries.firstOrNull { it.name == name } }
+        mutableState.value = when {
+            session != null -> NachosAccountState.Ready(session, readConfig())
+            endedUser != null && endedReason != null -> NachosAccountState.TurnedOff(endedUser, endedReason)
+            else -> NachosAccountState.SignedOut
+        }
+    }
+
+    /** Called whenever the app comes to the front: starts the periodic check, or checks now. */
+    fun onForeground() {
+        if (loop?.isActive == true) {
+            scope.launch { refresh() }
+        } else {
+            loop = scope.launch {
+                while (isActive) {
+                    refresh()
+                    delay(REFRESH_INTERVAL_MS)
+                }
+            }
+        }
+    }
+
+    fun refreshNow() {
+        scope.launch { refresh() }
+    }
+
+    suspend fun signIn(username: String, password: String) {
+        val session = client.signIn(username, password)
+        mutex.withLock {
+            try {
+                client.registerDevice(session, deviceId, deviceModel(), BuildConfig.VERSION_NAME)
+            } catch (error: NachosAccountException) {
+                client.signOut(session)
+                throw error
+            }
+            writeSession(session)
+            prefs.edit().remove(KEY_ENDED_USER).remove(KEY_ENDED_REASON).remove(KEY_VERSION).apply()
+            mutableState.value = NachosAccountState.Ready(session, readConfig())
+            syncLocked(session)
+        }
+    }
+
+    /** Signs this device out by choice; the account's sources are removed from it. */
+    suspend fun signOut() = mutex.withLock {
+        readSession()?.let { client.signOut(it) }
+        removeManagedSources()
+        prefs.edit().clear().apply()
+        mutableState.value = NachosAccountState.SignedOut
+        Unit
+    }
+
+    suspend fun refresh() = mutex.withLock {
+        val session = readSession() ?: return@withLock
+        syncLocked(session)
+        Unit
+    }
+
+    // ───────────── Sync ─────────────
+
+    private suspend fun syncLocked(start: NachosSession) {
+        var session = start
+        try {
+            session = freshSession(session)
+            val config = try {
+                client.config(session, deviceId, prefs.getLong(KEY_VERSION, 0L))
+            } catch (error: NachosAccountException) {
+                when (error.reason) {
+                    NachosAccountException.Reason.SESSION_ENDED -> {
+                        // The access token was refused early (e.g. clock difference): renew once and retry.
+                        session = client.refresh(session).also(::writeSession)
+                        client.config(session, deviceId, prefs.getLong(KEY_VERSION, 0L))
+                    }
+                    NachosAccountException.Reason.DEVICE_NOT_REGISTERED -> {
+                        // Registration was lost (e.g. the owner removed a signed-out device): register again.
+                        client.registerDevice(session, deviceId, deviceModel(), BuildConfig.VERSION_NAME)
+                        client.config(session, deviceId, 0L)
+                    }
+                    else -> throw error
+                }
+            }
+            val current = if (config != null) {
+                writeConfig(config)
+                config
+            } else {
+                readConfig()
+            }
+            mutableState.value = NachosAccountState.Ready(session, current)
+            if (current != null) apply(session, current)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: NachosAccountException) {
+            if (error.endsAccess) {
+                endAccess(session, error.reason)
+            } else {
+                Log.w(TAG, "Sync failed: ${error.reason}")
+                mutableState.value = NachosAccountState.Ready(session, readConfig(), offline = true)
+            }
+        }
+    }
+
+    private suspend fun freshSession(session: NachosSession): NachosSession {
+        if (session.expiresAt - System.currentTimeMillis() > TOKEN_MARGIN_MS) return session
+        val renewed = client.refresh(session)
+        writeSession(renewed)
+        return renewed
+    }
+
+    private suspend fun apply(session: NachosSession, config: NachosConfig) {
+        val statuses = mutableListOf<NachosSourceStatus>()
+        applyServers(session, config, statuses)
+        applyAddons(config, statuses)
+        applyIptv(config, statuses)
+        mutableSources.value = statuses
+    }
+
+    private suspend fun applyServers(session: NachosSession, config: NachosConfig, statuses: MutableList<NachosSourceStatus>) {
+        servers.ensureLoaded()
+        val managed = readManaged().toMutableMap()
+        val wanted = config.mediaServers.associateBy { it.assignmentId }
+        val state = servers.uiState.value
+
+        for ((assignmentId, ref) in wanted) {
+            val existingId = managed[assignmentId]
+            val existing = existingId?.let { id -> state.connections.firstOrNull { it.id == id } }
+            val authLost = existingId != null && state.failures[existingId] == ServerFailure.AUTH_REQUIRED
+            if (existing != null && !authLost) {
+                statuses += NachosSourceStatus(ref.name, ref.kind, NachosSourceStatus.State.WORKING)
+                continue
+            }
+            if (existingId != null) {
+                servers.remove(existingId)
+                managed.remove(assignmentId)
+            }
+            val provider = servers.providers.firstOrNull { it.id == ref.kind }
+            if (provider == null) {
+                statuses += NachosSourceStatus(ref.name, ref.kind, NachosSourceStatus.State.PROBLEM, "unsupported_kind")
+                continue
+            }
+            try {
+                val connection = if (ref.signsInOnDevice) {
+                    // Home-network server: the owner chose to let the device sign in itself.
+                    servers.connect(provider, ref.address, ref.username, ref.password)
+                } else {
+                    val token = client.mediaToken(
+                        session = session,
+                        assignmentId = assignmentId,
+                        deviceId = deviceId,
+                        serverDeviceId = servers.profileDeviceId(identity.currentClientId()),
+                        model = deviceModel()
+                    )
+                    servers.connect(provider) {
+                        ServerSignIn(
+                            address = token.address,
+                            serverName = token.serverName.ifBlank { ref.name },
+                            serverId = token.serverId,
+                            userId = token.userId,
+                            userName = token.userName,
+                            token = token.accessToken
+                        )
+                    }
+                }
+                managed[assignmentId] = connection.id
+                statuses += NachosSourceStatus(ref.name, ref.kind, NachosSourceStatus.State.WORKING)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: NachosAccountException) {
+                if (error.endsAccess) throw error
+                val code = error.code ?: error.reason.name.lowercase()
+                Log.w(TAG, "Media server not added: $code")
+                statuses += NachosSourceStatus(ref.name, ref.kind, NachosSourceStatus.State.PROBLEM, code)
+                client.reportError(session, deviceId, "media_server", "${ref.name} (${ref.kind}): $code")
+            } catch (error: Exception) {
+                // Errors from the device's own sign-in (ServerException carries a ServerFailure).
+                val code = (error as? com.nuvio.tv.data.mediaserver.ServerException)?.failure?.name?.lowercase()
+                    ?: error.javaClass.simpleName
+                Log.w(TAG, "Media server not added: $code")
+                statuses += NachosSourceStatus(ref.name, ref.kind, NachosSourceStatus.State.PROBLEM, "device_$code")
+                client.reportError(session, deviceId, "media_server", "${ref.name} (${ref.kind}): device_$code")
+            }
+        }
+        managed.keys.filter { it !in wanted }.forEach { assignmentId ->
+            managed.remove(assignmentId)?.let(servers::remove)
+        }
+        writeManaged(managed)
+    }
+
+    private suspend fun applyAddons(config: NachosConfig, statuses: MutableList<NachosSourceStatus>) {
+        val managed = prefs.getStringSet(KEY_MANAGED_ADDONS, emptySet()).orEmpty()
+        val wanted = config.addons.map { it.url.trim() }.filter { it.isNotEmpty() }.toSet()
+        config.addons.forEach { ref ->
+            val url = ref.url.trim()
+            if (url.isEmpty()) {
+                statuses += NachosSourceStatus(ref.name, "stremio_addon", NachosSourceStatus.State.PROBLEM, "no_addon_url")
+                return@forEach
+            }
+            val result = runCatching { addons.addAddon(url) }
+            statuses += if (result.isSuccess) {
+                NachosSourceStatus(ref.name, "stremio_addon", NachosSourceStatus.State.WORKING)
+            } else {
+                NachosSourceStatus(ref.name, "stremio_addon", NachosSourceStatus.State.PROBLEM, "addon_failed")
+            }
+        }
+        (managed - wanted).forEach { url -> runCatching { addons.removeAddon(url) } }
+        prefs.edit().putStringSet(KEY_MANAGED_ADDONS, wanted).apply()
+    }
+
+    /**
+     * IPTV playlists the owner assigned, added to Live TV. A playlist whose address, login or
+     * guide changed in the dashboard is replaced; one the owner removed is deleted with its data.
+     */
+    private suspend fun applyIptv(config: NachosConfig, statuses: MutableList<NachosSourceStatus>) {
+        val managed = readManagedPlaylists().toMutableMap()
+        val current = runCatching { liveTvPrefs.currentPlaylists() }.getOrDefault(emptyList()).associateBy { it.id }
+        val wanted = config.iptv.associateBy { it.assignmentId }
+
+        for ((assignmentId, source) in wanted) {
+            val fingerprint = fingerprint(source)
+            val existing = managed[assignmentId]
+            val playlist = existing?.let { current[it.playlistId] }
+            if (playlist != null && existing?.fingerprint == fingerprint) {
+                statuses += iptvStatus(source, playlist.lastError)
+                continue
+            }
+            if (existing != null) {
+                runCatching { liveTv.removePlaylist(existing.playlistId) }
+                managed.remove(assignmentId)
+            }
+            try {
+                val id = if (source.kind == "iptv_xtream") {
+                    liveTv.addXtream(
+                        name = source.name,
+                        server = source.url,
+                        username = source.username,
+                        password = source.password,
+                        importVod = com.nuvio.tv.NachosFeatures.ON_DEMAND,
+                        importLive = true,
+                        epgUrl = source.epgUrl
+                    )
+                } else {
+                    liveTv.addPlaylist(
+                        name = source.name,
+                        url = source.url,
+                        epgUrl = source.epgUrl,
+                        importVod = com.nuvio.tv.NachosFeatures.ON_DEMAND
+                    )
+                }
+                managed[assignmentId] = ManagedPlaylist(id, fingerprint)
+                statuses += NachosSourceStatus(source.name, source.kind, NachosSourceStatus.State.WORKING)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Playlist not added: ${error.javaClass.simpleName}")
+                statuses += NachosSourceStatus(source.name, source.kind, NachosSourceStatus.State.PROBLEM, "iptv_add_failed")
+            }
+        }
+        managed.keys.filter { it !in wanted }.forEach { assignmentId ->
+            managed.remove(assignmentId)?.let { runCatching { liveTv.removePlaylist(it.playlistId) } }
+        }
+        writeManagedPlaylists(managed)
+    }
+
+    private fun iptvStatus(source: NachosIptvSource, lastError: String?): NachosSourceStatus =
+        if (lastError.isNullOrBlank()) {
+            NachosSourceStatus(source.name, source.kind, NachosSourceStatus.State.WORKING)
+        } else {
+            NachosSourceStatus(source.name, source.kind, NachosSourceStatus.State.PROBLEM, "iptv_error")
+        }
+
+    /** Changes when anything that needs a fresh download changes; never stored as plain text. */
+    private fun fingerprint(source: NachosIptvSource): String {
+        val raw = listOf(source.kind, source.url, source.username, source.password, source.epgUrl, source.name).joinToString("\u0000")
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private suspend fun removeManagedSources() {
+        readManagedPlaylists().values.forEach { runCatching { liveTv.removePlaylist(it.playlistId) } }
+        prefs.edit().remove(KEY_MANAGED_PLAYLISTS).apply()
+        readManaged().values.forEach(servers::remove)
+        prefs.getStringSet(KEY_MANAGED_ADDONS, emptySet()).orEmpty().forEach { url ->
+            runCatching { addons.removeAddon(url) }
+        }
+        prefs.edit().remove(KEY_MANAGED_SERVERS).remove(KEY_MANAGED_ADDONS).remove(KEY_CONFIG).remove(KEY_VERSION).apply()
+        mutableSources.value = emptyList()
+    }
+
+    private suspend fun endAccess(session: NachosSession, reason: NachosAccountException.Reason) {
+        removeManagedSources()
+        prefs.edit()
+            .remove(KEY_SESSION)
+            .putString(KEY_ENDED_USER, session.userName)
+            .putString(KEY_ENDED_REASON, reason.name)
+            .apply()
+        mutableState.value = NachosAccountState.TurnedOff(session.userName, reason)
+    }
+
+    private fun deviceModel(): String = Build.MODEL.orEmpty().ifBlank { "Android TV" }
+
+    // ───────────── Storage ─────────────
+
+    private val managedSerializer = MapSerializer(String.serializer(), String.serializer())
+    private val playlistsSerializer = MapSerializer(String.serializer(), ManagedPlaylist.serializer())
+
+    private fun readManagedPlaylists(): Map<String, ManagedPlaylist> = prefs.getString(KEY_MANAGED_PLAYLISTS, null)?.let {
+        runCatching { json.decodeFromString(playlistsSerializer, it) }.getOrNull()
+    }.orEmpty()
+
+    private fun writeManagedPlaylists(map: Map<String, ManagedPlaylist>) {
+        prefs.edit().putString(KEY_MANAGED_PLAYLISTS, json.encodeToString(playlistsSerializer, map)).apply()
+    }
+
+    private fun readSession(): NachosSession? = prefs.getString(KEY_SESSION, null)?.let {
+        runCatching { json.decodeFromString(NachosSession.serializer(), it) }.getOrNull()
+    }
+
+    private fun writeSession(session: NachosSession) {
+        prefs.edit().putString(KEY_SESSION, json.encodeToString(NachosSession.serializer(), session)).apply()
+    }
+
+    private fun readConfig(): NachosConfig? = prefs.getString(KEY_CONFIG, null)?.let {
+        runCatching { json.decodeFromString(NachosConfig.serializer(), it) }.getOrNull()
+    }
+
+    private fun writeConfig(config: NachosConfig) {
+        prefs.edit()
+            .putString(KEY_CONFIG, json.encodeToString(NachosConfig.serializer(), config))
+            .putLong(KEY_VERSION, config.version)
+            .apply()
+    }
+
+    private fun readManaged(): Map<String, String> = prefs.getString(KEY_MANAGED_SERVERS, null)?.let {
+        runCatching { json.decodeFromString(managedSerializer, it) }.getOrNull()
+    }.orEmpty()
+
+    private fun writeManaged(map: Map<String, String>) {
+        prefs.edit().putString(KEY_MANAGED_SERVERS, json.encodeToString(managedSerializer, map)).apply()
+    }
+
+    private companion object {
+        const val TAG = "NachosAccount"
+        const val KEY_SESSION = "session"
+        const val KEY_CONFIG = "config"
+        const val KEY_VERSION = "config_version"
+        const val KEY_MANAGED_SERVERS = "managed_servers"
+        const val KEY_MANAGED_ADDONS = "managed_addons"
+        const val KEY_MANAGED_PLAYLISTS = "managed_playlists"
+        const val KEY_ENDED_USER = "ended_user"
+        const val KEY_ENDED_REASON = "ended_reason"
+        const val REFRESH_INTERVAL_MS = 15 * 60 * 1000L
+        const val TOKEN_MARGIN_MS = 2 * 60 * 1000L
+    }
+}
+
+/** A Live TV playlist added for an assignment, and a hash of what it was added with. */
+@kotlinx.serialization.Serializable
+internal data class ManagedPlaylist(val playlistId: String, val fingerprint: String)

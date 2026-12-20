@@ -1,0 +1,181 @@
+package com.nuvio.tv.nachos
+
+import com.nuvio.tv.BuildConfig
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/**
+ * Talks to the Nachos backend. Endpoints (all on the project URL):
+ *  - POST /functions/v1/nachos {action:"signin"}            name + password → session
+ *  - POST /functions/v1/nachos {action:"media_token"}       Jellyfin/Emby token for this device
+ *  - POST /auth/v1/token?grant_type=refresh_token           renew the session
+ *  - POST /auth/v1/logout                                   end the session
+ *  - POST /rest/v1/rpc/nachos_register_device | nachos_config | nachos_report_error
+ * The publishable key is public by design; everything private is checked on the server.
+ */
+@Singleton
+class NachosAccountClient @Inject constructor() {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .build()
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
+
+    private val baseUrl: String get() = BuildConfig.NACHOS_BACKEND_URL.trim().trimEnd('/')
+    private val key: String get() = BuildConfig.NACHOS_BACKEND_KEY.trim()
+
+    val isConfigured: Boolean get() = baseUrl.startsWith("https://") && key.isNotEmpty()
+
+    suspend fun signIn(username: String, password: String): NachosSession {
+        val body = buildJsonObject {
+            put("action", "signin")
+            put("username", username.trim().lowercase())
+            put("password", password)
+        }
+        val result = post("/functions/v1/nachos", body, token = null).jsonObject
+        return session(result, accessKey = "accessToken", refreshKey = "refreshToken", expiresKey = "expiresIn",
+            userId = result.string("userId").orEmpty(), userName = username.trim().lowercase())
+    }
+
+    suspend fun refresh(current: NachosSession): NachosSession {
+        val body = buildJsonObject { put("refresh_token", current.refreshToken) }
+        val result = try {
+            post("/auth/v1/token?grant_type=refresh_token", body, token = null).jsonObject
+        } catch (error: NachosAccountException) {
+            // An unusable refresh token means the owner ended this session (turned off or deleted).
+            if (error.reason == NachosAccountException.Reason.FAILED || error.reason == NachosAccountException.Reason.AUTH) {
+                throw NachosAccountException(NachosAccountException.Reason.SESSION_ENDED)
+            }
+            throw error
+        }
+        return session(result, accessKey = "access_token", refreshKey = "refresh_token", expiresKey = "expires_in",
+            userId = current.userId, userName = current.userName)
+    }
+
+    suspend fun signOut(session: NachosSession) {
+        runCatching { post("/auth/v1/logout", JsonObject(emptyMap()), session.accessToken) }
+    }
+
+    suspend fun registerDevice(session: NachosSession, deviceId: String, model: String, appVersion: String) {
+        rpc(session, "nachos_register_device", buildJsonObject {
+            put("p_device_id", deviceId)
+            put("p_model", model)
+            put("p_app_version", appVersion)
+        })
+    }
+
+    /** Null when the configuration did not change since [knownVersion]. */
+    suspend fun config(session: NachosSession, deviceId: String, knownVersion: Long): NachosConfig? {
+        val result = rpc(session, "nachos_config", buildJsonObject {
+            put("p_device_id", deviceId)
+            put("p_known_version", knownVersion)
+        }).jsonObject
+        if ((result["changed"] as? JsonPrimitive)?.booleanOrNull == false) return null
+        return json.decodeFromJsonElement(NachosConfig.serializer(), result)
+    }
+
+    suspend fun mediaToken(session: NachosSession, assignmentId: String, deviceId: String, serverDeviceId: String, model: String): NachosMediaToken {
+        val body = buildJsonObject {
+            put("action", "media_token")
+            put("assignmentId", assignmentId)
+            put("deviceId", deviceId)
+            put("serverDeviceId", serverDeviceId)
+            put("model", model)
+        }
+        return json.decodeFromJsonElement(NachosMediaToken.serializer(), post("/functions/v1/nachos", body, session.accessToken))
+    }
+
+    suspend fun reportError(session: NachosSession, deviceId: String, code: String, message: String) {
+        runCatching {
+            rpc(session, "nachos_report_error", buildJsonObject {
+                put("p_device_id", deviceId)
+                put("p_code", code.take(64))
+                put("p_message", message.take(500))
+            })
+        }
+    }
+
+    private suspend fun rpc(session: NachosSession, name: String, args: JsonObject): JsonElement =
+        post("/rest/v1/rpc/$name", args, session.accessToken)
+
+    private fun session(result: JsonObject, accessKey: String, refreshKey: String, expiresKey: String, userId: String, userName: String): NachosSession {
+        val access = result.string(accessKey) ?: throw NachosAccountException(NachosAccountException.Reason.FAILED, "no token")
+        val refresh = result.string(refreshKey) ?: throw NachosAccountException(NachosAccountException.Reason.FAILED, "no token")
+        val expiresIn = (result[expiresKey] as? JsonPrimitive)?.longOrNull ?: 3600L
+        return NachosSession(
+            userId = userId.ifEmpty { (result["user"] as? JsonObject)?.string("id").orEmpty() },
+            userName = userName,
+            accessToken = access,
+            refreshToken = refresh,
+            expiresAt = System.currentTimeMillis() + expiresIn * 1000L
+        )
+    }
+
+    private suspend fun post(path: String, body: JsonObject, token: String?): JsonElement = withContext(Dispatchers.IO) {
+        if (!isConfigured) throw NachosAccountException(NachosAccountException.Reason.NOT_CONFIGURED)
+        val request = Request.Builder()
+            .url(baseUrl + path)
+            .header("apikey", key)
+            .header("Accept", "application/json")
+            .apply { if (token != null) header("Authorization", "Bearer $token") }
+            .post(json.encodeToString(JsonElement.serializer(), body).toRequestBody(JSON_TYPE))
+            .build()
+        val response = try {
+            http.newCall(request).execute()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: IOException) {
+            throw NachosAccountException(NachosAccountException.Reason.UNREACHABLE)
+        }
+        response.use {
+            val text = it.body?.string().orEmpty()
+            val parsed = runCatching { if (text.isBlank()) JsonNull else json.parseToJsonElement(text) }.getOrDefault(JsonNull)
+            if (it.code in 200..299) return@withContext parsed
+            throw errorFor(it.code, parsed as? JsonObject)
+        }
+    }
+
+    /** Turns any backend error body into a reason. Never includes tokens or passwords. */
+    private fun errorFor(status: Int, body: JsonObject?): NachosAccountException {
+        val code = body?.string("error") ?: body?.string("error_code")
+        val message = body?.string("message") ?: body?.string("msg") ?: body?.string("error_description")
+        val reason = NachosAccountException.Reason.fromCode(code)
+            ?: NachosAccountException.Reason.fromCode(message)
+            ?: when {
+                message?.contains("banned", ignoreCase = true) == true -> NachosAccountException.Reason.DISABLED
+                status == 401 -> NachosAccountException.Reason.SESSION_ENDED
+                status == 429 -> NachosAccountException.Reason.TOO_MANY_ATTEMPTS
+                status >= 500 -> NachosAccountException.Reason.UNREACHABLE
+                else -> NachosAccountException.Reason.FAILED
+            }
+        return NachosAccountException(reason, "HTTP $status ${code ?: ""}".trim(), code ?: message?.takeIf { it.length <= 40 })
+    }
+
+    private companion object {
+        val JSON_TYPE = "application/json".toMediaType()
+    }
+}
+
+private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

@@ -1,0 +1,76 @@
+# Nachos for Android TV
+
+Nachos for Android TV is a modified version of [Nuvio + IPTV](https://github.com/homelessbrian/NuvioPlusIPTV) (itself based on [Nuvio TV](https://github.com/NuvioMedia/NuvioTV)),
+licensed under the GNU General Public License v3.0 (see `LICENSE`). Anyone you give the APK to is
+entitled to this modified source, so keep this repository (or the patch) available for them.
+
+## What round 1 changes
+
+- Name, package and look: app name "Nachos" in every language, package `com.nachos.tv`
+  (debug builds: `com.nachos.tv.debug`), so it installs next to Nuvio. Launcher icon, TV banner,
+  wordmark and splash come from the Apple app's icon. A new "Nachos" colour theme (the purple-to-blue
+  of the Apple apps on near-black) is the default, and corners match tvOS: cards 18, buttons 20,
+  panels 28.
+- Removed from the interface (the code stays, switched off in `NachosFeatures.kt`):
+  debrid services, built-in Usenet, torrent / P2P playback, the debrid "Cloud" library view and
+  the Nuvio account settings page.
+- The in-app updater is off; it downloads Nuvio releases.
+- Debug builds are signed with Android Studio's own debug key, so no `nuviotv.jks` is needed.
+
+## Build in the cloud (recommended)
+
+Every push to `main` builds the APK on GitHub (Actions tab → latest run → **Artifacts → Nachos-APK**).
+Repository secrets needed (Settings → Secrets and variables → Actions → New repository secret):
+`NACHOS_BACKEND_KEY` (publishable key), and optionally `TMDB_API_KEY`, `TRAKT_CLIENT_ID`,
+`TRAKT_CLIENT_SECRET`. Builds are signed with `keystore/nachos-debug.jks`, so each new APK installs
+over the previous one.
+
+## IPTV (from Nuvio + IPTV)
+
+IPTV sources assigned in the dashboard are added to Live TV automatically (M3U or Xtream, with the
+EPG address), replaced when changed and removed when unassigned. Kept: Live TV guide, catch-up,
+Multiview and Recordings/Downloads. Hidden (switches in `NachosFeatures.kt`): VPN, Sports hub,
+On Demand (provider movies/series), Music, Videos, Nuvio account sync.
+
+## Build and run on the Google TV Streamer (local)
+
+1. In Android Studio: File > Open, and pick this folder. Let it finish "Gradle sync". If it offers
+   to install an SDK, NDK or CMake version, accept.
+2. Put your own keys in `local.properties` in this folder (Android Studio creates the file with
+   `sdk.dir`; add lines below it). The file is git-ignored; never commit it.
+
+   ```
+   TMDB_API_KEY=...
+   TRAKT_CLIENT_ID=...
+   TRAKT_CLIENT_SECRET=...
+   NACHOS_BACKEND_KEY=sb_publishable_...   (Supabase → Project Settings → API Keys → publishable key)
+   ```
+
+   Without a TMDB key the app runs but shows no artwork or details.
+3. On the Streamer: Settings > System > About, press "Android TV OS build" 7 times to unlock
+   developer options. Then Settings > System > Developer options: turn on USB debugging and
+   Wireless debugging. Wireless debugging shows an IP address and port.
+4. In Android Studio: the device menu > Pair Devices Using Wi-Fi (or run
+   `adb connect IP:PORT` in the Terminal tab). Accept the prompt on the TV.
+5. Pick the run configuration `app`, build variant `fullDebug` (View > Tool Windows > Build Variants),
+   and press Run. To get an APK file instead: Build > Build App Bundle(s) / APK(s) > Build APK(s);
+   it lands in `app/build/outputs/apk/full/debug/`.
+
+## Accounts (Nachos backend)
+
+People are managed in the Nachos dashboard (your Supabase project). The app only asks for a name and
+password; everything else comes from the dashboard and updates by itself (on launch, when the app
+returns to the front, and every 15 minutes).
+
+- `NACHOS_BACKEND_URL` defaults to your project; `NACHOS_BACKEND_KEY` must be the **publishable**
+  key. The build refuses a secret key.
+- Media servers are connected with tokens the backend gets for each device; their passwords never
+  reach the device. Add-ons and IPTV details assigned to the person are sent to their device.
+- Turned off, expired, signed out by you, or deleted: the app removes that person's sources and goes
+  back to the sign-in screen with a message.
+- Settings → Nachos account shows who is signed in, "Check for changes" and "Sign out". Source
+  settings (add-ons, servers) are hidden on every device.
+
+## Switches
+
+`app/src/main/java/com/nuvio/tv/NachosFeatures.kt` holds the switches for the removed features.

@@ -1,0 +1,86 @@
+# Builds the Nachos Android TV app (APK) in the cloud on every push, and on demand from the
+# Actions tab ("Run workflow"). Download it from the run's page under "Artifacts".
+# Keys come from repository secrets (Settings → Secrets and variables → Actions):
+#   NACHOS_BACKEND_KEY   publishable key (sb_publishable_...) — never the secret key
+#   TMDB_API_KEY, TRAKT_CLIENT_ID, TRAKT_CLIENT_SECRET   (optional but recommended)
+name: Build Nachos
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.3"
+          cache-dependency-path: vpn-android/native/go.sum
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Make sure CMake 3.22.1 is installed
+        run: |
+          if [ ! -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmake;3.22.1"
+          fi
+
+      - name: Write app keys
+        env:
+          NACHOS_BACKEND_URL: ${{ secrets.NACHOS_BACKEND_URL }}
+          NACHOS_BACKEND_KEY: ${{ secrets.NACHOS_BACKEND_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+        run: |
+          if [ -z "$NACHOS_BACKEND_KEY" ]; then echo "::error::Add the NACHOS_BACKEND_KEY secret (the publishable key) first."; exit 1; fi
+          case "$NACHOS_BACKEND_KEY" in sb_secret_*) echo "::error::NACHOS_BACKEND_KEY is a SECRET key. Use the publishable key."; exit 1;; esac
+          : > local.properties
+          add() { if [ -n "$2" ]; then echo "$1=$2" >> local.properties; fi; }
+          add NACHOS_BACKEND_URL "$NACHOS_BACKEND_URL"
+          add NACHOS_BACKEND_KEY "$NACHOS_BACKEND_KEY"
+          add TMDB_API_KEY "$TMDB_API_KEY"
+          add TRAKT_CLIENT_ID "$TRAKT_CLIENT_ID"
+          add TRAKT_CLIENT_SECRET "$TRAKT_CLIENT_SECRET"
+          add INTRODB_API_URL "https://api.introdb.app/"
+          # Dolby Vision profile 7 → 8.1 conversion (prebuilt libdovi in DV7/libdovi).
+          add DOVI_NATIVE_ENABLED true
+          add DOVI_EXTRACTOR_HOOK_READY true
+          add DOVI_ENABLE_REAL_LINK true
+          add DOVI_LIBDOVI_PREBUILT_ROOT DV7/libdovi
+          cp local.properties local.dev.properties
+          echo "Keys set:"; cut -d= -f1 local.properties
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleFullDebug --parallel --build-cache
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          apk=$(find app/build/outputs/apk/full/debug -name "*.apk" | head -n 1)
+          cp "$apk" "out/Nachos-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}.apk"
+          ls -la out
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nachos-APK
+          path: out/*.apk
+          retention-days: 30

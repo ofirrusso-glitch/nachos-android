@@ -1,0 +1,129 @@
+package com.nuvio.tv.livetv.sports
+
+import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.nuvio.tv.R
+import com.nuvio.tv.livetv.ui.formatClock
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+// ------------------------------------------------------------------ colors
+
+/**
+ * A team's color that reads on a dark screen: the alternate color when the main one is near white.
+ * Always the same for the same team (see [TeamColors]), wherever it's shown.
+ */
+internal fun teamColor(t: TeamInfo?): Color {
+    val known = t?.let { TeamColors.paint(it) }
+    val main = known?.color?.let { Color(it) }
+    val alt = known?.altColor?.let { Color(it) }
+    val pick = when {
+        main == null -> alt
+        main.luminance() > 0.62f && alt != null && alt.luminance() < 0.62f -> alt
+        else -> main
+    }
+    return pick ?: Color(0xFF3A4150)
+}
+
+internal fun leagueColor(l: League?): Color = Color(l?.color ?: 0xFF2A2F3A)
+
+// ------------------------------------------------------------------ words for times and states
+
+internal fun startLabel(context: Context, ev: SportsEvent, use24h: Boolean): String = when {
+    ev.hasTime -> formatClock(ev.startMs, use24h)
+    // Several days (a tournament, a race weekend): when it begins, not "All day".
+    ev.endMs != null && ev.endMs - ev.startMs > 20 * 3_600_000L -> context.getString(R.string.iptv_sports_starts)
+    else -> context.getString(R.string.iptv_calendar_all_day)
+}
+
+/** "in 1 h 51", "in 12 min", "Tonight", "Tomorrow". */
+internal fun untilLabel(context: Context, startMs: Long, now: Long, dayEnd: Long): String {
+    val m = ((startMs - now) / 60_000L).toInt()
+    return when {
+        m <= 0 -> context.getString(R.string.iptv_sports_starting)
+        m < 60 -> context.getString(R.string.iptv_sports_in_minutes, m)
+        m < 6 * 60 -> context.getString(R.string.iptv_sports_in_hours_minutes, m / 60, m % 60)
+        startMs < dayEnd -> context.getString(R.string.iptv_sports_later_today)
+        else -> ""
+    }
+}
+
+/** What the corner of a card says: the game clock, "Started 1:00", "Final", or the start time. */
+internal fun cornerStatus(context: Context, ev: SportsEvent, use24h: Boolean, hideScores: Boolean): String = when (ev.state) {
+    GameState.LIVE -> if (!hideScores && displayStatus(context, ev) != null && ev.source != EventSource.GUIDE && ev.hasScore) displayStatus(context, ev)!!
+    else context.getString(R.string.iptv_sports_started_at, formatClock(ev.startMs, use24h))
+    GameState.POST -> if (ev.source == EventSource.GUIDE) context.getString(R.string.iptv_sports_status_ended) else (displayStatus(context, ev) ?: context.getString(R.string.iptv_sports_status_final))
+    GameState.OFF -> displayStatus(context, ev) ?: context.getString(R.string.iptv_sports_postponed)
+    GameState.PRE -> startLabel(context, ev, use24h)
+}
+
+/**
+ * A game's status in the language on screen, from its [SportsEvent.statusCode]. A clock ("72'"),
+ * a score detail ("3rd · 4:12") and anything the feed words its own way have no code and show as
+ * stored; old saved games without a code do the same. Null when there is no code and no stored text.
+ */
+internal fun displayStatus(context: Context, ev: SportsEvent): String? = when (ev.statusCode) {
+    "final", "ft" -> context.getString(R.string.iptv_sports_status_final)
+    "live" -> context.getString(R.string.iptv_sports_status_live)
+    "postponed" -> context.getString(R.string.iptv_sports_postponed)
+    "halftime" -> context.getString(R.string.iptv_sports_half_time)
+    "half1" -> context.getString(R.string.iptv_sports_first_half)
+    "half2" -> context.getString(R.string.iptv_sports_second_half)
+    "ended" -> context.getString(R.string.iptv_sports_status_ended)
+    else -> ev.status
+}
+
+/** A game's short note in the language on screen, from its [SportsEvent.noteCode]. Null when there is no code and no stored note. */
+internal fun displayNote(context: Context, ev: SportsEvent): String? = when (ev.noteCode) {
+    "tbc" -> context.getString(R.string.iptv_sports_time_to_be_confirmed)
+    "starts_today" -> context.getString(R.string.iptv_sports_starts_today)
+    "until" -> ev.endMs?.let { context.getString(R.string.iptv_sports_until_date, SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(it))) } ?: ev.note
+    "race" -> context.getString(R.string.iptv_sports_race)
+    "race_live" -> context.getString(R.string.iptv_sports_race_live)
+    "race_session_live" -> ev.noteArg?.let { context.getString(R.string.iptv_sports_session_live, it) } ?: ev.note
+    "race_next" -> {
+        val race = ev.sessions.lastOrNull { it.race } ?: ev.sessions.lastOrNull()
+        val day = race?.let { SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(it.startMs)) }
+        if (ev.noteArg != null && day != null) context.getString(R.string.iptv_sports_race_next, ev.noteArg, day) else ev.note
+    }
+    else -> ev.note
+}
+
+/**
+ * A game's subtitle in the language on screen: a leading "Round N" (TheSportsDB) or a "Week N"
+ * part (ESPN) is rebuilt from [SportsEvent.round] / [SportsEvent.week]; anything else in the
+ * subtitle (the ground, a headline) is feed text and stays as stored. Null when there is no subtitle.
+ */
+internal fun displaySubtitle(context: Context, ev: SportsEvent): String? {
+    var out = ev.subtitle ?: return null
+    if (ev.round != null) out = Regex("""^Round \d+""").replaceFirst(out,
+        Regex.escapeReplacement(context.getString(R.string.iptv_sports_round, ev.round)))
+    if (ev.week != null) out = Regex("""Week \d+""").replaceFirst(out,
+        Regex.escapeReplacement(context.getString(R.string.iptv_sports_week, ev.week)))
+    return out
+}
+
+/** Time bar: how far through, from the game clock when known, otherwise from the start time and usual length. */
+internal fun progressOf(ev: SportsEvent, now: Long): Float {
+    if (ev.state == GameState.POST) return 1f
+    if (ev.state != GameState.LIVE) return 0f
+    ev.progress?.let { return it }
+    val league = SportsCatalog.league(ev.leagueId)
+    val end = ev.endMs ?: (ev.startMs + (league?.minutes ?: 120) * 60_000L)
+    return ((now - ev.startMs).toFloat() / (end - ev.startMs).coerceAtLeast(1L)).coerceIn(0.02f, 0.98f)
+}
+
+internal fun endEstimate(ev: SportsEvent): Long {
+    val league = SportsCatalog.league(ev.leagueId)
+    return ev.endMs?.takeIf { ev.hasTime } ?: (ev.startMs + (league?.minutes ?: 120) * 60_000L)
+}
+
+/** A followed team plays, a league you follow, a name you follow, or a reminder you set. */
+internal fun isMine(ev: SportsEvent, f: SportsFollows): Boolean =
+    ev.leagueId in f.leagues || ev.word != null ||
+        // A followed event sport (UFC, F1, wrestling…): its events are yours (there's no team to pick).
+        (ev.leagueId in f.pins && SportsCatalog.league(ev.leagueId)?.kind == LeagueKind.EVENT) ||
+        ev.sides.any { f.followsTeam(ev.leagueId, it.team.id) } ||
+        f.reminders.any { it.eventId == ev.id }
