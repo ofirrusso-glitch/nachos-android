@@ -154,6 +154,25 @@ class NachosAccountManager @Inject constructor(
         Unit
     }
 
+    /**
+     * Address and headers for calling one of the backend's server functions as this person
+     * (e.g. built-in subtitles). Null when nobody is signed in or the session can't be renewed.
+     */
+    suspend fun backendAccess(function: String): NachosBackendAccess? {
+        if (mutableState.value !is NachosAccountState.Ready || !client.isConfigured) return null
+        var session = readSession() ?: return null
+        if (session.expiresAt - System.currentTimeMillis() <= TOKEN_MARGIN_MS) {
+            session = mutex.withLock {
+                val latest = readSession() ?: return null
+                runCatching { freshSession(latest) }.getOrNull()
+            } ?: return null
+        }
+        return NachosBackendAccess(
+            url = client.functionUrl(function),
+            headers = mapOf("apikey" to client.publicKey, "Authorization" to "Bearer ${session.accessToken}")
+        )
+    }
+
     suspend fun refresh() = mutex.withLock {
         val session = readSession() ?: return@withLock
         syncLocked(session)

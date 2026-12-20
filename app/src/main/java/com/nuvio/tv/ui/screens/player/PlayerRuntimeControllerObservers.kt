@@ -173,6 +173,8 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
                 subtitleTracks = _uiState.value.subtitleTracks
             )
             tryAutoSelectPreferredSubtitleFromAvailableTracks()
+            // Nachos: nothing in Hebrew anywhere? Translate the best English subtitle with AI.
+            maybeTranslateSubtitlesToHebrew(visibleSubtitles)
         } catch (e: Exception) {
             _uiState.update {
                 it.copy(

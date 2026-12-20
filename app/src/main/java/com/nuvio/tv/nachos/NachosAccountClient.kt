@@ -48,6 +48,12 @@ class NachosAccountClient @Inject constructor() {
 
     val isConfigured: Boolean get() = baseUrl.startsWith("https://") && key.isNotEmpty()
 
+    /** Address of one of the backend's server functions, e.g. "subtitles". */
+    fun functionUrl(name: String): String = "$baseUrl/functions/v1/$name"
+
+    /** The public (publishable) key every backend request carries. Not a secret. */
+    val publicKey: String get() = key
+
     suspend fun signIn(username: String, password: String): NachosSession {
         val body = buildJsonObject {
             put("action", "signin")

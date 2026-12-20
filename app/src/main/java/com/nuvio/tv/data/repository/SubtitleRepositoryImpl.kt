@@ -15,6 +15,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.flow.first
@@ -27,11 +28,14 @@ class SubtitleRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AddonApi,
     private val addonRepository: AddonRepositoryImpl,
-    private val serverCatalog: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerCatalog>
+    private val serverCatalog: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerCatalog>,
+    private val nachosSubtitles: dagger.Lazy<com.nuvio.tv.nachos.NachosSubtitles>
 ) : SubtitleRepository {
 
     companion object {
         private const val TAG = "SubtitleRepository"
+        /** Nachos: Hebrew first; English as the fallback (and the source for an AI translation). */
+        private val NACHOS_LANGUAGES = listOf("he", "en")
         private const val PER_ADDON_TIMEOUT_MS = 20_000L
     }
 
@@ -45,15 +49,58 @@ class SubtitleRepositoryImpl @Inject constructor(
         onProgress: ((completed: Int, total: Int, addonName: String?) -> Unit)?,
         onSubtitlesEmitted: ((List<Subtitle>) -> Unit)?
     ): List<Subtitle> {
-        if (!ServerItemRef.isServerId(id) && !ServerItemRef.isServerId(videoId)) {
-            return fetchFromAddons(type, id, videoId, videoHash, videoSize, filename, onProgress, onSubtitlesEmitted)
+        var lookupId = id
+        var lookupVideoId = videoId
+        if (ServerItemRef.isServerId(id) || ServerItemRef.isServerId(videoId)) {
+            // Nachos: a title from Jellyfin/Emby is looked up by its IMDb id (and season/episode),
+            // so the built-in subtitles and the add-ons can find subtitles for it too.
+            val mapped = runCatching { serverTitleOnImdb(id, videoId) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull() ?: return emptyList()
+            lookupId = mapped.first
+            lookupVideoId = mapped.second
         }
-        // Nachos: a title from Jellyfin/Emby is looked up by its IMDb id (and season/episode), so
-        // the subtitle add-ons (e.g. OpenSubtitles for Hebrew) can find subtitles for it too.
-        val mapped = runCatching { serverTitleOnImdb(id, videoId) }
-            .onFailure { if (it is CancellationException) throw it }
-            .getOrNull() ?: return emptyList()
-        return fetchFromAddons(type, mapped.first, mapped.second, videoHash, videoSize, filename, onProgress, onSubtitlesEmitted)
+        return withNachosSubtitles(type, lookupId, lookupVideoId, videoHash, videoSize, filename, onProgress, onSubtitlesEmitted)
+    }
+
+    /**
+     * Nachos: the built-in subtitles (OpenSubtitles, SubDL, Wizdom, Ktuvit through the backend,
+     * best match for the file first) are searched next to any add-ons and listed before them.
+     */
+    private suspend fun withNachosSubtitles(
+        type: String,
+        id: String,
+        videoId: String?,
+        videoHash: String?,
+        videoSize: Long?,
+        filename: String?,
+        onProgress: ((completed: Int, total: Int, addonName: String?) -> Unit)?,
+        onSubtitlesEmitted: ((List<Subtitle>) -> Unit)?
+    ): List<Subtitle> = coroutineScope {
+        val builtIn = java.util.concurrent.atomic.AtomicReference<List<Subtitle>>(emptyList())
+        val fromAddons = java.util.concurrent.atomic.AtomicReference<List<Subtitle>>(emptyList())
+        val lookup = com.nuvio.tv.nachos.NachosSubtitles.Lookup.from(id, videoId, filename)
+        val builtInJob = async {
+            if (lookup == null) return@async emptyList<Subtitle>()
+            val found = try {
+                nachosSubtitles.get().search(lookup, NACHOS_LANGUAGES)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Built-in subtitles failed: ${e.javaClass.simpleName}")
+                emptyList()
+            }
+            builtIn.set(found)
+            if (found.isNotEmpty() && onSubtitlesEmitted != null) {
+                withContext(Dispatchers.Main.immediate) { onSubtitlesEmitted.invoke(found + fromAddons.get()) }
+            }
+            found
+        }
+        val addonResults = fetchFromAddons(type, id, videoId, videoHash, videoSize, filename, onProgress) { list ->
+            fromAddons.set(list)
+            onSubtitlesEmitted?.invoke(builtIn.get() + list)
+        }
+        builtInJob.await() + addonResults
     }
 
     /** (IMDb id, IMDb video id) for a media-server title: "tt123" / "tt123:1:2" for an episode. */

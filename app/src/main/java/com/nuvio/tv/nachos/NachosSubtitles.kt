@@ -1,0 +1,214 @@
+package com.nuvio.tv.nachos
+
+import android.util.Log
+import com.nuvio.tv.domain.model.Subtitle
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import java.io.IOException
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/**
+ * Built-in subtitles for everyone (no add-ons, no keys on the device): the backend searches
+ * OpenSubtitles, SubDL, Wizdom and Ktuvit, ranks them against the video file, and can translate
+ * a subtitle into Hebrew with AI when no Hebrew one exists. The player then times the chosen
+ * subtitle to the video with its automatic sync (embedded subtitles, then the audio).
+ */
+@Singleton
+class NachosSubtitles @Inject constructor(
+    private val account: NachosAccountManager
+) {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(130, TimeUnit.SECONDS)
+        .callTimeout(140, TimeUnit.SECONDS)
+        .build()
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** What to look for: an IMDb title, and for an episode its season and number. */
+    data class Lookup(
+        val imdbId: String,
+        val season: Int?,
+        val episode: Int?,
+        val filename: String?,
+        val title: String? = null,
+        val year: Int? = null
+    ) {
+        val isEpisode: Boolean get() = season != null && episode != null
+
+        companion object {
+            /** From the ids the player uses: "tt0133093", or "tt0903747" + "tt0903747:1:2" for an episode. */
+            fun from(id: String, videoId: String?, filename: String?): Lookup? {
+                val imdb = Regex("^tt\\d{5,10}").find(id)?.value
+                    ?: videoId?.let { Regex("^tt\\d{5,10}").find(it)?.value }
+                    ?: return null
+                val parts = videoId?.split(':').orEmpty()
+                val season = parts.getOrNull(1)?.toIntOrNull()
+                val episode = parts.getOrNull(2)?.toIntOrNull()
+                return Lookup(imdb, season, episode, filename)
+            }
+        }
+    }
+
+    /** Ranked subtitles (best match first) in the person's languages, ready for the player. */
+    suspend fun search(lookup: Lookup, languages: List<String>): List<Subtitle> = withContext(Dispatchers.IO) {
+        val access = account.backendAccess(FUNCTION) ?: return@withContext emptyList()
+        val body = buildJsonObject {
+            put("action", "search")
+            put("imdb", lookup.imdbId)
+            put("type", if (lookup.isEpisode) "series" else "movie")
+            lookup.season?.let { put("season", it) }
+            lookup.episode?.let { put("episode", it) }
+            lookup.filename?.takeIf { it.isNotBlank() }?.let { put("filename", it.take(300)) }
+            lookup.title?.takeIf { it.isNotBlank() }?.let { put("title", it) }
+            lookup.year?.let { put("year", it) }
+            put("languages", buildJsonArray { languages.forEach { add(JsonPrimitive(it)) } })
+        }
+        val result = post(access, body) ?: return@withContext emptyList()
+        val list = (result["results"] as? JsonArray).orEmpty()
+        list.mapNotNull { element ->
+            val o = element as? JsonObject ?: return@mapNotNull null
+            val id = o.string("id") ?: return@mapNotNull null
+            val lang = o.string("lang") ?: return@mapNotNull null
+            val provider = o.string("provider").orEmpty()
+            val release = o.string("release").orEmpty()
+            Subtitle(
+                id = ID_PREFIX + id,
+                url = fileUrl(access, id, lookup),
+                lang = lang,
+                addonName = if (provider.isBlank()) "Nachos" else "Nachos · $provider",
+                addonLogo = null,
+                headers = access.headers,
+                label = release.takeIf { it.isNotBlank() }?.take(120)
+            )
+        }
+    }
+
+    /**
+     * Translates one of the built-in subtitles into Hebrew (shared and cached on the backend, so
+     * a film is translated once for everyone). Returns the Hebrew subtitle, or null if it failed.
+     */
+    suspend fun translateToHebrew(
+        source: Subtitle,
+        title: String?,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
+    ): Subtitle? = withContext(Dispatchers.IO) {
+        val sourceId = source.id.removePrefix(ID_PREFIX).takeIf { source.id.startsWith(ID_PREFIX) } ?: return@withContext null
+        // The episode (for a series) travels in the source's address.
+        val season = Regex("[?&]season=(\\d+)").find(source.url)?.groupValues?.get(1)?.toIntOrNull()
+        val episode = Regex("[?&]episode=(\\d+)").find(source.url)?.groupValues?.get(1)?.toIntOrNull()
+        repeat(MAX_TRANSLATE_CALLS) { attempt ->
+            val access = account.backendAccess(FUNCTION) ?: return@withContext null
+            val body = buildJsonObject {
+                put("action", "translate")
+                put("source", sourceId)
+                season?.let { put("season", it) }
+                episode?.let { put("episode", it) }
+                title?.takeIf { it.isNotBlank() }?.let { put("title", it.take(200)) }
+            }
+            val result = post(access, body)
+            if (result == null) {
+                // Busy (the free AI tier's per-minute limit) or a passing error: wait, then go on.
+                delay(RETRY_WAIT_MS * (attempt + 1))
+                return@repeat
+            }
+            val status = result.string("status")
+            val file = result.string("file")
+            val done = (result["done"] as? JsonPrimitive)?.intOrNull ?: 0
+            val total = (result["total"] as? JsonPrimitive)?.intOrNull ?: 0
+            onProgress(done, total)
+            if (status == "done" && file != null) {
+                return@withContext Subtitle(
+                    id = ID_PREFIX + file,
+                    url = "${access.url}?file=${enc(file)}",
+                    lang = "he",
+                    addonName = "Nachos · AI",
+                    addonLogo = null,
+                    headers = access.headers,
+                    label = TRANSLATED_LABEL
+                )
+            }
+        }
+        null
+    }
+
+    private fun fileUrl(access: NachosBackendAccess, id: String, lookup: Lookup): String {
+        val episodePart = if (lookup.isEpisode) "&season=${lookup.season}&episode=${lookup.episode}" else ""
+        return "${access.url}?file=${enc(id)}$episodePart"
+    }
+
+    private fun post(access: NachosBackendAccess, body: JsonObject): JsonObject? {
+        val request = Request.Builder()
+            .url(access.url)
+            .apply { access.headers.forEach { (k, v) -> header(k, v) } }
+            .header("Accept", "application/json")
+            .post(json.encodeToString(JsonElement.serializer(), body).toRequestBody(JSON_TYPE))
+            .build()
+        return try {
+            http.newCall(request).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "subtitles ${body.string("action")}: HTTP ${response.code} ${errorCode(text)}")
+                    return null
+                }
+                json.parseToJsonElement(text).jsonObject
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: IOException) {
+            Log.w(TAG, "subtitles ${body.string("action")}: ${error.javaClass.simpleName}")
+            null
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "subtitles ${body.string("action")}: bad answer")
+            null
+        }
+    }
+
+    private fun errorCode(text: String): String =
+        runCatching { json.parseToJsonElement(text).jsonObject.string("error") }.getOrNull().orEmpty()
+
+    companion object {
+        private const val TAG = "NachosSubtitles"
+        private const val FUNCTION = "subtitles"
+        const val ID_PREFIX = "nachos:"
+        const val TRANSLATED_LABEL = "AI"
+        private const val MAX_TRANSLATE_CALLS = 8
+        private const val RETRY_WAIT_MS = 20_000L
+        private val JSON_TYPE = "application/json".toMediaType()
+
+        private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+        fun isTranslation(subtitle: Subtitle): Boolean = subtitle.id.startsWith("${ID_PREFIX}ai:")
+    }
+}
+
+private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+/** For code that Hilt doesn't construct (the player's controller). */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface NachosSubtitlesEntryPoint {
+    fun nachosSubtitles(): NachosSubtitles
+}

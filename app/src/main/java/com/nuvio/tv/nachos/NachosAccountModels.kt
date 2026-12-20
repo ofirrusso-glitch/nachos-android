@@ -171,3 +171,8 @@ class NachosAccountException(
         get() = reason == Reason.DISABLED || reason == Reason.EXPIRED || reason == Reason.DEVICE_REVOKED ||
             reason == Reason.NO_ACCOUNT || reason == Reason.SESSION_ENDED || reason == Reason.DEVICE_LIMIT
 }
+
+/** Where and how to call a backend server function as the signed-in person. Holds the session token: never log it. */
+data class NachosBackendAccess(val url: String, val headers: Map<String, String>) {
+    override fun toString(): String = "NachosBackendAccess($url)"
+}
