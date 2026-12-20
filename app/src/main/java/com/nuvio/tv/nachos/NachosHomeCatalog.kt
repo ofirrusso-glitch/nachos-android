@@ -20,6 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * Nachos Home rows straight from TMDB, in the app's language (titles, descriptions and posters):
@@ -35,8 +38,24 @@ class NachosHomeCatalog @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val kids: NachosKids,
     private val availability: NachosAvailability,
-    private val recommendations: NachosRecommendations
+    private val recommendations: NachosRecommendations,
+    private val tmdbService: com.nuvio.tv.core.tmdb.TmdbService
 ) {
+    /**
+     * Titles by their IMDb id where TMDB knows it: BetterPosters, the media server and the other
+     * sources all work by IMDb id. (Looked up only for what's left after the server check.)
+     */
+    private suspend fun withImdbIds(items: List<MetaPreview>): List<MetaPreview> = kotlinx.coroutines.coroutineScope {
+        val gate = kotlinx.coroutines.sync.Semaphore(8)
+        items.map { item ->
+            async {
+                val tmdb = item.id.removePrefix("tmdb:").toIntOrNull() ?: return@async item
+                val imdb = runCatching { gate.withPermit { tmdbService.tmdbToImdb(tmdb, item.rawType) } }.getOrNull()
+                if (imdb != null && imdb.startsWith("tt")) item.copy(id = imdb, imdbId = imdb) else item
+            }
+        }.awaitAll()
+    }
+
     private data class Row(
         val id: String,
         val title: Int,
@@ -91,7 +110,7 @@ class NachosHomeCatalog @Inject constructor(
                 CatalogDescriptor(
                     type = if (row.series) ContentType.SERIES else ContentType.MOVIE,
                     id = row.id,
-                    name = context.getString(row.title),
+                    name = nachosLocalized(context).getString(row.title),
                     extra = listOf(CatalogExtra(name = "skip")),
                     pageSize = PAGES_PER_LOAD * 20,
                     showInHome = true,
@@ -110,7 +129,7 @@ class NachosHomeCatalog @Inject constructor(
         val row = rows(kidsProfile).firstOrNull { it.id == catalogId } ?: rows(!kidsProfile).first { it.id == catalogId }
         if (row.id == FOR_YOU) {
             val items = if (skip > 0) emptyList() else recommendations.forYou(kidsProfile, language)
-            return@withContext result(row, catalogName, availability.filterItems(items), skip, hasMore = false)
+            return@withContext result(row, catalogName, withImdbIds(availability.filterItems(items)), skip, hasMore = false)
         }
         val firstPage = skip / 20 + 1
         var totalPages = firstPage
@@ -130,7 +149,7 @@ class NachosHomeCatalog @Inject constructor(
             if (page >= totalPages) break
         }
         val unique = items.distinctBy { it.id }
-        result(row, catalogName, availability.filterItems(unique), skip, hasMore = firstPage + PAGES_PER_LOAD - 1 < totalPages)
+        result(row, catalogName, withImdbIds(availability.filterItems(unique)), skip, hasMore = firstPage + PAGES_PER_LOAD - 1 < totalPages)
     }
 
     private fun result(row: Row, name: String, items: List<MetaPreview>, skip: Int, hasMore: Boolean): CatalogRow {
@@ -176,7 +195,7 @@ class NachosHomeCatalog @Inject constructor(
         const val ADDON_ID = "nachos.home"
         const val BASE_URL = "nachos-home://tmdb"
         const val FOR_YOU = "for_you"
-        private const val PAGES_PER_LOAD = 3
+        private const val PAGES_PER_LOAD = 2
         private const val MAX_PAGE = 500
         fun isAddon(baseUrl: String?): Boolean = baseUrl == BASE_URL
     }

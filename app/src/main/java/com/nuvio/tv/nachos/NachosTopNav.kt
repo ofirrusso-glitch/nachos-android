@@ -174,7 +174,8 @@ fun NachosTopNavScaffold(
                             }
                         ) { tint -> Icon(Icons.Default.Settings, contentDescription = s.label, tint = tint, modifier = Modifier.size(22.dp)) }
                     }
-                    if (showProfileSelector && activeProfileName.isNotEmpty()) {
+                    // Always there: it opens the profiles screen (switch, add, edit, kids profiles).
+                    if (activeProfileName.isNotEmpty()) {
                         TopBarIcon(selected = false, requester = remember { FocusRequester() }, onClick = onSwitchProfile) { _ ->
                             val color = runCatching { Color(android.graphics.Color.parseColor(activeProfileColorHex)) }.getOrDefault(Color(0xFF1E88E5))
                             Box(Modifier.size(30.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {

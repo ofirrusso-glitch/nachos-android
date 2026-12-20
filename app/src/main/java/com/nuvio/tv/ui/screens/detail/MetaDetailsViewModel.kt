@@ -1132,7 +1132,7 @@ class MetaDetailsViewModel @Inject constructor(
         if (!isServerItem) loadMoreLikeThisAsync(meta)
         // Nachos: server titles get TMDB's details in the app's language too (cast photos, Hebrew
         // descriptions), when their TMDB or IMDb id is known.
-        val enriched = if (isServerItem && meta.imdbId.isNullOrBlank()) meta else enrichMeta(meta).let { e ->
+        val enriched = if (isServerItem && meta.imdbId.isNullOrBlank()) meta else nachosSafeEnrich(meta).let { e ->
             if (isServerItem) e.copy(id = meta.id, videos = if (e.videos.size == meta.videos.size) e.videos else meta.videos) else e
         }
         // Nachos: a kids profile opens only titles rated for children.
@@ -1704,6 +1704,16 @@ class MetaDetailsViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /** Nachos: a title from an add-on with its own ids (Israeli TV) still opens if TMDB can't add to it. */
+    private suspend fun nachosSafeEnrich(meta: Meta): Meta = try {
+        enrichMeta(meta)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("MetaDetailsVM", "TMDB details skipped: ${e.javaClass.simpleName}")
+        meta
     }
 
     private suspend fun enrichMeta(meta: Meta): Meta {

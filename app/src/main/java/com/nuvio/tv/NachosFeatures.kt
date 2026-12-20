@@ -58,4 +58,7 @@ object NachosFeatures {
 
     /** Live channels from Stremio add-ons (off: live TV only from the owner's playlists). */
     const val ADDON_LIVE_CHANNELS = false
+
+    /** Live TV opens straight on the guide, without the Guide / Channels tabs. */
+    const val LIVE_GUIDE_ONLY = true
 }

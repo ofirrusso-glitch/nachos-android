@@ -22,6 +22,17 @@ fun nachosAppLanguage(): String {
 }
 
 /**
+ * Resources in the app's own language. The application context keeps the device's language, so
+ * text made outside a screen (Home's own rows, collection names) would otherwise come out in English.
+ */
+fun nachosLocalized(context: android.content.Context): android.content.Context {
+    val locale = if (nachosAppLanguage() == "he") java.util.Locale("iw") else java.util.Locale.ENGLISH
+    val config = android.content.res.Configuration(context.resources.configuration)
+    config.setLocale(locale)
+    return context.createConfigurationContext(config)
+}
+
+/**
  * Nachos kids profiles: while one is active, Home shows only children's rows, Live TV is hidden,
  * and a title opens only when its age rating is one for children. A title without a known rating
  * stays closed (it's safer to ask an adult than to guess).

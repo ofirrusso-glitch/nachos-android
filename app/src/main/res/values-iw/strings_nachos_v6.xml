@@ -46,4 +46,12 @@
     <string name="nachos_award_cannes">קאן</string>
     <string name="nachos_award_emmy">אמי</string>
     <string name="nachos_award_acclaimed">אהובי המבקרים</string>
+    <string name="nachos_tab_movies">סרטים</string>
+    <string name="nachos_tab_shows">סדרות</string>
+    <string name="nachos_top10_movies">10 הסרטים הנצפים השבוע</string>
+    <string name="nachos_top10_shows">10 הסדרות הנצפות השבוע</string>
+    <string name="nachos_genre_scifi_fantasy">מדע בדיוני ופנטזיה</string>
+    <string name="nachos_genre_adventure">הרפתקאות</string>
+    <string name="nachos_genre_history">היסטוריה</string>
+    <string name="nachos_genre_reality">ריאליטי</string>
 </resources>

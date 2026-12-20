@@ -2160,7 +2160,7 @@ private fun LiveTvGuideScreenBody(
             fullscreen -> Modifier.fillMaxSize()
             pb != null && rb != null && pb.width > 1f -> with(density) {
                 Modifier
-                    .offset { androidx.compose.ui.unit.IntOffset((pb.left - rb.left).toInt(), (pb.top - rb.top).toInt()) }
+                    .nachosAbsolutePlace(pb.left - rb.left, pb.top - rb.top)
                     .size(pb.width.toDp(), pb.height.toDp())
             }
             // Preview hidden: keep the view (so nothing has to be rebuilt), out of sight.
@@ -2198,7 +2198,7 @@ private fun LiveTvGuideScreenBody(
             with(density) {
                 androidx.compose.foundation.Canvas(
                     Modifier
-                        .offset { androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()) }
+                        .nachosAbsolutePlace(left, top)
                         .size(pb.width.toDp(), pb.height.toDp())
                         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                 ) {
@@ -2246,7 +2246,7 @@ private fun LiveTvGuideScreenBody(
             with(density) {
                 Box(
                     modifier = Modifier
-                        .offset { androidx.compose.ui.unit.IntOffset((pb.left - rb.left).toInt(), (pb.top - rb.top).toInt()) }
+                        .nachosAbsolutePlace(pb.left - rb.left, pb.top - rb.top)
                         .size(pb.width.toDp(), pb.height.toDp()),
                     contentAlignment = Alignment.Center
                 ) {

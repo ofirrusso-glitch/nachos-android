@@ -240,7 +240,8 @@ class CollectionsDataStore @Inject constructor(
         val mediaType: String? = null,
         val sortBy: String? = null,
         val sortHow: String? = null,
-        val filters: SerializableTmdbFilters? = null
+        val filters: SerializableTmdbFilters? = null,
+        val limit: Int? = null
     )
 
     @androidx.annotation.Keep
@@ -324,7 +325,8 @@ class CollectionsDataStore @Inject constructor(
                 tmdbId = tmdbId,
                 mediaType = mediaType.name,
                 sortBy = sortBy,
-                filters = filters.toSerializable()
+                filters = filters.toSerializable(),
+                limit = limit
             )
             is TraktCollectionSource -> SerializableSource(
                 provider = "trakt",
@@ -416,7 +418,8 @@ class CollectionsDataStore @Inject constructor(
                         runCatching { TmdbCollectionMediaType.valueOf(raw.uppercase()) }.getOrNull()
                     } ?: TmdbCollectionMediaType.MOVIE,
                     sortBy = normalizedSortBy,
-                    filters = filters?.toDomain() ?: TmdbCollectionFilters()
+                    filters = filters?.toDomain() ?: TmdbCollectionFilters(),
+                    limit = limit
                 )
             }
             "trakt" -> {

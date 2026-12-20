@@ -65,7 +65,10 @@ class TmdbCollectionSourceResolver @Inject constructor(
         val narrowed = result.map { row ->
             runCatching { nachosAvailability?.get()?.filterToServer(row) ?: row }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                .getOrDefault(row)
+                .getOrDefault(row).let { narrowed ->
+                    // A "Top 10": the first ten that are on the server, nothing more to load.
+                    source.limit?.let { n -> narrowed.copy(items = narrowed.items.take(n), hasMore = false, supportsSkip = false) } ?: narrowed
+                }
         }
         narrowed.fold(
             onSuccess = { emit(NetworkResult.Success(it)) },
@@ -493,6 +496,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
                 append("_")
                 append(it.toUInt().toString(16))
             }
+            limit?.let { append("_top").append(it) }
         }
     }
 

@@ -12,6 +12,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
@@ -25,11 +26,54 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 @Singleton
 class NachosAvailability @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val repository: ServerRepository,
     private val matcher: ServerMatcher
 ) {
-    private val known = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>): Boolean = size > 4000
+    /** Title → (on the server, when checked). Kept on disk, so Home opens without asking the server again. */
+    private val known = object : LinkedHashMap<String, Pair<Boolean, Long>>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Boolean, Long>>): Boolean = size > 6000
+    }
+    private val file by lazy { java.io.File(context.filesDir, "nachos_availability.json") }
+    @Volatile private var loaded = false
+    private val saveScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private var saveJob: kotlinx.coroutines.Job? = null
+
+    private fun load() {
+        if (loaded) return
+        synchronized(known) {
+            if (loaded) return
+            runCatching {
+                if (file.exists()) {
+                    val json = org.json.JSONObject(file.readText())
+                    json.keys().forEach { k ->
+                        val v = json.getJSONArray(k)
+                        known[k] = (v.getInt(0) == 1) to v.getLong(1)
+                    }
+                }
+            }
+            loaded = true
+        }
+    }
+
+    private fun scheduleSave() {
+        saveJob?.cancel()
+        saveJob = saveScope.launch {
+            kotlinx.coroutines.delay(3_000L)
+            val json = org.json.JSONObject()
+            synchronized(known) { known.forEach { (k, v) -> json.put(k, org.json.JSONArray().put(if (v.first) 1 else 0).put(v.second)) } }
+            runCatching {
+                val tmp = java.io.File(file.path + ".tmp")
+                tmp.writeText(json.toString())
+                tmp.renameTo(file)
+            }
+        }
+    }
+
+    private fun fresh(entry: Pair<Boolean, Long>): Boolean {
+        val age = System.currentTimeMillis() - entry.second
+        // Found titles rarely leave a server; missing ones are checked again sooner (new downloads).
+        return if (entry.first) age < FOUND_TTL_MS else age < MISSING_TTL_MS
     }
 
     fun hasServer(): Boolean = repository.enabledConnections().isNotEmpty()
@@ -43,7 +87,7 @@ class NachosAvailability @Inject constructor(
     /** Only the titles found on a connected server (all of them when there is no server). */
     suspend fun filterItems(items: List<MetaPreview>): List<MetaPreview> {
         if (!hasServer() || items.isEmpty()) return items
-        val gate = Semaphore(6)
+        val gate = Semaphore(12)
         return coroutineScope {
             items.map { item ->
                 async { gate.withPermit { item.takeIf { isOnServer(it) } } }
@@ -54,7 +98,8 @@ class NachosAvailability @Inject constructor(
     suspend fun isOnServer(item: MetaPreview): Boolean {
         val type = item.rawType
         val key = "$type:${item.id}"
-        synchronized(known) { known[key] }?.let { return it }
+        load()
+        synchronized(known) { known[key] }?.takeIf(::fresh)?.let { return it.first }
         val kind = ServerMediaKind.fromContentType(type) ?: return false
         val series = kind == ServerMediaKind.SERIES
         // A show counts when its first episode is there.
@@ -70,12 +115,15 @@ class NachosAvailability @Inject constructor(
         } catch (e: Exception) {
             return false
         }
-        synchronized(known) { known[key] = found }
+        synchronized(known) { known[key] = found to System.currentTimeMillis() }
+        scheduleSave()
         return found
     }
 
     private companion object {
         const val LOOKUP_TIMEOUT_MS = 8_000L
+        const val FOUND_TTL_MS = 7 * 24 * 3_600_000L
+        const val MISSING_TTL_MS = 6 * 3_600_000L
     }
 }
 

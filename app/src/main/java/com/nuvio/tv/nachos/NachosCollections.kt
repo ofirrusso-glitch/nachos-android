@@ -41,51 +41,56 @@ class NachosCollections @Inject constructor(
     /** Pictures already on a card, so two cards never share one. */
     private val usedArt = HashSet<String>()
 
-    private fun s(id: Int) = context.getString(id)
+    private val text get() = nachosLocalized(context)
+    private fun s(id: Int) = text.getString(id)
 
-    private data class Service(val name: String, val tint: Long, val providerId: Int, val networkIds: List<Int>)
+    private data class Service(val name: String, val image: String, val providerId: Int, val networkIds: List<Int>)
+
+    /** Artwork: the "Streaming Collections Logos" set, published for use in your own setups. */
+    private val artBase = "https://gooseofftheinternet.gitlab.io/streaming-collections-logos/images/"
 
     private val services = listOf(
-        Service("Netflix", 0xFFE50914, 8, listOf(213)),
-        Service("Disney+", 0xFF113CCF, 337, listOf(2739)),
-        Service("Apple TV+", 0xFF8E8E93, 350, listOf(2552)),
-        Service("Prime Video", 0xFF00A8E1, 9, listOf(1024)),
-        Service("HBO Max", 0xFF5822B4, 1899, listOf(49, 3186)),
-        Service("Hulu", 0xFF1CE783, 15, listOf(453)),
-        Service("Paramount+", 0xFF0064FF, 531, listOf(4330)),
-        Service("Peacock", 0xFFF5B400, 386, listOf(3353))
+        Service("Netflix", "netflix", 8, listOf(213)),
+        Service("Disney+", "disney_plus", 337, listOf(2739)),
+        Service("Apple TV", "apple_tv", 350, listOf(2552)),
+        Service("Prime Video", "prime_video", 9, listOf(1024)),
+        Service("HBO Max", "max", 1899, listOf(49, 3186)),
+        Service("Hulu", "hulu", 15, listOf(453)),
+        Service("Paramount+", "paramount_plus", 531, listOf(4330)),
+        Service("Peacock", "peacock", 386, listOf(3353))
     )
 
-    /** Movie genre id, show genre id (null: films only). */
-    private data class Genre(val title: Int, val tint: Long, val movie: Int, val tv: Int?)
+    /** TMDB movie genre ids and show genre id (null: none of that kind), and the card's artwork. */
+    private data class Genre(val title: Int, val image: String, val movie: String?, val tv: Int?)
 
     private val genres = listOf(
-        Genre(R.string.nachos_genre_action, 0xFFE4572E, 28, 10759),
-        Genre(R.string.nachos_genre_comedy, 0xFFF2B134, 35, 35),
-        Genre(R.string.nachos_genre_drama, 0xFF6C5CE7, 18, 18),
-        Genre(R.string.nachos_genre_thriller, 0xFF2D3436, 53, null),
-        Genre(R.string.nachos_genre_scifi, 0xFF00B4D8, 878, 10765),
-        Genre(R.string.nachos_genre_horror, 0xFF8B0000, 27, null),
-        Genre(R.string.nachos_genre_romance, 0xFFE84393, 10749, null),
-        Genre(R.string.nachos_genre_crime, 0xFF636E72, 80, 80),
-        Genre(R.string.nachos_genre_animation, 0xFF00B894, 16, 16),
-        Genre(R.string.nachos_genre_documentary, 0xFF0984E3, 99, 99),
-        Genre(R.string.nachos_genre_family, 0xFFFD79A8, 10751, 10751),
-        Genre(R.string.nachos_genre_fantasy, 0xFFA29BFE, 14, 10765),
-        Genre(R.string.nachos_genre_war, 0xFF556B2F, 10752, 10768),
-        Genre(R.string.nachos_genre_mystery, 0xFF34495E, 9648, 9648)
+        Genre(R.string.nachos_genre_action, "action", "28", 10759),
+        Genre(R.string.nachos_genre_comedy, "comedy", "35", 35),
+        Genre(R.string.nachos_genre_drama, "drama", "18", 18),
+        Genre(R.string.nachos_genre_thriller, "thriller", "53", null),
+        Genre(R.string.nachos_genre_scifi_fantasy, "fantasy_sci_fi", "878|14", 10765),
+        Genre(R.string.nachos_genre_horror, "horror", "27", null),
+        Genre(R.string.nachos_genre_romance, "romance", "10749", null),
+        Genre(R.string.nachos_genre_crime, "crime", "80", 80),
+        Genre(R.string.nachos_genre_mystery, "mystery", "9648", 9648),
+        Genre(R.string.nachos_genre_adventure, "adventure", "12", 10759),
+        Genre(R.string.nachos_genre_animation, "animation", "16", 16),
+        Genre(R.string.nachos_genre_family, "family", "10751", 10751),
+        Genre(R.string.nachos_genre_documentary, "documentary", "99", 99),
+        Genre(R.string.nachos_genre_history, "history", "36", null),
+        Genre(R.string.nachos_genre_war, "war", "10752", 10768),
+        Genre(R.string.nachos_genre_reality, "reality_tv", null, 10764)
     )
 
     /** Adds the Nachos collections to the active profile once. Runs again harmlessly. */
     suspend fun ensure(profileId: Int) = lock.withLock {
         if (NachosKeys.tmdb.isBlank()) return@withLock
-        val flag = "seeded_v2_p$profileId"
+        val flag = "seeded_v3_p$profileId"
         if (prefs.getBoolean(flag, false)) return@withLock
-        val current = runCatching { store.getCurrentCollections() }.getOrNull() ?: return@withLock
-        if (current.any { it.id.startsWith(ID_PREFIX) }) {
-            prefs.edit().putBoolean(flag, true).apply()
-            return@withLock
-        }
+        // Earlier Nachos collections are replaced (new artwork, names in the app's language);
+        // collections the person made themselves stay.
+        val current = runCatching { store.getCurrentCollections() }.getOrNull()?.filterNot { it.id.startsWith(ID_PREFIX) }
+            ?: return@withLock
         usedArt.clear()
         val awards = runCatching { awardsCollection() }.getOrNull()
         val mine = listOfNotNull(servicesCollection(), genresCollection(), decadesCollection(), awards)
@@ -111,6 +116,19 @@ class NachosCollections @Inject constructor(
         sources = sources
     )
 
+    /** A card that is a finished picture (logo or genre artwork with its name on it). */
+    private fun imageFolder(id: String, title: String, image: String, sources: List<CollectionSource>) = CollectionFolder(
+        id = "$ID_PREFIX$id",
+        title = title,
+        coverImageUrl = image,
+        tileShape = PosterShape.LANDSCAPE,
+        hideTitle = true,
+        sources = sources
+    )
+
+    private val movies get() = s(R.string.nachos_tab_movies)
+    private val shows get() = s(R.string.nachos_tab_shows)
+
     /** A wide picture for a card: the backdrop of the most popular well-known film that fits. */
     private suspend fun art(params: Map<String, String>, skip: Set<String>): String? = runCatching {
         tmdbApi.nachosList("discover/movie", params + mapOf(
@@ -130,38 +148,41 @@ class NachosCollections @Inject constructor(
 
     private fun servicesCollection(): Collection {
         val folders = services.map { svc ->
-            val shows = svc.networkIds.map { net ->
-                TmdbCollectionSource(TmdbCollectionSourceType.NETWORK, svc.name, net, TmdbCollectionMediaType.TV)
-            }
-            val films = discover(svc.name, TmdbCollectionMediaType.MOVIE,
-                TmdbCollectionFilters(withWatchProviders = svc.providerId.toString(), watchRegion = "US"))
-            folder("svc_${svc.providerId}", svc.name, svc.tint, shows + films)
+            val showFilters = TmdbCollectionFilters(withNetworks = svc.networkIds.joinToString("|"))
+            val movieFilters = TmdbCollectionFilters(withWatchProviders = svc.providerId.toString(), watchRegion = "US")
+            imageFolder("svc_${svc.providerId}", svc.name, "${artBase}streaming_services/${svc.image}.jpg", listOf(
+                // Like the Apple TV app: what's most watched there this week (TMDB's popularity), then everything.
+                discover(s(R.string.nachos_top10_movies), TmdbCollectionMediaType.MOVIE, movieFilters).copy(limit = 10),
+                discover(s(R.string.nachos_top10_shows), TmdbCollectionMediaType.TV, showFilters).copy(limit = 10),
+                discover(movies, TmdbCollectionMediaType.MOVIE, movieFilters, TmdbCollectionSort.VOTE_COUNT_DESC),
+                discover(shows, TmdbCollectionMediaType.TV, showFilters, TmdbCollectionSort.VOTE_COUNT_DESC)
+            ))
         } + folder("svc_israel", s(R.string.nachos_collection_israeli), 0xFF0038B8, listOf(
-            discover(s(R.string.nachos_collection_israeli), TmdbCollectionMediaType.TV, TmdbCollectionFilters(withOriginCountry = "IL")),
-            discover(s(R.string.nachos_collection_israeli), TmdbCollectionMediaType.MOVIE, TmdbCollectionFilters(withOriginCountry = "IL"))
+            discover(shows, TmdbCollectionMediaType.TV, TmdbCollectionFilters(withOriginCountry = "IL")),
+            discover(movies, TmdbCollectionMediaType.MOVIE, TmdbCollectionFilters(withOriginCountry = "IL"))
         ))
         return collection("services", R.string.nachos_collection_services, folders)
     }
 
-    private suspend fun genresCollection(): Collection = collection("genres", R.string.nachos_collection_genres, genres.map { g ->
+    private fun genresCollection(): Collection = collection("genres", R.string.nachos_collection_genres, genres.map { g ->
         val title = s(g.title)
-        folder("genre_${g.movie}", title, g.tint, art = art(mapOf("with_genres" to g.movie.toString()), usedArt), sources = listOfNotNull(
-            discover(title, TmdbCollectionMediaType.MOVIE, TmdbCollectionFilters(withGenres = g.movie.toString(), voteCountGte = 50)),
-            g.tv?.let { discover(title, TmdbCollectionMediaType.TV, TmdbCollectionFilters(withGenres = it.toString(), voteCountGte = 20)) }
+        imageFolder("genre_${g.image}", title, "${artBase}genres/${g.image}.png", listOfNotNull(
+            g.movie?.let { discover(movies, TmdbCollectionMediaType.MOVIE, TmdbCollectionFilters(withGenres = it, voteCountGte = 50)) },
+            g.tv?.let { discover(shows, TmdbCollectionMediaType.TV, TmdbCollectionFilters(withGenres = it.toString(), voteCountGte = 20)) }
         ))
     })
 
     private suspend fun decadesCollection(): Collection {
         val decades = listOf(2020 to 0xFF6C5CE7, 2010 to 0xFF0984E3, 2000 to 0xFF00B894, 1990 to 0xFFE17055, 1980 to 0xFFD63031)
         val folders = decades.map { (start, tint) ->
-            val title = context.getString(R.string.nachos_decade, start)
+            val title = text.getString(R.string.nachos_decade, start)
             val f = TmdbCollectionFilters(releaseDateGte = "$start-01-01", releaseDateLte = "${start + 9}-12-31", voteCountGte = 100)
             folder("decade_$start", title, tint, art = art(mapOf("primary_release_date.gte" to "$start-01-01", "primary_release_date.lte" to "${start + 9}-12-31"), usedArt), sources = listOf(
-                discover(title, TmdbCollectionMediaType.MOVIE, f, TmdbCollectionSort.VOTE_COUNT_DESC),
-                discover(title, TmdbCollectionMediaType.TV, f.copy(voteCountGte = 50), TmdbCollectionSort.VOTE_COUNT_DESC)
+                discover(movies, TmdbCollectionMediaType.MOVIE, f, TmdbCollectionSort.VOTE_COUNT_DESC),
+                discover(shows, TmdbCollectionMediaType.TV, f.copy(voteCountGte = 50), TmdbCollectionSort.VOTE_COUNT_DESC)
             ))
         } + folder("decade_classics", s(R.string.nachos_classics), 0xFF8D6E63, art = art(mapOf("primary_release_date.lte" to "1975-12-31"), usedArt), sources = listOf(
-            discover(s(R.string.nachos_classics), TmdbCollectionMediaType.MOVIE,
+            discover(movies, TmdbCollectionMediaType.MOVIE,
                 TmdbCollectionFilters(releaseDateLte = "1979-12-31", voteCountGte = 300), TmdbCollectionSort.VOTE_AVERAGE_DESC)
         ))
         return collection("decades", R.string.nachos_collection_decades, folders)
@@ -188,13 +209,13 @@ class NachosCollections @Inject constructor(
             val title = s(a.title)
             val f = TmdbCollectionFilters(withKeywords = ids.joinToString("|"))
             folder("award_${a.id}", title, a.tint, art = art(mapOf("with_keywords" to ids.joinToString("|")), usedArt), sources = listOf(
-                discover(title, TmdbCollectionMediaType.MOVIE, f, TmdbCollectionSort.VOTE_COUNT_DESC),
-                discover(title, TmdbCollectionMediaType.TV, f, TmdbCollectionSort.VOTE_COUNT_DESC)
+                discover(movies, TmdbCollectionMediaType.MOVIE, f, TmdbCollectionSort.VOTE_COUNT_DESC),
+                discover(shows, TmdbCollectionMediaType.TV, f, TmdbCollectionSort.VOTE_COUNT_DESC)
             ))
         } + folder("award_acclaimed", s(R.string.nachos_award_acclaimed), 0xFF2E86DE, art = art(mapOf("vote_average.gte" to "8.2"), usedArt), sources = listOf(
-            discover(s(R.string.nachos_award_acclaimed), TmdbCollectionMediaType.MOVIE,
+            discover(movies, TmdbCollectionMediaType.MOVIE,
                 TmdbCollectionFilters(voteAverageGte = 8.0, voteCountGte = 3000), TmdbCollectionSort.VOTE_AVERAGE_DESC),
-            discover(s(R.string.nachos_award_acclaimed), TmdbCollectionMediaType.TV,
+            discover(shows, TmdbCollectionMediaType.TV,
                 TmdbCollectionFilters(voteAverageGte = 8.2, voteCountGte = 1000), TmdbCollectionSort.VOTE_AVERAGE_DESC)
         ))
         return collection("awards", R.string.nachos_collection_awards, folders)

@@ -46,4 +46,12 @@
     <string name="nachos_award_cannes">Cannes</string>
     <string name="nachos_award_emmy">Emmys</string>
     <string name="nachos_award_acclaimed">Critically acclaimed</string>
+    <string name="nachos_tab_movies">Movies</string>
+    <string name="nachos_tab_shows">Shows</string>
+    <string name="nachos_top10_movies">Top 10 movies this week</string>
+    <string name="nachos_top10_shows">Top 10 shows this week</string>
+    <string name="nachos_genre_scifi_fantasy">Sci-fi &amp; fantasy</string>
+    <string name="nachos_genre_adventure">Adventure</string>
+    <string name="nachos_genre_history">History</string>
+    <string name="nachos_genre_reality">Reality</string>
 </resources>

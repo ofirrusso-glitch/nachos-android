@@ -102,7 +102,27 @@ class NachosAccountManager @Inject constructor(
     }
 
     /** Called whenever the app comes to the front: starts the periodic check, or checks now. */
+    private var profileWatchForSync: kotlinx.coroutines.Job? = null
+
+    /**
+     * The account's sources are applied to the profile in use; picking or switching a profile
+     * (right after signing in, for example) applies them again, so nothing waits for
+     * "Check for changes".
+     */
+    private fun watchActiveProfile() {
+        if (profileWatchForSync?.isActive == true) return
+        profileWatchForSync = scope.launch {
+            var first = true
+            profileManager.get().activeProfileId.collect {
+                if (first) { first = false; return@collect }
+                delay(1_500L)
+                runCatching { refresh() }
+            }
+        }
+    }
+
     fun onForeground() {
+        watchActiveProfile()
         if (loop?.isActive == true) {
             scope.launch { runCatching { refresh() } }
         } else {
@@ -696,7 +716,7 @@ class NachosAccountManager @Inject constructor(
         const val KEY_PROFILES_SYNCED = "profiles_synced"
         const val REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         const val TOKEN_MARGIN_MS = 2 * 60 * 1000L
-        val AFTER_SIGN_IN_CHECKS_MS = listOf(4_000L, 20_000L)
+        val AFTER_SIGN_IN_CHECKS_MS = listOf(3_000L, 12_000L, 30_000L, 60_000L)
     }
 }
 

@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.livetv.mui
 
+import com.nuvio.tv.livetv.ui.nachosAbsolutePlace
 import androidx.compose.ui.focus.focusRequester
 
 import androidx.compose.ui.res.stringResource
@@ -186,7 +187,7 @@ internal fun MuiLiveTvScreen(
     // last on this TV (kept on the TV only, not synced).
     val appCtx = androidx.compose.ui.platform.LocalContext.current
     val tabStore = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("mui_live_tv", android.content.Context.MODE_PRIVATE)
-    fun openingTab() = when (vm.settings.value.openLiveTvTab) {
+    fun openingTab() = if (com.nuvio.tv.NachosFeatures.LIVE_GUIDE_ONLY) 1 else when (vm.settings.value.openLiveTvTab) {
         "channels" -> 0
         "last" -> tabStore.getInt("last_tab", 1)
         else -> 1
@@ -610,7 +611,7 @@ internal fun MuiLiveTvScreen(
             val videoModifier = when {
                 full -> Modifier.fillMaxSize()
                 settings.showPreview && r != null -> Modifier
-                    .absoluteOffset { IntOffset((r.left - rootPos.x).roundToInt(), (r.top - rootPos.y).roundToInt()) }
+                    .nachosAbsolutePlace(r.left - rootPos.x, r.top - rootPos.y)
                     .size(with(sd) { r.width.toDp() }, with(sd) { r.height.toDp() })
                     .clip(RoundedCornerShape(14.dp))
                 else -> Modifier.size(1.dp)
@@ -1083,7 +1084,7 @@ private fun MuiBrowse(
         Row(
             // The floating navigation pill sits in the top-left corner: the tabs start after its measured edge.
             Modifier.fillMaxWidth().height(MuiTopBarRowHeight).padding(end = endInset).muiNavPillInset(reserveNavPill, MuiMargin)
-                .focusProperties { enter = { if (tab == 1) tabReq1 else tabReq0 } }
+                .focusProperties { enter = { if (com.nuvio.tv.NachosFeatures.LIVE_GUIDE_ONLY) androidx.compose.ui.focus.FocusRequester.Default else if (tab == 1) tabReq1 else tabReq0 } }
                 .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1100,9 +1101,12 @@ private fun MuiBrowse(
                 } else false
             }
             // Like the round top buttons: the tab you are on shows its name, the other is just its icon until highlighted.
+            // Nachos: just the guide (like the Apple TV app), no Guide / Channels tabs.
+            if (!com.nuvio.tv.NachosFeatures.LIVE_GUIDE_ONLY) {
             MuiTopRound(Icons.Filled.CalendarMonth, stringResource(R.string.iptv_settings_guide), selected = tab == 1, modifier = downToList, requester = tabReq1, showName = tab == 1, onClick = { onTab(1) })
             Spacer(Modifier.width(10.dp))
             MuiTopRound(Icons.Filled.Tv, stringResource(R.string.iptv_settings_channels), selected = tab == 0, modifier = downToList, requester = tabReq0, showName = tab == 0, onClick = { onTab(0) })
+            }
             if (guide) {
                 Spacer(Modifier.width(MuiTopBarGap))
                 MuiRoundButton(Icons.Filled.Search, stringResource(R.string.nav_search), size = MuiTopBarHeight, onClick = onSearch)

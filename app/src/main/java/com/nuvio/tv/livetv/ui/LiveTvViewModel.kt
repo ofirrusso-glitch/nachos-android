@@ -2820,7 +2820,7 @@ internal fun prepareGuideLists(
     }
     val allRows by lazy(LazyThreadSafetyMode.NONE) { stations?.rows(sortedVisible) }
     val orderableGroupIds = pinned.map { it.id }
-    return GuideLists { groupIdRaw, query, hasSrc, exactGroup, showKeys ->
+    val inner = GuideLists { groupIdRaw, query, hasSrc, exactGroup, showKeys ->
         val groupId = when {
             exactGroup -> groupIdRaw ?: ""
             // The shared session can outlive the guide's search text on a trip through Home.
@@ -2870,6 +2870,15 @@ internal fun prepareGuideLists(
             customGroups = custom,
             defaultGroupId = defaultGroupId
         )
+    }
+    // Nachos: a remembered group that is empty now (a playlist changed, an empty Favorites) opens
+    // All channels instead of an empty guide.
+    return GuideLists { groupIdRaw, query, hasSrc, exactGroup, showKeys ->
+        val ui = inner.select(groupIdRaw, query, hasSrc, exactGroup, showKeys)
+        if (ui.channels.isEmpty() && !exactGroup && query.isBlank() && ui.allVisibleChannels.isNotEmpty() &&
+            ui.selectedGroupId != ChannelGroup.SEARCH && ui.selectedGroupId != ChannelGroup.ALL) {
+            inner.select(ChannelGroup.ALL, query, hasSrc, exactGroup, showKeys)
+        } else ui
     }
 }
 
