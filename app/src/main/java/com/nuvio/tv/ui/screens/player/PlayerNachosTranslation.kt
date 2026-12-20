@@ -21,18 +21,25 @@ private var nachosTranslationJob: Job? = null
 private var nachosTranslationKey: String? = null
 
 internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: List<Subtitle>) {
-    val wantsHebrew = subtitleLanguageTargets().firstOrNull()
-        ?.let { PlayerSubtitleUtils.matchesLanguageCode(it, "he") } == true
+    // Hebrew unless the person chose another language (or no subtitles) as their first choice.
+    val first = subtitleLanguageTargets().firstOrNull()
+    val wantsHebrew = first == null || PlayerSubtitleUtils.matchesLanguageCode(first, "he")
     if (!wantsHebrew) return
     val state = _uiState.value
     val hasHebrew = available.any { PlayerSubtitleUtils.matchesLanguageCode(it.lang, "he") } ||
         state.subtitleTracks.any { PlayerSubtitleUtils.matchesLanguageCode(it.language, "he") }
     if (hasHebrew) return
-    // The best built-in English subtitle (the list is ranked against the video file).
-    val source = available.firstOrNull {
-        it.id.startsWith(NachosSubtitles.ID_PREFIX) && !NachosSubtitles.isTranslation(it) &&
-            PlayerSubtitleUtils.matchesLanguageCode(it.lang, "en")
-    } ?: return
+    // The source: the best built-in English subtitle (ranked for this file), then any English
+    // one (from the video's server or an add-on), then any other language.
+    fun english(it: Subtitle) = PlayerSubtitleUtils.matchesLanguageCode(it.lang, "en")
+    val candidates = available.filterNot { NachosSubtitles.isTranslation(it) }
+    val source = candidates.firstOrNull { it.id.startsWith(NachosSubtitles.ID_PREFIX) && english(it) }
+        ?: candidates.firstOrNull { english(it) }
+        ?: candidates.firstOrNull { !PlayerSubtitleUtils.isUnknownLanguage(it.lang) }
+        ?: run {
+            Log.i(PlayerRuntimeController.TAG, "Hebrew translation: no subtitle to translate from")
+            return
+        }
     if (nachosTranslationKey == source.id && nachosTranslationJob?.isActive == true) return
 
     val nachos = runCatching {
@@ -42,15 +49,21 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
     nachosTranslationKey = source.id
     val displayTitle = state.contentName ?: title
     nachosTranslationJob = scope.launch {
+        showNachosToast(com.nuvio.tv.R.string.nachos_translating)
         val translated = try {
-            nachos.translateToHebrew(source, displayTitle)
+            val text = if (source.id.startsWith(NachosSubtitles.ID_PREFIX)) null
+            else downloadSubtitleBody(source.url, source.lang, source.headers)
+            nachos.translateToHebrew(source, displayTitle, sourceText = text)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(PlayerRuntimeController.TAG, "Hebrew translation failed: ${e.javaClass.simpleName}")
             null
         }
-        if (translated == null) return@launch
+        if (translated == null) {
+            showNachosToast(com.nuvio.tv.R.string.nachos_translation_failed)
+            return@launch
+        }
         // Still the same title, and still nothing Hebrew? Then offer (and pick) the translation.
         if (nachosTranslationKey != source.id) return@launch
         val now = _uiState.value
@@ -59,4 +72,40 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
         _uiState.update { it.copy(addonSubtitles = listOf(translated) + it.addonSubtitles) }
         tryAutoSelectPreferredSubtitleFromAvailableTracks()
     }
+}
+
+private fun PlayerRuntimeController.showNachosToast(message: Int) {
+    runCatching {
+        android.widget.Toast.makeText(context.applicationContext, message, android.widget.Toast.LENGTH_LONG).show()
+    }
+}
+
+/**
+ * Nachos "out of sync?": the first press syncs the chosen subtitle again by the audio (speech
+ * timing); the next presses switch to the next subtitle of the same language (also synced
+ * automatically). A built-in track inside the video switches to the best downloaded one.
+ */
+private val nachosFixTries = mutableMapOf<String, Int>()
+
+internal fun PlayerRuntimeController.nachosFixSubtitle() {
+    val state = _uiState.value
+    val current = state.selectedAddonSubtitle
+    if (current != null) {
+        val tries = nachosFixTries[current.url] ?: 0
+        nachosFixTries[current.url] = tries + 1
+        if (tries == 0) {
+            applySubtitleSyncAction(SubtitleSyncAction.FORCE_AUDIO)
+            return
+        }
+    }
+    val language = current?.lang
+        ?: state.subtitleTracks.firstOrNull { it.isSelected }?.language
+        ?: "he"
+    val next = state.addonSubtitles.firstOrNull { candidate ->
+        candidate.url != current?.url &&
+            (nachosFixTries[candidate.url] ?: 0) == 0 &&
+            PlayerSubtitleUtils.matchesLanguageCode(candidate.lang, PlayerSubtitleUtils.normalizeLanguageCode(language))
+    } ?: return
+    nachosFixTries[next.url] = 0
+    onEvent(PlayerEvent.OnSelectAddonSubtitle(next))
 }

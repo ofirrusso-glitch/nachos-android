@@ -116,11 +116,14 @@ internal fun SubtitleSelectionOverlay(
     onDisableSubtitles: () -> Unit,
     isSyncPanelOpen: Boolean = false,
     onOpenSyncPanel: () -> Unit = {},
+    /** Nachos: "out of sync?" — sync again by the audio, then try the next subtitle of that language. */
+    onFixSync: () -> Unit = {},
     onEvent: (PlayerEvent) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val autoSyncEnabled by AutoSyncPreferences.enabled.collectAsState()
+    nachosFixLabel = stringResource(R.string.nachos_subtitle_fix)
     val noneLabel = stringResource(R.string.subtitle_none)
     val unknownLabel = stringResource(R.string.subtitle_language_unknown)
     val builtInLabel = stringResource(R.string.subtitle_built_in)
@@ -302,6 +305,7 @@ internal fun SubtitleSelectionOverlay(
         val selectedOption = subtitleOptions.firstOrNull { it.id == selectedOptionId }
         val isAss = when (selectedOption?.kind) {
             SubtitleOptionKind.INTERNAL, SubtitleOptionKind.ADDON -> selectedOption.formatBadge == "ASS"
+            SubtitleOptionKind.FIX -> false
             null -> sessionSelectedAddonSubtitle?.subtitleFormatBadge()?.let { it == "ASS" }
                 ?: (sessionInternalTracks.getOrNull(sessionSelectedInternalIndex)?.subtitleFormatBadge() == "ASS")
         }
@@ -601,6 +605,7 @@ internal fun SubtitleSelectionOverlay(
                             onAddonSubtitleSelected(subtitle)
                             revealStyleRail = true
                         },
+                        onFixSync = onFixSync,
                         onOptionLongPressed = { optionId ->
                             activeOptionFocusId = optionId
                             activeRail = OverlayFocusRail.OPTION
@@ -745,7 +750,8 @@ private fun SubtitleOptionsRail(
     onMoveRight: () -> Unit,
     onInternalTrackSelected: (String, Int) -> Unit,
     onAddonSubtitleSelected: (String, Subtitle) -> Unit,
-    onOptionLongPressed: (String) -> Unit
+    onOptionLongPressed: (String) -> Unit,
+    onFixSync: () -> Unit = {}
 ) {
     LaunchedEffect(focusToken) {
         if (focusToken <= 0) return@LaunchedEffect
@@ -832,6 +838,8 @@ private fun SubtitleOptionsRail(
                                             onAddonSubtitleSelected(option.id, subtitle)
                                         }
                                     }
+
+                                    SubtitleOptionKind.FIX -> onFixSync()
                                 }
                             },
                             onLongClick = { onOptionLongPressed(option.id) }
@@ -2014,7 +2022,9 @@ private data class SubtitleLanguageRailItem(
 
 private enum class SubtitleOptionKind {
     INTERNAL,
-    ADDON
+    ADDON,
+    /** Nachos: the "out of sync?" action under the chosen subtitle. */
+    FIX
 }
 
 private data class SubtitleOptionRailItem(
@@ -2175,8 +2185,29 @@ private fun buildSubtitleOptionRailItems(
         )
         .map { (_, subtitle) -> toAddonItem(subtitle) }
 
-    return internalItems + streamProvidedItems + addonFetchedItems
+    val all = internalItems + streamProvidedItems + addonFetchedItems
+    if (com.nuvio.tv.NachosFeatures.TECHNICAL_SETTINGS || all.isEmpty()) return all
+    // Nachos: one subtitle per language (the chosen one, or the best match), no source names;
+    // under the chosen one, an "out of sync?" action that fixes it or finds a better one.
+    val chosen = all.firstOrNull { it.isSelected } ?: all.first()
+    val languageName = Subtitle.languageCodeToName(selectedLanguageKey)
+    val single = chosen.copy(title = languageName.ifBlank { chosen.title }, sourceLabel = "", meta = null, formatBadge = null)
+    return if (chosen.isSelected) {
+        listOf(single, SubtitleOptionRailItem(
+            id = NACHOS_FIX_OPTION_ID,
+            kind = SubtitleOptionKind.FIX,
+            title = nachosFixLabel,
+            sourceLabel = "",
+            meta = null,
+            isSelected = false
+        ))
+    } else listOf(single)
 }
+
+private const val NACHOS_FIX_OPTION_ID = "nachos:fix"
+
+/** Set from resources when the overlay is shown (this list is built outside composition). */
+internal var nachosFixLabel: String = "Out of sync?"
 
 private fun selectedSubtitleLanguageKey(
     internalTracks: List<TrackInfo>,

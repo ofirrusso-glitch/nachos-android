@@ -269,7 +269,12 @@ internal fun HomeViewModel.observeInstalledAddonsPipeline() {
             addonRepository.installedAddonsLoaded,
             serverCatalog.addons
         ) { installed, installedLoaded, servers ->
-            (installed.enabledAddons() + servers) to installedLoaded
+            // Nachos: when a media server is connected, home shows only what's on it (everything
+            // there plays, and new additions appear by themselves). The other catalogs stay
+            // installed for details and search; without a server, home works as before.
+            val rows = if (com.nuvio.tv.NachosFeatures.HOME_FROM_SERVER_ONLY && servers.isNotEmpty()) servers
+            else installed.enabledAddons() + servers
+            rows to (installedLoaded || servers.isNotEmpty())
         }
             .distinctUntilChanged()
             .collectLatest { (addons, installedLoaded) ->

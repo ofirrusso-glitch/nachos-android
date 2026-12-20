@@ -215,7 +215,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 .addInterceptor { chain ->
                     val request = chain.request()
                     if (request.header("User-Agent") != null) chain.proceed(request)
-                    else chain.proceed(request.newBuilder().header("User-Agent", "Nuvio/${BuildConfig.VERSION_NAME}").build())
+                    else chain.proceed(request.newBuilder().header("User-Agent", "Nachos/${BuildConfig.VERSION_NAME}").build())
                 }
                 .addInterceptor { chain ->
                     try {

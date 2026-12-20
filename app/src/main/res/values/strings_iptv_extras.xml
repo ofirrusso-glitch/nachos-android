@@ -491,7 +491,7 @@
     <string name="iptv_sports_channel_check_idle_hint">Check when no stream is open.</string>
     <string name="iptv_sports_channel_check_preview">Auto with preview</string>
     <string name="iptv_sports_channel_check_preview_short">With preview</string>
-    <string name="iptv_sports_channel_check_preview_hint">Check while live video plays if that IPTV login has a spare connection.</string>
+    <string name="iptv_sports_channel_check_preview_hint">Check while live video plays if that Live TV login has a spare connection.</string>
     <string name="iptv_sports_channel_checks">Channel Checks</string>
     <string name="iptv_sports_channel_checks_hint">Checks channel availability, resolution and FPS.</string>
     <string name="iptv_sports_channel_checks_dialog_hint">Checks run on game pages and on grouped stations in the TV guide.</string>
@@ -509,7 +509,7 @@
     <string name="iptv_sports_region_name_this_tv">%1$s (this TV)</string>
     <string name="iptv_sports_hide_scores_hint">For when you\'re watching on catch-up or later. Games show who\'s playing and when, but not the score</string>
     <string name="iptv_sports_score_delay">Score Delay</string>
-    <string name="iptv_sports_score_delay_hint">IPTV runs behind the live game. Scores, game clocks, results and scoring alerts wait this long so they don\'t show before you see it</string>
+    <string name="iptv_sports_score_delay_hint">Live TV runs behind the live game. Scores, game clocks, results and scoring alerts wait this long so they don\'t show before you see it</string>
     <string name="iptv_sports_score_info_bar">Score on the Info Bar</string>
     <string name="iptv_sports_score_info_bar_hint">Shows the live score on Live TV\'s info bar while you watch a game</string>
     <string name="iptv_sports_game_card_panel">Game Card on the Info Panel</string>

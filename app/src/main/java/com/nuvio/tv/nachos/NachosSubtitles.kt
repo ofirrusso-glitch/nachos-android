@@ -113,9 +113,12 @@ class NachosSubtitles @Inject constructor(
     suspend fun translateToHebrew(
         source: Subtitle,
         title: String?,
+        /** The subtitle's text, for one that isn't from the built-in search (server or add-on). */
+        sourceText: String? = null,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
     ): Subtitle? = withContext(Dispatchers.IO) {
-        val sourceId = source.id.removePrefix(ID_PREFIX).takeIf { source.id.startsWith(ID_PREFIX) } ?: return@withContext null
+        val sourceId = source.id.removePrefix(ID_PREFIX).takeIf { source.id.startsWith(ID_PREFIX) }
+        if (sourceId == null && sourceText.isNullOrBlank()) return@withContext null
         // The episode (for a series) travels in the source's address.
         val season = Regex("[?&]season=(\\d+)").find(source.url)?.groupValues?.get(1)?.toIntOrNull()
         val episode = Regex("[?&]episode=(\\d+)").find(source.url)?.groupValues?.get(1)?.toIntOrNull()
@@ -123,7 +126,7 @@ class NachosSubtitles @Inject constructor(
             val access = account.backendAccess(FUNCTION) ?: return@withContext null
             val body = buildJsonObject {
                 put("action", "translate")
-                put("source", sourceId)
+                if (sourceId != null) put("source", sourceId) else put("sourceText", sourceText.orEmpty())
                 season?.let { put("season", it) }
                 episode?.let { put("episode", it) }
                 title?.takeIf { it.isNotBlank() }?.let { put("title", it.take(200)) }

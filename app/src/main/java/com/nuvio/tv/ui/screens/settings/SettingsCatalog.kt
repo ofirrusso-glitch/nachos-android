@@ -62,6 +62,10 @@ internal fun visibleSettingsCategories(
         SettingsCategory.ON_DEMAND -> com.nuvio.tv.NachosFeatures.ON_DEMAND
         SettingsCategory.MUSIC -> com.nuvio.tv.NachosFeatures.MUSIC
         SettingsCategory.NUTUBE -> com.nuvio.tv.NachosFeatures.VIDEOS && com.nuvio.tv.mediaextras.VIDEOS_AVAILABLE
+        // Nachos: the basics are the owner's (dashboard): player engine, sources, quality rules,
+        // subtitle providers, API keys and technical options. People keep the look-and-feel pages.
+        SettingsCategory.PLAYBACK, SettingsCategory.INTEGRATION, SettingsCategory.ADVANCED ->
+            com.nuvio.tv.NachosFeatures.TECHNICAL_SETTINGS
         else -> true
     }
 }

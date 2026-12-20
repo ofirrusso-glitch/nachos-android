@@ -1519,7 +1519,13 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                     rememberMediaAccess(activeProfileId, liveTvSettingsNow, actualRoute, navController)
                                 } else null,
                                 LocalNavViewModelStoreOwner provides navViewModelStoreOwner,
-                                com.nuvio.tv.livetv.ui.LocalSideMenuFit provides liveTvSettingsNow.sideMenuFit
+                                com.nuvio.tv.livetv.ui.LocalSideMenuFit provides liveTvSettingsNow.sideMenuFit,
+                                // Nachos: the Live TV screens (guide, channels, multiview, recordings) are laid
+                                // out left to right even in Hebrew: a TV guide's timeline runs that way, and
+                                // their layout isn't built for mirroring. Hebrew text still reads right to left.
+                                androidx.compose.ui.platform.LocalLayoutDirection provides
+                                    if (currentRoute in NACHOS_LTR_ROUTES) androidx.compose.ui.unit.LayoutDirection.Ltr
+                                    else androidx.compose.ui.platform.LocalLayoutDirection.current
                             ) {
                                 if (modernSidebarEnabled) {
                                     ModernSidebarScaffold(
@@ -3302,3 +3308,10 @@ object LocaleCache {
     @Volatile
     var localeTag: String = UNSET
 }
+
+/** Nachos: Live TV pages keep a left-to-right layout in every language. */
+private val NACHOS_LTR_ROUTES = setOf(
+    Screen.LiveTv.route, Screen.LiveTvMultiview.route, Screen.SportsMultiview.route,
+    Screen.Recordings.route, Screen.LiveTvSettings.route, Screen.LiveTvPlayer.route,
+    Screen.Sports.route, Screen.OnDemand.route
+)

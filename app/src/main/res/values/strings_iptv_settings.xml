@@ -696,7 +696,7 @@
     <string name="iptv_settings_backdrop_graphite">"Graphite"</string>
     <string name="iptv_settings_backdrop_match_theme">"Match Theme"</string>
     <string name="iptv_settings_sync_logins">"Playlists and logins"</string>
-    <string name="iptv_settings_sync_logins_description">"Your IPTV links, usernames and passwords. Stored encrypted."</string>
+    <string name="iptv_settings_sync_logins_description">"Your Live TV links, usernames and passwords. Stored encrypted."</string>
     <string name="iptv_settings_sync_vpn">"VPN profiles and protection"</string>
     <string name="iptv_settings_sync_vpn_description">"Share saved VPN profiles, logins, selection and protection mode. Turning this on sends the profiles on this device."</string>
     <string name="iptv_settings_sync_favorites">"Favorites and groups"</string>
@@ -730,7 +730,7 @@
     <string name="iptv_settings_dns_cloudflare">"Cloudflare (1.1.1.1)"</string>
     <string name="iptv_settings_dns_google">"Google (8.8.8.8)"</string>
     <string name="iptv_settings_dns_system_desc">"Your network\'s normal lookup. If it can\'t find a provider\'s server, the app tries Cloudflare and Google by itself."</string>
-    <string name="iptv_settings_dns_service_desc">"Gets around internet companies that block IPTV servers. Goes around home ad blockers and family filters."</string>
+    <string name="iptv_settings_dns_service_desc">"Gets around internet companies that block Live TV servers. Goes around home ad blockers and family filters."</string>
     <string name="iptv_settings_hide_stray_entries">"Hide Stray Entries"</string>
     <string name="iptv_settings_hide_stray_entries_desc">"Leaves out odd leftovers some providers add to their playlists, like a show episode sitting in its own one-item group. Real channels are never hidden"</string>
     <string name="iptv_settings_hide_non_english_titles">"Hide Non-English Titles"</string>
@@ -948,7 +948,7 @@
     <string name="iptv_sharing_copy_summary">%1$s. %2$s</string>
     <string name="iptv_vpn_login_saved"> · Login saved</string>
     <string name="iptv_vpn_login_needed"> · Login needed</string>
-    <string name="iptv_icon_show_iptv">Show "+ IPTV" on the icon</string>
+    <string name="iptv_icon_show_iptv">Show "+ Live TV" on the icon</string>
     <string name="iptv_icon_on">On: the Nachos icon and banner in your chosen color</string>
     <string name="iptv_icon_off">Off: Nachos\'s original icons, in your chosen color</string>
     <string name="iptv_xtream_backup_hosts">Backup servers (optional, comma-separated)</string>

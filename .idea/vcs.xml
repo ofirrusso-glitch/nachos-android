@@ -2,7 +2,6 @@
 <project version="4">
   <component name="VcsDirectoryMappings">
     <mapping directory="" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/vpn-android/build/openvpn-sources/mbedtls-068ff080b369adfac81509f9b57b2afabaf82dc5" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/vpn-android/build/openvpn-sources/mbedtls-068ff080b369adfac81509f9b57b2afabaf82dc5/framework" vcs="Git" />
   </component>
 </project>

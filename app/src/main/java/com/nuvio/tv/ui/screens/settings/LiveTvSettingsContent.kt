@@ -475,7 +475,7 @@ internal fun LiveTvSettingsContent(
             // ------------------------------------------------------------ Sync & backups
             // Setup Sync, Google Drive and backup files live in Settings › Profiles & Sync; this
             // row takes you there.
-            if (show(LiveTvPage.MAIN) && onOpenSharing != null) item(key = "sync_shortcut") {
+            if (com.nuvio.tv.NachosFeatures.LIVE_SOURCES_EDITABLE && show(LiveTvPage.MAIN) && onOpenSharing != null) item(key = "sync_shortcut") {
                 val syncStatus = when {
                     cloud.available && cloud.signedIn && cloud.enabled -> context.getString(R.string.live_sync_shortcut_on)
                     !cloud.available && drive.connected -> context.getString(R.string.live_sync_shortcut_on)
@@ -491,7 +491,8 @@ internal fun LiveTvSettingsContent(
             }
 
             // ------------------------------------------------------------ Playlists & Guides
-            if (show(LiveTvPage.MAIN)) item(key = "sources") {
+            // Nachos: playlists and guides are set by the owner in the dashboard; people never see or change them.
+            if (com.nuvio.tv.NachosFeatures.LIVE_SOURCES_EDITABLE && show(LiveTvPage.MAIN)) item(key = "sources") {
                 LiveSection(
                     title = context.getString(R.string.iptv_settings_playlists_guides),
                     summary = if (status.loading) (status.message ?: context.getString(R.string.iptv_settings_updating))
@@ -1489,7 +1490,7 @@ internal fun LiveTvSettingsContent(
             }
 
             // ------------------------------------------------------------ Home Screen & Nuvio
-            if (show(LiveTvPage.INTEGRATION)) item(key = "nuvio") {
+            if (com.nuvio.tv.NachosFeatures.LIVE_SOURCES_EDITABLE && show(LiveTvPage.INTEGRATION)) item(key = "nuvio") {
                 LiveSection(
                     title = context.getString(R.string.iptv_settings_home_screen_nuvio),
                     summary = context.getString(R.string.iptv_settings_the_live_tv_row_inside_nuvio_s_home),
@@ -1613,7 +1614,7 @@ internal fun LiveTvSettingsContent(
             }
 
             // ------------------------------------------------------------ Search & Streams
-            if (show(LiveTvPage.INTEGRATION)) item(key = "search_streams") {
+            if (com.nuvio.tv.NachosFeatures.LIVE_SOURCES_EDITABLE && show(LiveTvPage.INTEGRATION)) item(key = "search_streams") {
                 var pickingStreamsPosition by remember { mutableStateOf(false) }
                 LiveSection(
                     title = context.getString(R.string.iptv_settings_search_streams),
@@ -2095,7 +2096,7 @@ internal fun LiveTvSettingsContent(
             }
 
             // ------------------------------------------------------------ Help
-            if (show(LiveTvPage.MAIN)) item(key = "help") {
+            if (com.nuvio.tv.NachosFeatures.LIVE_SOURCES_EDITABLE && show(LiveTvPage.MAIN)) item(key = "help") {
                 val crashContext = androidx.compose.ui.platform.LocalContext.current
                 LiveSection(
                     title = context.getString(R.string.iptv_settings_help),

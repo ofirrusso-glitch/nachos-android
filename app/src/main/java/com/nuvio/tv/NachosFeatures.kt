@@ -33,4 +33,19 @@ object NachosFeatures {
     /** Multiview and recordings/downloads stay on (owner's choice). */
     const val MULTIVIEW = true
     const val RECORDINGS = true
+
+    /**
+     * Live TV playlists, guides, add-ons and source settings. Off: the owner sets them in the
+     * dashboard and people can't see (or change) addresses, logins or where things come from.
+     */
+    const val LIVE_SOURCES_EDITABLE = false
+
+    /** The full list of sources before playing. Off: Nachos picks one; people only choose a quality. */
+    const val SOURCE_LIST = false
+
+    /** Player engine, buffering, decoder and other technical settings. Off for people. */
+    const val TECHNICAL_SETTINGS = false
+
+    /** Home rows only from the connected media server (playable titles), when there is one. */
+    const val HOME_FROM_SERVER_ONLY = true
 }

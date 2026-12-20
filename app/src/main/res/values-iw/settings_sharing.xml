@@ -171,7 +171,7 @@
     <string name="sharing_f_shared_livetv_app_icon_color">צבע סמל האפליקציה</string>
     <string name="sharing_f_profile_theme_settings_selected_theme">@string/appearance_color_theme</string>
     <string name="sharing_f_profile_theme_settings_custom_theme_colors">צבעי ערכת נושא מותאמים</string>
-    <string name="sharing_f_shared_livetv_app_icon_iptv_branding">מיתוג IPTV על סמל האפליקציה</string>
+    <string name="sharing_f_shared_livetv_app_icon_iptv_branding">מיתוג שידורים חיים על סמל האפליקציה</string>
     <string name="sharing_f_shared_app_locale_locale_tag">@string/appearance_language</string>
     <string name="sharing_f_profile_theme_settings_selected_font">@string/sub_font</string>
     <string name="sharing_f_profile_theme_settings_settings_ui_style">@string/appearance_settings_style</string>

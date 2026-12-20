@@ -83,6 +83,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -2070,6 +2071,15 @@ fun PlayerScreen(
             modifier = playerControlsDim
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                if (!com.nuvio.tv.NachosFeatures.SOURCE_LIST && !uiState.currentStreamUrl.isNullOrBlank()) {
+                    NachosQualityPanel(
+                        uiState = uiState,
+                        focusRequester = sourceStreamsFocusRequester,
+                        onSelect = { viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(it)) },
+                        onClose = { viewModel.onEvent(PlayerEvent.OnDismissSourcesPanel) },
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    )
+                } else
                 StreamSourcesSidePanel(
                     uiState = uiState,
                     currentFilename = viewModel.playerStreamFilename(),
@@ -2256,6 +2266,7 @@ fun PlayerScreen(
             onDisableSubtitles = { viewModel.onEvent(PlayerEvent.OnDisableSubtitles) },
             isSyncPanelOpen = uiState.subtitleSyncPanel != null,
             onOpenSyncPanel = { viewModel.onEvent(PlayerEvent.OnOpenSubtitleSyncPanel) },
+            onFixSync = { viewModel.controller.nachosFixSubtitle() },
             onEvent = { viewModel.onEvent(it) },
             onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay) },
             modifier = Modifier
@@ -3239,9 +3250,10 @@ private fun PlayerControlsOverlay(
                     }
 
                     ControlButton(
-                        icon = Icons.Default.SwapHoriz,
-                        iconPainter = customSourcePainter,
-                        contentDescription = stringResource(R.string.cd_sources),
+                        // Nachos: this button opens the quality choice (no source list).
+                        icon = if (com.nuvio.tv.NachosFeatures.SOURCE_LIST) Icons.Default.SwapHoriz else Icons.Default.HighQuality,
+                        iconPainter = if (com.nuvio.tv.NachosFeatures.SOURCE_LIST) customSourcePainter else null,
+                        contentDescription = stringResource(if (com.nuvio.tv.NachosFeatures.SOURCE_LIST) R.string.cd_sources else R.string.nachos_quality_title),
                         onClick = onShowSourcesPanel,
                         upFocusRequester = progressUpTarget,
                         onDownKey = onHideControls,

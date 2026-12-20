@@ -222,8 +222,12 @@ fun NachosAccountSettingsContent(initialFocusRequester: FocusRequester?) {
         }
         val sources by manager.sources.collectAsState()
         if (sources.isNotEmpty()) {
+            // Nachos: people see what they're connected to, not where it comes from.
             SettingsGroupCard(title = stringResource(R.string.nachos_sources_title)) {
-                sources.forEach { source -> SourceStatusLine(source) }
+                val media = sources.filterNot { it.kind.startsWith("iptv") }
+                val live = sources.filter { it.kind.startsWith("iptv") }
+                if (media.isNotEmpty()) SimpleStatusLine(stringResource(R.string.nachos_simple_media), media)
+                if (live.isNotEmpty()) SimpleStatusLine(stringResource(R.string.nachos_simple_live), live)
             }
         } else if (ready.config != null && ready.config.mediaServers.isEmpty() && ready.config.addons.isEmpty() && ready.config.iptv.isEmpty()) {
             Text(
@@ -253,6 +257,26 @@ fun NachosAccountSettingsContent(initialFocusRequester: FocusRequester?) {
     }
 }
 
+/** One line per kind of content: working when anything of that kind works, with a plain status. */
+@Composable
+private fun SimpleStatusLine(title: String, group: List<NachosSourceStatus>) {
+    val working = group.any { it.state == NachosSourceStatus.State.WORKING }
+    val allWorking = group.all { it.state == NachosSourceStatus.State.WORKING }
+    val (text, color) = when {
+        allWorking -> stringResource(R.string.nachos_source_working) to NuvioTheme.colors.Success
+        working -> stringResource(R.string.nachos_simple_partly) to NuvioTheme.colors.Warning
+        else -> stringResource(R.string.nachos_simple_problem) to NuvioTheme.colors.Error
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(text = title, style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextPrimary)
+        Text(text = text, style = MaterialTheme.typography.bodySmall, color = color)
+    }
+}
+
+@Suppress("unused")
 @Composable
 private fun SourceStatusLine(source: NachosSourceStatus) {
     val kind = when (source.kind) {

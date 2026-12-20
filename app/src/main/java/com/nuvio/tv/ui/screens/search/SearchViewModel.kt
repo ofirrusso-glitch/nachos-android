@@ -934,8 +934,12 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    private suspend fun searchAddons(): List<Addon> =
-        addonRepository.getInstalledAddons().first().enabledAddons() + serverCatalog.searchAddons.first()
+    private suspend fun searchAddons(): List<Addon> {
+        // Nachos: with a media server connected, search finds what's on it (what can be played).
+        val servers = serverCatalog.searchAddons.first()
+        if (com.nuvio.tv.NachosFeatures.HOME_FROM_SERVER_ONLY && servers.isNotEmpty()) return servers
+        return addonRepository.getInstalledAddons().first().enabledAddons() + servers
+    }
 
     private suspend fun loadDiscoverCatalogs() {
         if (_uiState.value.discoverLocation == DiscoverLocation.OFF) return

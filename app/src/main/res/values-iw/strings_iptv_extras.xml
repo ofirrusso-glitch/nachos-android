@@ -491,7 +491,7 @@
     <string name="iptv_sports_channel_check_idle_hint">בדיקה כשאין זרם פתוח.</string>
     <string name="iptv_sports_channel_check_preview">אוטומטי עם תצוגה מקדימה</string>
     <string name="iptv_sports_channel_check_preview_short">עם תצוגה מקדימה</string>
-    <string name="iptv_sports_channel_check_preview_hint">בדיקה בזמן שוידאו חי מתנגן, אם להתחברות IPTV הזו יש חיבור פנוי.</string>
+    <string name="iptv_sports_channel_check_preview_hint">בדיקה בזמן שוידאו חי מתנגן, אם להתחברות שידורים חיים הזו יש חיבור פנוי.</string>
     <string name="iptv_sports_channel_checks">בדיקות ערוצים</string>
     <string name="iptv_sports_channel_checks_hint">בודק זמינות ערוצים, רזולוציה ו-FPS.</string>
     <string name="iptv_sports_channel_checks_dialog_hint">הבדיקות רצות בדפי משחקים ובתחנות מקובצות במדריך הטלוויזיה.</string>
@@ -509,7 +509,7 @@
     <string name="iptv_sports_region_name_this_tv">%1$s (הטלוויזיה הזו)</string>
     <string name="iptv_sports_hide_scores_hint">למקרה שאתם צופים בצפייה חוזרת או מאוחר יותר. משחקים מציגים מי משחק ומתי, אבל לא את התוצאה</string>
     <string name="iptv_sports_score_delay">השהיית תוצאות</string>
-    <string name="iptv_sports_score_delay_hint">IPTV מפגר אחרי המשחק בשידור חי. תוצאות, שעוני משחק, סיכומים והתראות ניקוד ממתינים זמן זה כדי לא להופיע לפני שתראו אותם</string>
+    <string name="iptv_sports_score_delay_hint">שידורים חיים מפגר אחרי המשחק בשידור חי. תוצאות, שעוני משחק, סיכומים והתראות ניקוד ממתינים זמן זה כדי לא להופיע לפני שתראו אותם</string>
     <string name="iptv_sports_score_info_bar">תוצאה בסרגל המידע</string>
     <string name="iptv_sports_score_info_bar_hint">מציג את התוצאה החיה בסרגל המידע של Live TV בזמן שאתם צופים במשחק</string>
     <string name="iptv_sports_game_card_panel">כרטיס משחק בלוח המידע</string>

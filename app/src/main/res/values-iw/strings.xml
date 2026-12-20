@@ -3667,8 +3667,8 @@
     <string name="nachos_source_iptv_channels">בשידורים החיים · %1$d ערוצים</string>
     <string name="nachos_source_iptv_loading">בשידורים החיים · טוען ערוצים…</string>
     <string name="nachos_source_iptv_guide_problem">מדריך השידורים לא נטען: %1$s</string>
-    <string name="nachos_problem_iptv_error">ספק ה-IPTV לא שלח ערוצים. יש לבדוק את הכתובת ופרטי ההתחברות בלוח הבקרה.</string>
-    <string name="nachos_problem_iptv_add_failed">לא ניתן היה להוסיף את מקור ה-IPTV הזה.</string>
+    <string name="nachos_problem_iptv_error">ספק השידורים החיים לא שלח ערוצים. יש לבדוק את הכתובת ופרטי ההתחברות בלוח הבקרה.</string>
+    <string name="nachos_problem_iptv_add_failed">לא ניתן היה להוסיף את מקור השידורים החיים הזה.</string>
     <string name="nachos_nav_live_tv">שידורים חיים</string>
     <string name="nachos_nav_recordings">הקלטות</string>
     <string name="nachos_row_popular_movies">סרטים פופולריים</string>
@@ -3677,4 +3677,14 @@
     <string name="nachos_row_new_series">סדרות חדשות</string>
     <string name="nachos_row_featured_movies">סרטים מומלצים</string>
     <string name="nachos_row_featured_series">סדרות מומלצות</string>
+    <string name="nachos_simple_media">סרטים וסדרות</string>
+    <string name="nachos_simple_live">שידורים חיים</string>
+    <string name="nachos_simple_partly">מחובר חלקית</string>
+    <string name="nachos_simple_problem">לא מחובר כרגע. כדאי לפנות למי שמנהל את Nachos שלך.</string>
+    <string name="nachos_quality_title">איכות</string>
+    <string name="nachos_quality_loading">מחפש איכויות נוספות…</string>
+    <string name="nachos_quality_none">אין איכות נוספת לכותר הזה.</string>
+    <string name="nachos_subtitle_fix">לא מסונכרן? לתיקון</string>
+    <string name="nachos_translating">מתרגם כתוביות לעברית…</string>
+    <string name="nachos_translation_failed">לא הצלחנו לתרגם את הכתוביות כרגע.</string>
 </resources>

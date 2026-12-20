@@ -673,7 +673,7 @@
     <string name="iptv_settings_backdrop_graphite">"גרפיט"</string>
     <string name="iptv_settings_backdrop_match_theme">"לפי ערכת הנושא"</string>
     <string name="iptv_settings_sync_logins">"רשימות השמעה ופרטי התחברות"</string>
-    <string name="iptv_settings_sync_logins_description">"קישורי IPTV, שמות משתמש וסיסמאות. נשמרים מוצפנים."</string>
+    <string name="iptv_settings_sync_logins_description">"קישורי שידורים חיים, שמות משתמש וסיסמאות. נשמרים מוצפנים."</string>
     <string name="iptv_settings_sync_vpn">"פרופילי VPN והגנה"</string>
     <string name="iptv_settings_sync_vpn_description">"תצורות VPN, הפרופיל הנבחר והיקף ההגנה האוטומטית."</string>
     <string name="iptv_settings_sync_favorites">"מועדפים וקבוצות"</string>
@@ -707,7 +707,7 @@
     <string name="iptv_settings_dns_cloudflare">"Cloudflare (1.1.1.1)"</string>
     <string name="iptv_settings_dns_google">"Google (8.8.8.8)"</string>
     <string name="iptv_settings_dns_system_desc">"החיפוש הרגיל של הרשת שלך. אם הוא לא מוצא את שרת הספק, האפליקציה מנסה Cloudflare ו-Google מעצמה."</string>
-    <string name="iptv_settings_dns_service_desc">"עוקף ספקי אינטרנט שחוסמים שרתי IPTV. עוקף גם חוסמי פרסומות ומסנני משפחה בבית."</string>
+    <string name="iptv_settings_dns_service_desc">"עוקף ספקי אינטרנט שחוסמים שרתי שידורים חיים. עוקף גם חוסמי פרסומות ומסנני משפחה בבית."</string>
     <string name="iptv_settings_hide_stray_entries">"הסתרת פריטים תועים"</string>
     <string name="iptv_settings_hide_stray_entries_desc">"משמיט שאריות מוזרות שחלק מהספקים מוסיפים לרשימות, כמו פרק בודד בקבוצה משלו. ערוצים אמיתיים אף פעם לא מוסתרים"</string>
     <string name="iptv_settings_hide_non_english_titles">"הסתר כותרים שאינם באנגלית"</string>
@@ -926,7 +926,7 @@
     <string name="iptv_sharing_copy_summary">%1$s. %2$s</string>
     <string name="iptv_vpn_login_saved">\" · ההתחברות נשמרה\"</string>
     <string name="iptv_vpn_login_needed">\" · נדרשת התחברות\"</string>
-    <string name="iptv_icon_show_iptv">הצגת \"+ IPTV\" על הסמל</string>
+    <string name="iptv_icon_show_iptv">הצגת \"+ שידורים חיים\" על הסמל</string>
     <string name="iptv_icon_on">דולק: סמל ובאנר Nachos בצבע שבחרתם</string>
     <string name="iptv_icon_off">כבוי: הסמלים המקוריים של Nachos, בצבע שבחרתם</string>
     <string name="iptv_xtream_backup_hosts">שרתי גיבוי (אופציונלי, מופרדים בפסיקים)</string>

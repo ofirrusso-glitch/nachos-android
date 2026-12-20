@@ -3753,8 +3753,8 @@
     <string name="nachos_source_iptv_channels">In Live TV · %1$d channels</string>
     <string name="nachos_source_iptv_loading">In Live TV · loading channels…</string>
     <string name="nachos_source_iptv_guide_problem">TV guide not loaded: %1$s</string>
-    <string name="nachos_problem_iptv_error">The IPTV provider did not send channels. Check the address and login in the dashboard.</string>
-    <string name="nachos_problem_iptv_add_failed">This IPTV source could not be added.</string>
+    <string name="nachos_problem_iptv_error">The Live TV provider did not send channels. Check the address and login in the dashboard.</string>
+    <string name="nachos_problem_iptv_add_failed">This Live TV source could not be added.</string>
     <string name="nachos_nav_live_tv">Live TV</string>
     <string name="nachos_nav_recordings">Recordings</string>
     <string name="nachos_row_popular_movies">Popular Movies</string>
@@ -3763,4 +3763,14 @@
     <string name="nachos_row_new_series">New TV Shows</string>
     <string name="nachos_row_featured_movies">Featured Movies</string>
     <string name="nachos_row_featured_series">Featured TV Shows</string>
+    <string name="nachos_simple_media">Movies &amp; Shows</string>
+    <string name="nachos_simple_live">Live TV</string>
+    <string name="nachos_simple_partly">Partly connected</string>
+    <string name="nachos_simple_problem">Not connected right now. Tell the person who manages your Nachos.</string>
+    <string name="nachos_quality_title">Quality</string>
+    <string name="nachos_quality_loading">Looking for other qualities…</string>
+    <string name="nachos_quality_none">No other quality for this title.</string>
+    <string name="nachos_subtitle_fix">Out of sync? Fix it</string>
+    <string name="nachos_translating">Translating subtitles to Hebrew…</string>
+    <string name="nachos_translation_failed">Couldn\'t translate the subtitles right now.</string>
 </resources>
