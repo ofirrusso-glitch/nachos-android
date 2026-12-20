@@ -51,10 +51,12 @@ class TmdbSettingsDataStore @Inject constructor(
     val settings: StateFlow<TmdbSettings> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
             TmdbSettings(
-                enabled = prefs[enabledKey] ?: false,
-                modernHomeEnabled = prefs[modernHomeEnabledKey] ?: false,
+                // Nachos: TMDB (photos of the cast, Hebrew titles and descriptions, backdrops) is on
+                // whenever this build has a TMDB key, in the app's language.
+                enabled = prefs[enabledKey] ?: com.nuvio.tv.BuildConfig.TMDB_API_KEY.isNotBlank(),
+                modernHomeEnabled = prefs[modernHomeEnabledKey] ?: com.nuvio.tv.BuildConfig.TMDB_API_KEY.isNotBlank(),
                 enrichContinueWatching = prefs[enrichContinueWatchingKey] ?: true,
-                language = prefs[languageKey] ?: "en",
+                language = prefs[languageKey] ?: nachosDefaultTmdbLanguage(),
                 useArtwork = prefs[useArtworkKey] ?: true,
                 useBasicInfo = prefs[useBasicInfoKey] ?: true,
                 useDetails = prefs[useDetailsKey] ?: true,
@@ -129,4 +131,10 @@ class TmdbSettingsDataStore @Inject constructor(
     suspend fun setUseCollections(enabled: Boolean) {
         store().edit { it[useCollectionsKey] = enabled }
     }
+}
+
+/** Hebrew when the app is in Hebrew, otherwise English. */
+private fun nachosDefaultTmdbLanguage(): String {
+    val tag = com.nuvio.tv.LocaleCache.localeTag
+    return if (tag.startsWith("he") || tag.startsWith("iw")) "he" else "en"
 }

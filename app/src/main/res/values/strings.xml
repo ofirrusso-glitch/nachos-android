@@ -3757,4 +3757,10 @@
     <string name="nachos_problem_iptv_add_failed">This IPTV source could not be added.</string>
     <string name="nachos_nav_live_tv">Live TV</string>
     <string name="nachos_nav_recordings">Recordings</string>
+    <string name="nachos_row_popular_movies">Popular Movies</string>
+    <string name="nachos_row_popular_series">Popular TV Shows</string>
+    <string name="nachos_row_new_movies">New Movies</string>
+    <string name="nachos_row_new_series">New TV Shows</string>
+    <string name="nachos_row_featured_movies">Featured Movies</string>
+    <string name="nachos_row_featured_series">Featured TV Shows</string>
 </resources>

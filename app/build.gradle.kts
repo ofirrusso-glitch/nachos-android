@@ -568,28 +568,35 @@ sentry {
 val sherpaOnnxVersion = "1.13.8"
 val sherpaOnnxSha256 = "633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96"
 val sherpaOnnxAar = layout.buildDirectory.file("audio-sync/sherpa-onnx-$sherpaOnnxVersion.aar")
+fun fetchSherpaOnnx(aar: File) {
+    aar.parentFile.mkdirs()
+    val partial = File(aar.path + ".part")
+    val url = URI("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaOnnxVersion/sherpa-onnx-$sherpaOnnxVersion.aar")
+    try {
+        url.toURL().openConnection().apply {
+            connectTimeout = 30_000
+            readTimeout = 60_000
+        }.getInputStream().use { input -> partial.outputStream().use { input.copyTo(it) } }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(partial.readBytes()).joinToString("") { "%02x".format(it) }
+        check(digest == sherpaOnnxSha256) { "Checksum mismatch for $url" }
+        Files.move(partial.toPath(), aar.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        partial.delete()
+    }
+}
 val downloadAudioSyncRuntime by tasks.registering {
     inputs.property("version", sherpaOnnxVersion)
     inputs.property("sha256", sherpaOnnxSha256)
     outputs.file(sherpaOnnxAar)
-    doLast {
-        val aar = sherpaOnnxAar.get().asFile
-        aar.parentFile.mkdirs()
-        val partial = File(aar.path + ".part")
-        val url = URI("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaOnnxVersion/sherpa-onnx-$sherpaOnnxVersion.aar")
-        try {
-            url.toURL().openConnection().apply {
-                connectTimeout = 30_000
-                readTimeout = 60_000
-            }.getInputStream().use { input -> partial.outputStream().use { input.copyTo(it) } }
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(partial.readBytes()).joinToString("") { "%02x".format(it) }
-            check(digest == sherpaOnnxSha256) { "Checksum mismatch for $url" }
-            Files.move(partial.toPath(), aar.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            partial.delete()
-        }
-    }
+    doLast { fetchSherpaOnnx(sherpaOnnxAar.get().asFile) }
+}
+// Nachos: Android Studio's sync reads the library before any task runs, and fails with
+// "Null extracted folder" when it isn't there yet. During a Studio sync only, fetch it first
+// (once; same pinned version and checksum). Command-line and cloud builds are unchanged.
+if (System.getProperty("idea.sync.active") == "true" && !sherpaOnnxAar.get().asFile.isFile) {
+    runCatching { fetchSherpaOnnx(sherpaOnnxAar.get().asFile) }
+        .onFailure { logger.warn("Couldn't download sherpa-onnx for the IDE sync: ${it.message}. Run: gradlew :app:downloadAudioSyncRuntime") }
 }
 
 val videoSources = rootProject.file("optional-videos")

@@ -1724,6 +1724,10 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
         if (freshOpen) com.nuvio.tv.livetv.ui.LiveTvAppOpens.count++
         // Keep the existing guide preload schedule relative to Home readiness.
         lifecycleScope.launch { runCatching { com.nuvio.tv.livetv.startup.LiveTvPreload.start(this@MainActivity) } }
+        // Nachos: the owner changed this person's app language in the dashboard.
+        lifecycleScope.launch {
+            nachosAccountManager.languageChanges.collect { recreate() }
+        }
         // Live TV fork: Home drawn (see AppSettled): Sports' first scores round and the Calendar's
         // first look-ups wait for it, so they don't land while Home is still loading.
         runCatching { fullyDrawnReporter.addOnReportDrawnListener { com.nuvio.tv.livetv.startup.AppSettled.markDrawn() } }

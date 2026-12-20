@@ -659,10 +659,12 @@ internal fun catalogRowTitle(
     row: CatalogRow,
     showCatalogTypeSuffix: Boolean,
     strTypeMovie: String = "",
-    strTypeSeries: String = ""
+    strTypeSeries: String = "",
+    /** Nachos: friendly, translated names for the standard catalogs ("Popular" + movie -> "Popular Movies"). */
+    knownTitle: (name: String, type: String) -> String? = { _, _ -> null }
 ): String {
     val catalogName = row.catalogName.replaceFirstChar { it.uppercase() }
-    if (!showCatalogTypeSuffix) return catalogName
+    if (!showCatalogTypeSuffix) return knownTitle(row.catalogName, row.apiType) ?: catalogName
     val typeLabel = when (row.apiType.lowercase()) {
         "movie" -> strTypeMovie.ifBlank { row.apiType.replaceFirstChar { it.uppercase() } }
         "series" -> strTypeSeries.ifBlank { row.apiType.replaceFirstChar { it.uppercase() } }
@@ -784,4 +786,21 @@ internal fun ContinueWatchingItem.episode(): Int? {
         is ContinueWatchingItem.InProgress -> progress.episode
         is ContinueWatchingItem.NextUp -> info.seedEpisode
     }
+}
+
+/**
+ * Nachos: the standard catalogs (Cinemeta's Popular / New / Featured, for movies and shows) get
+ * one clear, translated name each, so two rows are never both just "Popular".
+ */
+internal fun nachosCatalogTitle(context: android.content.Context, name: String, type: String): String? {
+    val series = isSeriesType(type)
+    val movie = type.equals("movie", ignoreCase = true)
+    if (!series && !movie) return null
+    val res = when (name.trim().lowercase()) {
+        "popular", "top" -> if (series) com.nuvio.tv.R.string.nachos_row_popular_series else com.nuvio.tv.R.string.nachos_row_popular_movies
+        "new", "year" -> if (series) com.nuvio.tv.R.string.nachos_row_new_series else com.nuvio.tv.R.string.nachos_row_new_movies
+        "featured", "imdbrating" -> if (series) com.nuvio.tv.R.string.nachos_row_featured_series else com.nuvio.tv.R.string.nachos_row_featured_movies
+        else -> return null
+    }
+    return context.getString(res)
 }

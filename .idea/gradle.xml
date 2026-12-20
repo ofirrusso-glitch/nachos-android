@@ -9,9 +9,17 @@
         <option name="gradleJvm" value="#GRADLE_LOCAL_JAVA_HOME" />
         <option name="modules">
           <set>
+            <option value="$USER_HOME$/.gradle/caches/nuvio-media/54951ad0aca957299fea1d38f13b76e08097ff60/mediaservicecore" />
+            <option value="$USER_HOME$/.gradle/caches/nuvio-media/54951ad0aca957299fea1d38f13b76e08097ff60/mediaservicecore/commons-io-2.8.0" />
+            <option value="$USER_HOME$/.gradle/caches/nuvio-media/54951ad0aca957299fea1d38f13b76e08097ff60/mediaservicecore/j2v8" />
+            <option value="$USER_HOME$/.gradle/caches/nuvio-media/54951ad0aca957299fea1d38f13b76e08097ff60/mediaservicecore/mediaserviceinterfaces" />
+            <option value="$USER_HOME$/.gradle/caches/nuvio-media/54951ad0aca957299fea1d38f13b76e08097ff60/mediaservicecore/sharedutils" />
+            <option value="$USER_HOME$/.gradle/caches/nuvio-media/54951ad0aca957299fea1d38f13b76e08097ff60/mediaservicecore/youtubeapi" />
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/app" />
             <option value="$PROJECT_DIR$/baselineprofile" />
+            <option value="$PROJECT_DIR$/vpn-android" />
+            <option value="$PROJECT_DIR$/vpn-core" />
           </set>
         </option>
       </GradleProjectSettings>

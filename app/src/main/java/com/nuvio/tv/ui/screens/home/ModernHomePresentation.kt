@@ -41,6 +41,7 @@ internal fun buildModernHomePresentation(
     val strUpcoming = localizedContext.getString(R.string.cw_upcoming)
     val strTypeMovie = localizedContext.getString(R.string.type_movie)
     val strTypeSeries = localizedContext.getString(R.string.type_series)
+    val nachosKnownTitle: (String, String) -> String? = { name, type -> nachosCatalogTitle(localizedContext, name, type) }
 
     val rows = buildList {
         val activeCatalogKeys = LinkedHashSet<String>()
@@ -166,7 +167,8 @@ internal fun buildModernHomePresentation(
                                 row = row,
                                 showCatalogTypeSuffix = input.showCatalogTypeSuffix,
                                 strTypeMovie = strTypeMovie,
-                                strTypeSeries = strTypeSeries
+                                strTypeSeries = strTypeSeries,
+                                knownTitle = nachosKnownTitle
                             ),
                             globalRowIndex = index,
                             catalogId = row.catalogId,

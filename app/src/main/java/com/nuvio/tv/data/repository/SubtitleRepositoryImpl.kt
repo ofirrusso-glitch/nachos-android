@@ -26,7 +26,8 @@ import javax.inject.Inject
 class SubtitleRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AddonApi,
-    private val addonRepository: AddonRepositoryImpl
+    private val addonRepository: AddonRepositoryImpl,
+    private val serverCatalog: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerCatalog>
 ) : SubtitleRepository {
 
     companion object {
@@ -43,8 +44,40 @@ class SubtitleRepositoryImpl @Inject constructor(
         filename: String?,
         onProgress: ((completed: Int, total: Int, addonName: String?) -> Unit)?,
         onSubtitlesEmitted: ((List<Subtitle>) -> Unit)?
+    ): List<Subtitle> {
+        if (!ServerItemRef.isServerId(id) && !ServerItemRef.isServerId(videoId)) {
+            return fetchFromAddons(type, id, videoId, videoHash, videoSize, filename, onProgress, onSubtitlesEmitted)
+        }
+        // Nachos: a title from Jellyfin/Emby is looked up by its IMDb id (and season/episode), so
+        // the subtitle add-ons (e.g. OpenSubtitles for Hebrew) can find subtitles for it too.
+        val mapped = runCatching { serverTitleOnImdb(id, videoId) }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull() ?: return emptyList()
+        return fetchFromAddons(type, mapped.first, mapped.second, videoHash, videoSize, filename, onProgress, onSubtitlesEmitted)
+    }
+
+    /** (IMDb id, IMDb video id) for a media-server title: "tt123" / "tt123:1:2" for an episode. */
+    private suspend fun serverTitleOnImdb(id: String, videoId: String?): Pair<String, String?>? {
+        val ref = ServerItemRef.parse(id) ?: ServerItemRef.parse(videoId) ?: return null
+        val details = serverCatalog.get().details(ref)
+        val imdb = details.externalIds.imdb?.takeIf { it.startsWith("tt") } ?: return null
+        if (videoId == null || videoId == id) return imdb to imdb
+        val video = details.meta.videos.firstOrNull { it.id == videoId }
+        val season = video?.season
+        val episode = video?.episode
+        return if (season != null && episode != null) imdb to "$imdb:$season:$episode" else imdb to imdb
+    }
+
+    private suspend fun fetchFromAddons(
+        type: String,
+        id: String,
+        videoId: String?,
+        videoHash: String?,
+        videoSize: Long?,
+        filename: String?,
+        onProgress: ((completed: Int, total: Int, addonName: String?) -> Unit)?,
+        onSubtitlesEmitted: ((List<Subtitle>) -> Unit)?
     ): List<Subtitle> = withContext(Dispatchers.IO) {
-        if (ServerItemRef.isServerId(id) || ServerItemRef.isServerId(videoId)) return@withContext emptyList()
         val requestType = canonicalSubtitleType(type)
         val startedAtMs = System.currentTimeMillis()
         Log.d(TAG, "Fetching subtitles for type=$requestType, id=$id, videoId=$videoId")

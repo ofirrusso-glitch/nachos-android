@@ -10,17 +10,28 @@ if (rootProject.name == "nuvio-vpn-android") {
     layout.buildDirectory.set(layout.projectDirectory.dir("build/standalone"))
 }
 
+// Nachos doesn't use the VPN (it's hidden), so its native parts (OpenVPN through CMake, the HTTP
+// tunnel through Go) are only built when asked for with -PnachosVpnNative=true. The Java/Kotlin
+// side still compiles; its libraries are only loaded when a VPN connection starts, which can't
+// happen while the feature is hidden. This also lets the app build on Windows without Go or the
+// Visual C++ runtime that CMake needs.
+val nachosVpnNative = (findProperty("nachosVpnNative") as String?)?.toBoolean() == true
+
 android {
     namespace = "com.nuvio.vpn.android"
     compileSdk = 36
     ndkVersion = "29.0.14206865"
     defaultConfig {
         minSdk = 24
-        externalNativeBuild.cmake.arguments("-DANDROID_STL=c++_static")
-        externalNativeBuild.cmake.targets("nuvio-openvpn", "nuvio-openvpn2", "nuvio-openvpn2-engine")
+        if (nachosVpnNative) {
+            externalNativeBuild.cmake.arguments("-DANDROID_STL=c++_static")
+            externalNativeBuild.cmake.targets("nuvio-openvpn", "nuvio-openvpn2", "nuvio-openvpn2-engine")
+        }
         consumerProguardFiles("consumer-rules.pro")
     }
-    externalNativeBuild { cmake { path = file("openvpn/CMakeLists.txt"); version = "3.22.1" } }
+    if (nachosVpnNative) {
+        externalNativeBuild { cmake { path = file("openvpn/CMakeLists.txt"); version = "3.22.1" } }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
@@ -101,7 +112,7 @@ val vpnNativeTasks = listOf(
     }
 }
 tasks.configureEach {
-    if (name == "preBuild") dependsOn(vpnNativeTasks)
+    if (name == "preBuild" && nachosVpnNative) dependsOn(vpnNativeTasks)
 }
 val checkHttpTunnel = tasks.register<Exec>("checkHttpTunnel") {
     group = "verification"
@@ -112,5 +123,5 @@ val checkHttpTunnel = tasks.register<Exec>("checkHttpTunnel") {
     commandLine(vpnGo.get(), "test", "-count=1", "-timeout", "60s", "./...")
 }
 tasks.configureEach {
-    if (name == "check") dependsOn(checkHttpTunnel)
+    if (name == "check" && nachosVpnNative) dependsOn(checkHttpTunnel)
 }

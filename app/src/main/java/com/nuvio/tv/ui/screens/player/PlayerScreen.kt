@@ -1766,7 +1766,7 @@ fun PlayerScreen(
                 onShowChaptersPanel = { viewModel.onEvent(PlayerEvent.OnShowChaptersPanel) },
                 onShowEpisodesPanel = { viewModel.onEvent(PlayerEvent.OnShowEpisodesPanel) },
                 onShowSourcesPanel = { viewModel.onEvent(PlayerEvent.OnShowSourcesPanel) },
-                onShowPartyPanel = if (partyAvailable && viewModel.canUseParty) {
+                onShowPartyPanel = if (com.nuvio.tv.NachosFeatures.NUVIO_SYNC && partyAvailable && viewModel.canUseParty) {
                     { viewModel.onEvent(PlayerEvent.OnShowPartyPanel) }
                 } else {
                     null
@@ -3444,6 +3444,26 @@ private fun PlayerControlsProgressBarHost(
         )
         SeekThumbOverBar(viewModel, playbackTimeline.currentPosition, playbackTimeline.duration)
     }
+    // Nachos (Apple TV style): time played under the start of the bar, time left at its end.
+    if (playbackTimeline.duration > 0) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = formatTime(playbackTimeline.currentPosition),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.85f)
+            )
+            Text(
+                text = "−" + formatTime((playbackTimeline.duration - playbackTimeline.currentPosition).coerceAtLeast(0L)),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.85f)
+            )
+        }
+    }
 }
 
 /**
@@ -3486,11 +3506,9 @@ private fun BoxScope.SeekThumbOverBar(viewModel: PlayerViewModel, positionMs: Lo
 @Composable
 private fun PlayerControlsTimeTextHost(viewModel: PlayerViewModel) {
     val playbackTimeline by viewModel.playbackTimeline.collectAsState()
-    val timeText = if (playbackTimeline.isLive) {
-        stringResource(R.string.player_live_watched, formatTime(playbackTimeline.watchedDurationMs))
-    } else {
-        "${formatTime(playbackTimeline.currentPosition)} / ${formatTime(playbackTimeline.duration)}"
-    }
+    // Nachos: for films and episodes the times sit under the bar (see the progress bar).
+    if (!playbackTimeline.isLive) return
+    val timeText = stringResource(R.string.player_live_watched, formatTime(playbackTimeline.watchedDurationMs))
 
     Text(
         text = timeText,
@@ -3773,8 +3791,9 @@ private fun ProgressBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isFocused) NuvioTheme.spacing.md else NuvioTheme.spacing.sm)
-                .clip(RoundedCornerShape(3.dp))
+                // Nachos (Apple TV style): a thin bar that thickens a little when selected.
+                .height(if (isFocused) 9.dp else 5.dp)
+                .clip(RoundedCornerShape(percent = 50))
                 // Nachos (Apple TV style): a white bar; buffered part lighter, the rest faint.
                 .background(
                     if (isFocused) Color.White.copy(alpha = 0.28f)

@@ -462,8 +462,8 @@
     <string name="licenses_attributions_section_ui">ספריות ממשק משתמש</string>
     <string name="licenses_attributions_haze_title">Haze 1.7.2</string>
     <string name="licenses_attributions_haze_body">משמש לאפקטים של טשטוש רקע. נוצר על ידי Chris Banes. מסופק תחת רישיון Apache License, גרסה 2.0.</string>
-    <string name="licenses_attributions_nuvio_title">Nuvio TV</string>
-    <string name="licenses_attributions_nuvio_body">קוד המקור ותנאי הרישיון זמינים במאגר הפרויקט. מורשה תחת רישיון GNU General Public License v3.0.</string>
+    <string name="licenses_attributions_nuvio_title">Nachos – מבוסס על Nuvio + IPTV ועל Nuvio TV</string>
+    <string name="licenses_attributions_nuvio_body">‏Nachos ל-Android היא גרסה משונה של Nuvio + IPTV‏ (github.com/homelessbrian/NuvioPlusIPTV), שמבוססת בעצמה על Nuvio TV‏ (github.com/NuvioMedia/NuvioTV). כולן מורשות תחת GNU General Public License v3.0; קוד המקור המשונה זמין לפי בקשה.</string>
     <string name="licenses_attributions_tmdb_title">The Movie Database (TMDB)</string>
     <string name="licenses_attributions_tmdb_body">Nachos משתמשת ב-API של TMDB עבור מטא-דאטה של סרטים וסדרות, תמונות, טריילרים, שחקנים, פרטי הפקה, אוספים והמלצות. מוצר זה משתמש ב-API של TMDB אך אינו מאושר או מאומת על ידי TMDB.</string>
     <string name="licenses_attributions_trakt_title">Trakt</string>
@@ -3671,4 +3671,10 @@
     <string name="nachos_problem_iptv_add_failed">לא ניתן היה להוסיף את מקור ה-IPTV הזה.</string>
     <string name="nachos_nav_live_tv">שידורים חיים</string>
     <string name="nachos_nav_recordings">הקלטות</string>
+    <string name="nachos_row_popular_movies">סרטים פופולריים</string>
+    <string name="nachos_row_popular_series">סדרות פופולריות</string>
+    <string name="nachos_row_new_movies">סרטים חדשים</string>
+    <string name="nachos_row_new_series">סדרות חדשות</string>
+    <string name="nachos_row_featured_movies">סרטים מומלצים</string>
+    <string name="nachos_row_featured_series">סדרות מומלצות</string>
 </resources>

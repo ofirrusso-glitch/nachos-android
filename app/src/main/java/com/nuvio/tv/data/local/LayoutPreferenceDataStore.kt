@@ -304,7 +304,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val focusedPosterBackdropExpandEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[focusedPosterBackdropExpandEnabledKey] ?: true
+        prefs[focusedPosterBackdropExpandEnabledKey] ?: false
     }
 
     val focusedPosterBackdropExpandDelaySeconds: Flow<Int> = profileFlow { prefs ->
@@ -461,7 +461,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val showFullReleaseDate: Flow<Boolean> = profileFlow { prefs ->
-        prefs[showFullReleaseDateKey] ?: true
+        prefs[showFullReleaseDateKey] ?: false
     }
 
     val memoryOnlyVerticalScroll: Flow<Boolean> = profileFlow { prefs ->

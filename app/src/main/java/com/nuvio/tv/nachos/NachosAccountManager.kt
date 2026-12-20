@@ -54,13 +54,15 @@ sealed interface NachosAccountState {
  */
 @Singleton
 class NachosAccountManager @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     private val client: NachosAccountClient,
     private val identity: SyncClientIdentity,
     private val servers: ServerRepository,
     private val addons: AddonRepository,
     private val liveTv: LiveTvRepository,
-    private val liveTvPrefs: LiveTvPreferences
+    private val liveTvPrefs: LiveTvPreferences,
+    private val playerSettings: com.nuvio.tv.data.local.PlayerSettingsDataStore,
+    private val tmdbSettings: com.nuvio.tv.data.local.TmdbSettingsDataStore
 ) {
     private val prefs = context.getSharedPreferences("nachos_backend_account", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -74,6 +76,10 @@ class NachosAccountManager @Inject constructor(
     private val mutableSources = MutableStateFlow<List<NachosSourceStatus>>(emptyList())
     /** Every assigned source and whether it works on this device. */
     val sources: StateFlow<List<NachosSourceStatus>> = mutableSources.asStateFlow()
+
+    private val mutableLanguageChanges = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+    /** The owner changed this person's app language: the screens are rebuilt in it. */
+    val languageChanges: kotlinx.coroutines.flow.SharedFlow<String> = mutableLanguageChanges
 
     /** This install's id on the backend (one per device; counted against the device limit). */
     val deviceId: String get() = "nachos-" + identity.currentClientId()
@@ -124,7 +130,8 @@ class NachosAccountManager @Inject constructor(
                 throw error
             }
             writeSession(session)
-            prefs.edit().remove(KEY_ENDED_USER).remove(KEY_ENDED_REASON).remove(KEY_VERSION).apply()
+            prefs.edit().remove(KEY_ENDED_USER).remove(KEY_ENDED_REASON).remove(KEY_VERSION)
+                .remove(KEY_APPLIED_LANGUAGE).remove(KEY_APPLIED_PLAYER).apply()
             mutableState.value = NachosAccountState.Ready(session, readConfig())
             syncLocked(session)
         }
@@ -205,10 +212,65 @@ class NachosAccountManager @Inject constructor(
 
     private suspend fun apply(session: NachosSession, config: NachosConfig) {
         val statuses = mutableListOf<NachosSourceStatus>()
+        runCatching { applyLanguage(config) }.onFailure { Log.w(TAG, "Language not applied: ${it.javaClass.simpleName}") }
+        runCatching { applyPlayerPreferences(config) }.onFailure { Log.w(TAG, "Preferences not applied: ${it.javaClass.simpleName}") }
         applyServers(session, config, statuses)
         applyAddons(config, statuses)
         applyIptv(config, statuses)
         mutableSources.value = statuses
+    }
+
+    /**
+     * The app language the owner chose for this person (Hebrew by default). Applied when the
+     * owner's choice changes, so a person can still pick another language on their own TV.
+     */
+    private suspend fun applyLanguage(config: NachosConfig) {
+        val wanted = when (config.account.language.lowercase()) {
+            "en" -> "en"
+            else -> "he"
+        }
+        if (prefs.getString(KEY_APPLIED_LANGUAGE, null) == wanted) return
+        val current = context.getSharedPreferences("app_locale", Context.MODE_PRIVATE).getString("locale_tag", null)
+        context.getSharedPreferences("app_locale", Context.MODE_PRIVATE).edit().putString("locale_tag", wanted).apply()
+        com.nuvio.tv.LocaleCache.localeTag = wanted
+        // Titles, descriptions and cast from TMDB in the same language.
+        runCatching { tmdbSettings.setLanguage(wanted) }
+        prefs.edit().putString(KEY_APPLIED_LANGUAGE, wanted).apply()
+        if (current != wanted) mutableLanguageChanges.tryEmit(wanted)
+    }
+
+    /**
+     * Subtitle languages, automatic subtitles, automatic source choice and next-episode autoplay
+     * from the dashboard. Like the language, applied only when the owner changes them.
+     */
+    private suspend fun applyPlayerPreferences(config: NachosConfig) {
+        val p = config.preferences
+        fun bool(key: String, default: Boolean): Boolean =
+            (p[key] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: default
+        val languages = (p["subtitleLanguages"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.lowercase()?.takeIf { c -> c.isNotEmpty() } }
+            ?.takeIf { it.isNotEmpty() } ?: listOf("he", "en")
+        val autoSubtitles = bool("autoSubtitles", true)
+        val autoSource = bool("autoSource", true)
+        val autoplayNext = bool("autoplayNext", true)
+        val fingerprint = listOf(languages.joinToString(","), autoSubtitles, autoSource, autoplayNext).joinToString("|")
+        if (prefs.getString(KEY_APPLIED_PLAYER, null) == fingerprint) return
+
+        if (autoSubtitles) {
+            playerSettings.setSubtitlePreferredLanguage(languages.first())
+            playerSettings.setSubtitleSecondaryLanguage(languages.getOrNull(1))
+        } else {
+            playerSettings.setSubtitlePreferredLanguage("none")
+            playerSettings.setSubtitleSecondaryLanguage(null)
+        }
+        // Netflix-like: pressing Play starts the best source; the list stays one press away.
+        playerSettings.setStreamAutoPlayMode(
+            if (autoSource) com.nuvio.tv.data.local.StreamAutoPlayMode.QUALITY_RANK
+            else com.nuvio.tv.data.local.StreamAutoPlayMode.MANUAL
+        )
+        playerSettings.setStreamListSort(com.nuvio.tv.data.local.StreamListSort.BEST_QUALITY_FIRST)
+        playerSettings.setStreamAutoPlayNextEpisodeEnabled(autoplayNext)
+        prefs.edit().putString(KEY_APPLIED_PLAYER, fingerprint).apply()
     }
 
     private suspend fun applyServers(session: NachosSession, config: NachosConfig, statuses: MutableList<NachosSourceStatus>) {
@@ -458,6 +520,8 @@ class NachosAccountManager @Inject constructor(
         const val KEY_MANAGED_PLAYLISTS = "managed_playlists"
         const val KEY_ENDED_USER = "ended_user"
         const val KEY_ENDED_REASON = "ended_reason"
+        const val KEY_APPLIED_LANGUAGE = "applied_language"
+        const val KEY_APPLIED_PLAYER = "applied_player_preferences"
         const val REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         const val TOKEN_MARGIN_MS = 2 * 60 * 1000L
         val AFTER_SIGN_IN_CHECKS_MS = listOf(4_000L, 20_000L)
