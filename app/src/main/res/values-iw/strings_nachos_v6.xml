@@ -90,4 +90,5 @@
     <string name="nachos_telegram_unsupported">החשבון הזה יכול להתחבר רק עם קוד בטלפון. התחברו קודם לטלגרם בטלפון ואז סרקו שוב.</string>
     <string name="nachos_telegram_unavailable">טלגרם לא זמין בגרסה הזו של האפליקציה.</string>
     <string name="nachos_telegram_failed">לא הצלחנו להתחבר לטלגרם. נסו שוב.</string>
+    <string name="nachos_translation_ready">הכתוביות בעברית מוכנות</string>
 </resources>

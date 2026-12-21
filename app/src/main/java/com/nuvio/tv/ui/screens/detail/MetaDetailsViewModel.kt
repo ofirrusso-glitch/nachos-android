@@ -1136,16 +1136,19 @@ class MetaDetailsViewModel @Inject constructor(
     private var nachosSubsPrefetched: String? = null
     private val NACHOS_EPISODES_WAIT_MS = 6_000L
     private fun nachosPrefetchSubtitles(meta: Meta) {
-        if (meta.type != com.nuvio.tv.domain.model.ContentType.MOVIE) return
         val imdb = listOfNotNull(meta.imdbId, meta.id).firstOrNull { Regex("^tt\\d{5,10}$").matches(it) } ?: return
+        val year = meta.releaseInfo?.let { Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull() }
+        val subs = runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.nachos.NachosSubtitlesEntryPoint::class.java)
+                .nachosSubtitles()
+        }.getOrNull() ?: return
+        // P1 The player's search sends the title and year too (Ktuvit searches by name).
+        subs.rememberTitle(imdb, meta.name, year)
+        if (meta.type != com.nuvio.tv.domain.model.ContentType.MOVIE) return
         if (nachosSubsPrefetched == imdb) return
         nachosSubsPrefetched = imdb
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.nachos.NachosSubtitlesEntryPoint::class.java)
-                    .nachosSubtitles()
-                    .search(com.nuvio.tv.nachos.NachosSubtitles.Lookup(imdb, null, null, null), listOf("he", "en"))
-            }
+            runCatching { subs.search(com.nuvio.tv.nachos.NachosSubtitles.Lookup(imdb, null, null, null, meta.name, year), listOf("he", "en")) }
         }
     }
 

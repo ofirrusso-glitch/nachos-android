@@ -90,4 +90,5 @@
     <string name="nachos_telegram_unsupported">This account can only sign in with a code on a phone. Sign in to Telegram on a phone first, then scan again.</string>
     <string name="nachos_telegram_unavailable">Telegram isn\'t available in this version of the app.</string>
     <string name="nachos_telegram_failed">Couldn\'t sign in to Telegram. Try again.</string>
+    <string name="nachos_translation_ready">Hebrew subtitles are ready</string>
 </resources>

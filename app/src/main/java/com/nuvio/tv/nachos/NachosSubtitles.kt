@@ -77,7 +77,18 @@ class NachosSubtitles @Inject constructor(
     @Volatile var currentLookup: Lookup? = null
         private set
 
-    suspend fun search(lookup: Lookup, languages: List<String>): List<Subtitle> = withContext(Dispatchers.IO) {
+    /** Titles and years seen on title pages, so a search from the player can send them too (P1). */
+    private val knownTitles = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Int?>>()
+
+    fun rememberTitle(imdbId: String, title: String?, year: Int?) {
+        if (title.isNullOrBlank() || !Regex("^tt\\d{5,10}$").matches(imdbId)) return
+        if (knownTitles.size > 200) knownTitles.clear()
+        knownTitles[imdbId] = title to year
+    }
+
+    suspend fun search(lookupIn: Lookup, languages: List<String>): List<Subtitle> = withContext(Dispatchers.IO) {
+        val known = knownTitles[lookupIn.imdbId]
+        val lookup = if (known != null && lookupIn.title.isNullOrBlank()) lookupIn.copy(title = known.first, year = lookupIn.year ?: known.second) else lookupIn
         if (lookup.filename != null || currentLookup?.imdbId != lookup.imdbId) currentLookup = lookup
         val access = account.backendAccess(FUNCTION) ?: return@withContext emptyList()
         val body = buildJsonObject {
@@ -163,6 +174,12 @@ class NachosSubtitles @Inject constructor(
             val done = (result["done"] as? JsonPrimitive)?.intOrNull ?: 0
             val total = (result["total"] as? JsonPrimitive)?.intOrNull ?: 0
             onProgress(done, total)
+            // Another TV is translating the same subtitle right now: wait for it instead of
+            // translating the same lines twice (the server answers "waiting").
+            if (status == "waiting") {
+                delay(WORKING_WAIT_MS)
+                return@repeat
+            }
             if (status == "done" && file != null) {
                 return@withContext Subtitle(
                     id = ID_PREFIX + file,
@@ -282,6 +299,7 @@ class NachosSubtitles @Inject constructor(
 
         private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
+        private const val WORKING_WAIT_MS = 8_000L
         fun isTranslation(subtitle: Subtitle): Boolean = subtitle.id.startsWith("${ID_PREFIX}ai:")
     }
 }

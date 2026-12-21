@@ -7,6 +7,7 @@ import com.nuvio.tv.nachos.NachosSubtitlesEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -26,9 +27,7 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
     val wantsHebrew = first == null || PlayerSubtitleUtils.matchesLanguageCode(first, "he")
     if (!wantsHebrew) return
     val state = _uiState.value
-    val hasHebrew = available.any { PlayerSubtitleUtils.matchesLanguageCode(it.lang, "he") } ||
-        state.subtitleTracks.any { PlayerSubtitleUtils.matchesLanguageCode(it.language, "he") }
-    if (hasHebrew) return
+    if (nachosHasHebrew(available)) return
     // The source: the best built-in English subtitle (ranked for this file), then any English
     // one (from the video's server or an add-on), then any other language.
     fun english(it: Subtitle) = PlayerSubtitleUtils.matchesLanguageCode(it.lang, "en")
@@ -54,23 +53,28 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
     nachosTranslationKey = source.id
     val displayTitle = state.contentName ?: title
     nachosTranslationJob = scope.launch {
-        _uiState.update { it.copy(nachosTranslationProgress = 0.02f) }
+        // The video's own subtitle tracks are only known once it has started (a Hebrew track inside
+        // the file, or one the media server adds): wait for them, then look again before
+        // translating anything. Playback never waits for this; it all happens in the background.
+        delay(NACHOS_TRACKS_WAIT_MS)
+        if (nachosHasHebrew(_uiState.value.addonSubtitles)) {
+            Log.i(PlayerRuntimeController.TAG, "Hebrew translation: not needed, the video has Hebrew subtitles")
+            return@launch
+        }
         val translated = try {
             // A subtitle that can't be downloaded here is no dead end: the server finds another.
             val text = if (source.id.startsWith(NachosSubtitles.ID_PREFIX) || source.url.isBlank()) null
             else runCatching { downloadSubtitleBody(source.url, source.lang, source.headers) }.getOrNull()
             val durationMs = runCatching { _exoPlayer?.duration }.getOrNull()?.takeIf { it > 0 }
-            nachos.translateToHebrew(source, displayTitle, sourceText = text, durationMs = durationMs) { done, total ->
-                if (total > 0) _uiState.update { it.copy(nachosTranslationProgress = done.toFloat() / total) }
-            }
+            // No progress bar: the movie plays with the best subtitle meanwhile, and a short notice
+            // says when the Hebrew one is ready.
+            nachos.translateToHebrew(source, displayTitle, sourceText = text, durationMs = durationMs)
         } catch (e: CancellationException) {
-            _uiState.update { it.copy(nachosTranslationProgress = null) }
             throw e
         } catch (e: Exception) {
             Log.w(PlayerRuntimeController.TAG, "Hebrew translation failed: ${e.javaClass.simpleName}")
             null
         }
-        _uiState.update { it.copy(nachosTranslationProgress = null) }
         if (translated == null) {
             when (nachos.lastError) {
                 "translation_not_configured", "translation_key_invalid", "translation_model_unavailable" ->
@@ -88,11 +92,28 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
         // Still the same title, and still nothing Hebrew? Then offer (and pick) the translation.
         if (nachosTranslationKey != source.id) return@launch
         val now = _uiState.value
-        if (now.addonSubtitles.none { it.id == source.id }) return@launch
+        // (A translation the server made from a subtitle it found itself has no source in the list.)
+        if (!source.id.startsWith("lookup:") && now.addonSubtitles.none { it.id == source.id }) return@launch
         if (now.addonSubtitles.any { it.id == translated.id }) return@launch
+        if (nachosHasHebrew(now.addonSubtitles)) return@launch
         _uiState.update { it.copy(addonSubtitles = listOf(translated) + it.addonSubtitles) }
         tryAutoSelectPreferredSubtitleFromAvailableTracks()
+        showNachosToast(com.nuvio.tv.R.string.nachos_translation_ready)
     }
+}
+
+private const val NACHOS_TRACKS_WAIT_MS = 10_000L
+
+/**
+ * Any Hebrew subtitle already here: downloaded ones, and the video's own tracks (inside the file or
+ * from the media server), by language code or by name ("Hebrew", "עברית"), since files often
+ * leave the language empty.
+ */
+private fun PlayerRuntimeController.nachosHasHebrew(available: List<Subtitle>): Boolean {
+    fun hebrewName(text: String?) = text != null && (Regex("(?i)\\b(heb|hebrew|iw)\\b").containsMatchIn(text) || text.contains("עברית"))
+    val tracks = _uiState.value.subtitleTracks
+    return available.any { !NachosSubtitles.isTranslation(it) && (PlayerSubtitleUtils.matchesLanguageCode(it.lang, "he") || hebrewName(it.label)) } ||
+        tracks.any { PlayerSubtitleUtils.matchesLanguageCode(it.language, "he") || hebrewName(it.name) }
 }
 
 private fun PlayerRuntimeController.showNachosToast(message: Int) {
