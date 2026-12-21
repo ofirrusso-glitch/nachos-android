@@ -139,6 +139,14 @@ class ProfileSelectionViewModel @Inject constructor(
         }
     }
 
+    init {
+        // Nachos: the owner's pictures from the dashboard arrive with the account's settings,
+        // possibly after this screen opened.
+        viewModelScope.launch {
+            com.nuvio.tv.nachos.NachosAvatars.changes.collect { loadAvatarCatalog(hasProfileAvatarAccess.value) }
+        }
+    }
+
     fun loadAvatarCatalog() {
         viewModelScope.launch {
             loadAvatarCatalog(hasProfileAvatarAccess.value)

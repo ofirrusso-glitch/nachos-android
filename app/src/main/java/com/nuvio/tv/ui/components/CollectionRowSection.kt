@@ -319,7 +319,8 @@ private fun FolderCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(shape),
-                    contentScale = ContentScale.Crop,
+                    // Nachos: the whole artwork, never cut (made for wide cards).
+                    contentScale = ContentScale.Fit,
                     onSuccess = { loadedCover.value = it.result.image }
                 )
             } else if (folder.textCardTint != null) {

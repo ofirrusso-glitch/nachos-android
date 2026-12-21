@@ -141,7 +141,7 @@ class NachosAccountManager @Inject constructor(
     }
 
     fun refreshNow() {
-        scope.launch { refresh() }
+        scope.launch { runCatching { refresh(force = true) } }
     }
 
     suspend fun signIn(username: String, password: String) {
@@ -181,6 +181,7 @@ class NachosAccountManager @Inject constructor(
             prefs.edit().remove(KEY_ENDED_USER).remove(KEY_ENDED_REASON).remove(KEY_VERSION)
                 .remove(KEY_APPLIED_LANGUAGE).remove(KEY_APPLIED_PLAYER).remove(KEY_PROFILES_PULLED)
                 .remove(KEY_PROFILES_SYNCED).apply()
+            prefs.edit().apply { prefs.all.keys.filter { it.startsWith(KEY_APPLIED_PLAYER) }.forEach { remove(it) } }.apply()
             mutableState.value = NachosAccountState.Ready(session, readConfig())
             syncLocked(session)
         }
@@ -222,15 +223,18 @@ class NachosAccountManager @Inject constructor(
         )
     }
 
-    suspend fun refresh() = mutex.withLock {
+    suspend fun refresh(force: Boolean = false) = mutex.withLock {
         val session = readSession() ?: return@withLock
-        syncLocked(session)
+        syncLocked(session, force)
         Unit
     }
 
+    /** What was last applied: config version and profile. Unchanged and all working: nothing to redo. */
+    private var lastApplied: String? = null
+
     // ───────────── Sync ─────────────
 
-    private suspend fun syncLocked(start: NachosSession) {
+    private suspend fun syncLocked(start: NachosSession, force: Boolean = true) {
         var session = start
         try {
             session = freshSession(session)
@@ -258,7 +262,17 @@ class NachosAccountManager @Inject constructor(
                 readConfig()
             }
             mutableState.value = NachosAccountState.Ready(session, current)
-            if (current != null) apply(session, current)
+            if (current != null) {
+                // Applied again when the owner changed something, the profile changed, something
+                // isn't working yet, or on "Check for changes"; otherwise the quick check is enough.
+                val key = "${current.version}|${runCatching { profileManager.get().activeProfileId.value }.getOrDefault(0)}"
+                val allWorking = mutableSources.value.isNotEmpty() &&
+                    mutableSources.value.all { it.state == NachosSourceStatus.State.WORKING }
+                if (force || config != null || key != lastApplied || !allWorking) {
+                    apply(session, current)
+                    lastApplied = key
+                }
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: NachosAccountException) {
@@ -268,6 +282,11 @@ class NachosAccountManager @Inject constructor(
                 Log.w(TAG, "Sync failed: ${error.reason}")
                 mutableState.value = NachosAccountState.Ready(session, readConfig(), offline = true)
             }
+        } catch (error: Exception) {
+            // No network yet, a server not answering…: try again soon instead of waiting for a button.
+            Log.w(TAG, "Sync failed: ${error.javaClass.simpleName}")
+            mutableState.value = NachosAccountState.Ready(session, readConfig(), offline = true)
+            lastApplied = null
         }
     }
 
@@ -284,9 +303,22 @@ class NachosAccountManager @Inject constructor(
         runCatching { applyPlayerPreferences(config) }.onFailure { Log.w(TAG, "Preferences not applied: ${it.javaClass.simpleName}") }
         runCatching { applyApp(session, config) }.onFailure { Log.w(TAG, "App settings not applied: ${it.javaClass.simpleName}") }
         runCatching { applyProfiles(session, config) }.onFailure { Log.w(TAG, "Profiles not applied: ${it.javaClass.simpleName}") }
-        applyServers(session, config, statuses)
-        applyAddons(config, statuses)
-        applyIptv(config, statuses)
+        // Each kind on its own, so one that fails doesn't keep the others from being added.
+        runCatching { applyServers(session, config, statuses) }.onFailure {
+            if (it is CancellationException) throw it
+            if (it is NachosAccountException && it.endsAccess) throw it
+            Log.w(TAG, "Servers not applied: ${it.javaClass.simpleName}")
+            statuses += NachosSourceStatus("", "server", NachosSourceStatus.State.PROBLEM, "not_applied")
+        }
+        runCatching { applyAddons(config, statuses) }.onFailure {
+            if (it is CancellationException) throw it
+            Log.w(TAG, "Add-ons not applied: ${it.javaClass.simpleName}")
+        }
+        runCatching { applyIptv(config, statuses) }.onFailure {
+            if (it is CancellationException) throw it
+            Log.w(TAG, "Live TV not applied: ${it.javaClass.simpleName}")
+            statuses += NachosSourceStatus("", "iptv", NachosSourceStatus.State.PROBLEM, "not_applied")
+        }
         mutableSources.value = statuses
     }
 
@@ -464,7 +496,10 @@ class NachosAccountManager @Inject constructor(
         val autoSource = bool("autoSource", true)
         val autoplayNext = bool("autoplayNext", true)
         val fingerprint = listOf(languages.joinToString(","), autoSubtitles, autoSource, autoplayNext).joinToString("|")
-        if (prefs.getString(KEY_APPLIED_PLAYER, null) == fingerprint) return
+        // Player settings belong to each profile, so each profile gets them (not only the first one).
+        val profile = runCatching { profileManager.get().activeProfileId.value }.getOrDefault(0)
+        val appliedKey = "${KEY_APPLIED_PLAYER}_p$profile"
+        if (prefs.getString(appliedKey, null) == fingerprint) return
 
         if (autoSubtitles) {
             playerSettings.setSubtitlePreferredLanguage(languages.first())
@@ -480,7 +515,7 @@ class NachosAccountManager @Inject constructor(
         )
         playerSettings.setStreamListSort(com.nuvio.tv.data.local.StreamListSort.BEST_QUALITY_FIRST)
         playerSettings.setStreamAutoPlayNextEpisodeEnabled(autoplayNext)
-        prefs.edit().putString(KEY_APPLIED_PLAYER, fingerprint).apply()
+        prefs.edit().putString(appliedKey, fingerprint).apply()
     }
 
     private suspend fun applyServers(session: NachosSession, config: NachosConfig, statuses: MutableList<NachosSourceStatus>) {
@@ -756,7 +791,7 @@ class NachosAccountManager @Inject constructor(
         const val KEY_LINK_PAGE = "link_page"
         const val KEY_PROFILES_PULLED = "profiles_pulled"
         const val KEY_PROFILES_SYNCED = "profiles_synced"
-        const val REFRESH_INTERVAL_MS = 15 * 60 * 1000L
+        const val REFRESH_INTERVAL_MS = 2 * 60 * 1000L
         const val TOKEN_MARGIN_MS = 2 * 60 * 1000L
         val AFTER_SIGN_IN_CHECKS_MS = listOf(3_000L, 12_000L, 30_000L, 60_000L)
     }

@@ -120,7 +120,10 @@ class NachosRecommendations @Inject constructor(
         val marks = data.keys().asSequence().mapNotNull { k ->
             data.optJSONObject(k)?.let { Mark(k, it.optInt("s"), it.optLong("t")) }
         }.toList()
-        val seeds = marks.filter { it.signal > 0 }.sortedByDescending { it.at }.take(MAX_SEEDS)
+        val liked = marks.filter { it.signal > 0 }.sortedByDescending { it.at }
+        // The latest title has its own "Because you watched" row (when there are two or more), so
+        // "For you" is built from the others and the two rows don't repeat each other.
+        val seeds = (if (liked.size >= 2) liked.drop(1) else liked).take(MAX_SEEDS)
         if (seeds.isEmpty()) return@withContext emptyList()
         val against = marks.filter { it.signal < 0 }.sortedByDescending { it.at }.take(MAX_SEEDS / 2)
         val known = marks.mapTo(HashSet()) { it.key }
@@ -162,7 +165,10 @@ class NachosRecommendations @Inject constructor(
         pull(profile)
         val data = local(profile)
         val marks = data.keys().asSequence().mapNotNull { k -> data.optJSONObject(k)?.let { Triple(k, it.optInt("s"), it.optLong("t")) } }.toList()
-        val latest = marks.filter { it.second > 0 }.maxByOrNull { it.third } ?: return@withContext null
+        val liked = marks.filter { it.second > 0 }
+        // With one title only, "For you" already shows its picks.
+        if (liked.size < 2) return@withContext null
+        val latest = liked.maxByOrNull { it.third } ?: return@withContext null
         val parts = latest.first.split(':')
         val kind = parts[0]
         val base = (if (kind == "series") "tv" else "movie") + "/" + parts.getOrElse(2) { return@withContext null }

@@ -1326,7 +1326,7 @@ class LiveTvPlaybackController @Inject constructor(
         // Something chosen to play (back from the background through a launcher row, say):
         // that wins over picking up what was on before.
         resumeAfterBackground = null
-        if (previousChannelKey != channel.key) recentStalls.clear()
+        if (previousChannelKey != channel.key) { recentStalls.clear(); frozenRestarts = 0; frozenSince = 0L; lastRenderedFrames = -1 }
         shiftStartPending = false
         plainPausedLive = false
         savedRecordingId = null
@@ -1664,6 +1664,30 @@ class LiveTvPlaybackController @Inject constructor(
         }
     }
 
+    /** Frames drawn at the last check and since when that number hasn't changed (0: it's moving). */
+    private var lastRenderedFrames = -1
+    private var frozenSince = 0L
+    private var frozenRestarts = 0
+
+    private fun checkFrozenPicture(p: ExoPlayer, now: Long) {
+        if (p.videoFormat == null) { frozenSince = 0L; return } // a radio channel: no picture to check
+        val counters = p.videoDecoderCounters ?: return
+        counters.ensureUpdated()
+        val frames = counters.renderedOutputBufferCount
+        if (frames != lastRenderedFrames) {
+            lastRenderedFrames = frames
+            frozenSince = 0L
+            if (frames > 300) frozenRestarts = 0
+            return
+        }
+        if (frozenSince == 0L) { frozenSince = now; return }
+        if (now - frozenSince < FROZEN_PICTURE_MS || frozenRestarts >= 3) return
+        frozenSince = 0L
+        frozenRestarts++
+        Log.w(TAG, "Picture frozen while the sound plays; restarting the stream")
+        restartOnNewScreen(p)
+    }
+
     private fun checkStall() {
         val p = _player ?: return
         if (savedRecordingId != null) {
@@ -1699,8 +1723,12 @@ class LiveTvPlaybackController @Inject constructor(
         if (moving) {
             lastProgressAt = now
             if (_state.value.catchupTitle != null) { archiveStarted = true; catchupRestarts = 0 }
+            // Nachos: sound moving on but the picture stuck on one frame (some channels after the
+            // first frame): no new frame drawn for FROZEN_PICTURE_MS → start the stream again.
+            checkFrozenPicture(p, now)
             return
         }
+        frozenSince = 0L
         // A Dispatcharr channel that's slow to load but still coming in gets extra time before
         // it's reloaded: a reload drops the connection, and Dispatcharr can then move to the
         // channel's next, lower-quality stream. Other channels reload on time, as before.
@@ -3340,6 +3368,7 @@ class LiveTvPlaybackController @Inject constructor(
         private const val RECORDING_STALL_MS = 10_000L
         /** No progress for this long while it should be playing = stalled. */
         private const val STALL_MS = 15_000L
+        private const val FROZEN_PICTURE_MS = 6_000L
         /** How far a replay's own clock may be from the time asked for before it counts as a different show. */
         private const val WRONG_SHOW_SLACK_MS = 10 * 60_000L
         /** Two freezes within this long: the live feed counts as failing. */

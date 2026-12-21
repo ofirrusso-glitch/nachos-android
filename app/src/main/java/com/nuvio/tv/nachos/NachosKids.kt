@@ -65,11 +65,13 @@ class NachosKids @Inject constructor(profileManager: ProfileManager) {
         }
 
     private fun isForKids(item: com.nuvio.tv.domain.model.MetaPreview): Boolean {
-        item.ageRating?.takeIf { it.isNotBlank() }?.let { return allows(it) }
+        item.ageRating?.takeIf { it.isNotBlank() }?.let { r -> if (known(r)) return allows(r) }
         val series = item.rawType == "series" || item.rawType == "tv"
         val key = (if (series) "tv:" else "movie:") + item.id
         ratingCache[key]?.let { return it }
-        val result = runCatching { tmdbRating(series, item.id, item.imdbId) }.getOrNull()?.let(::allows) ?: false
+        // No rating anywhere: children's genres only (animation, family, kids).
+        val result = runCatching { tmdbRating(series, item.id, item.imdbId) }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::allows)
+            ?: item.genres.any { g -> KIDS_GENRES.any { g.contains(it, ignoreCase = true) } }
         ratingCache[key] = result
         return result
     }
@@ -109,16 +111,9 @@ class NachosKids @Inject constructor(profileManager: ProfileManager) {
     }
 
     companion object {
-        /** US, UK, Israeli and international ratings meant for children (up to "PG" / "7"). */
-        private val KIDS_RATINGS = setOf(
-            "G", "PG", "TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "TV-PG", "U", "UC", "ALL", "0", "3", "6", "7",
-            "E", "C", "C8", "L", "AL", "TP", "FSK 0", "FSK 6", "PG-8", "8"
-        )
-
-        fun allows(ageRating: String?): Boolean {
-            val r = ageRating?.trim()?.uppercase()?.removePrefix("RATED ")?.takeIf { it.isNotEmpty() } ?: return false
-            return r in KIDS_RATINGS || r.removeSuffix("+") in KIDS_RATINGS
-        }
+        fun known(ageRating: String): Boolean = NachosKidsRatings.known(ageRating)
+        fun allows(ageRating: String?): Boolean = NachosKidsRatings.allows(ageRating)
+        val KIDS_GENRES get() = NachosKidsRatings.KIDS_GENRES
     }
 }
 

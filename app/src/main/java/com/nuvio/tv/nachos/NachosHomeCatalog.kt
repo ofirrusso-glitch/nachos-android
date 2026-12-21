@@ -211,8 +211,7 @@ class NachosHomeCatalog @Inject constructor(
         val firstPage = skip / 20 + 1
         var totalPages = firstPage
         val items = ArrayList<MetaPreview>()
-        for (page in firstPage until firstPage + PAGES_PER_LOAD) {
-            if (page > totalPages && page > firstPage) break
+        suspend fun page(page: Int): com.nuvio.tv.data.remote.api.TmdbDiscoverResponse? {
             val params = HashMap(row.params)
             params["api_key"] = NachosKeys.tmdb
             params["language"] = language
@@ -220,10 +219,18 @@ class NachosHomeCatalog @Inject constructor(
             params["include_adult"] = "false"
             if (row.params["sort_by"] == "primary_release_date.desc") params["primary_release_date.lte"] = today
             if (row.kids && row.series) params["include_null_first_air_dates"] = "false"
-            val response = tmdbApi.nachosList(row.path, params).body() ?: break
-            totalPages = (response.totalPages ?: page).coerceAtMost(row.maxPages)
-            response.results.orEmpty().mapNotNullTo(items) { it.toPreview(row.series) }
-            if (page >= totalPages) break
+            return runCatching { tmdbApi.nachosList(row.path, params).body() }.getOrNull()
+        }
+        // The first page says how many there are; the rest of this load is read at the same time.
+        // Several pages per load, because only what's on the server stays in the row.
+        val first = page(firstPage)
+        if (first != null) {
+            totalPages = (first.totalPages ?: firstPage).coerceAtMost(row.maxPages)
+            first.results.orEmpty().mapNotNullTo(items) { it.toPreview(row.series) }
+            val rest = (firstPage + 1 until firstPage + PAGES_PER_LOAD).filter { it <= totalPages }
+            kotlinx.coroutines.coroutineScope {
+                rest.map { p -> async { page(p) } }.map { it.await() }
+            }.forEach { r -> r?.results.orEmpty().mapNotNullTo(items) { it.toPreview(row.series) } }
         }
         val unique = items.distinctBy { it.id }
         result(row, catalogName, withImdbIds(availability.filterItems(unique)), skip, hasMore = firstPage + PAGES_PER_LOAD - 1 < totalPages)
@@ -273,7 +280,7 @@ class NachosHomeCatalog @Inject constructor(
         const val BASE_URL = "nachos-home://tmdb"
         const val FOR_YOU = "for_you"
         const val BECAUSE = "because_you_watched"
-        private const val PAGES_PER_LOAD = 2
+        private const val PAGES_PER_LOAD = 4
         private const val MAX_PAGE = 500
         fun isAddon(baseUrl: String?): Boolean = baseUrl == BASE_URL
     }

@@ -302,7 +302,16 @@ internal fun HomeViewModel.observeInstalledAddonsPipeline() {
                 else -> installed.enabledAddons() + servers
             }
             // Add-ons saved before this version may still list live-channel catalogs.
-            list.map { a -> a.copy(catalogs = a.catalogs.filterNot { it.isNachosLiveCatalog() }) } to
+            // Nachos: the Israel TV add-on's own rows stay off Home until its episodes play here
+            // (its titles still show where a server has them), and the server's "Continue
+            // watching" row is left out: Home's own Continue watching row already has it.
+            list.map { a ->
+                a.copy(catalogs = a.catalogs.filterNot {
+                    it.isNachosLiveCatalog() ||
+                        a.id == com.nuvio.tv.nachos.NachosIsraelBridge.ISRAEL_TV_ID ||
+                        (com.nuvio.tv.data.mediaserver.ServerCatalog.isServerAddon(a.baseUrl) && it.id == "resume")
+                })
+            } to
                 (installedLoaded || servers.isNotEmpty() || nachosHome != null)
         }
             .distinctUntilChanged()

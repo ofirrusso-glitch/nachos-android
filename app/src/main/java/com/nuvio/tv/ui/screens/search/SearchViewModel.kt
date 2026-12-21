@@ -949,7 +949,8 @@ class SearchViewModel @Inject constructor(
         // Nachos: with a media server connected, search finds what's on it (what can be played).
         val servers = serverCatalog.searchAddons.first()
         if (com.nuvio.tv.NachosFeatures.HOME_FROM_SERVER_ONLY && servers.isNotEmpty()) return servers
-        return addonRepository.getInstalledAddons().first().enabledAddons() + servers
+        return addonRepository.getInstalledAddons().first().enabledAddons()
+            .filterNot { it.id == com.nuvio.tv.nachos.NachosIsraelBridge.ISRAEL_TV_ID } + servers
     }
 
     private suspend fun loadDiscoverCatalogs() {

@@ -40,7 +40,10 @@ internal class MediaBrowserMapper(
             releaseInfo = item.productionYear?.toString(),
             imdbRating = item.communityRating?.formatRating(),
             genres = item.genres,
-            released = item.premiereDate?.take(10)
+            released = item.premiereDate?.take(10),
+            // Nachos: the age rating (kids profiles) and IMDb id (age-rating lookup) with every title.
+            ageRating = item.officialRating?.takeIf { it.isNotBlank() },
+            imdbId = item.externalIds().imdb
         )
     }
 

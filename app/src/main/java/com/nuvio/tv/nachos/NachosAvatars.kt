@@ -32,6 +32,10 @@ object NachosAvatars {
 
     @Volatile private var owner: List<AvatarCatalogItem>? = null
 
+    private val mutableChanges = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** Goes up when the owner's pictures change, so open screens load them again. */
+    val changes: kotlinx.coroutines.flow.StateFlow<Int> = mutableChanges
+
     fun catalog(context: Context): List<AvatarCatalogItem> {
         val list = owner ?: read(context).also { owner = it }
         return list.ifEmpty { builtIn }
@@ -47,6 +51,7 @@ object NachosAvatars {
         if (prefs.getString(KEY, "") == text) return false
         prefs.edit().putString(KEY, text).apply()
         owner = items
+        mutableChanges.value = mutableChanges.value + 1
         return true
     }
 

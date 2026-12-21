@@ -64,6 +64,7 @@ internal object JellyfinTrickplay {
             if (info != null && preparing[owner] == key) {
                 infos[owner] = info
                 onReady()
+                prefetch(info, key) { preparing[owner] == key }
             }
         }
     }
@@ -87,7 +88,7 @@ internal object JellyfinTrickplay {
                 val tile = index / perTile
                 val within = index % perTile
                 val tileKey = "${info.itemId}|${info.width}|$tile"
-                val bytes = tiles.get(tileKey) ?: download(tileUrl(info, tile))?.also { tiles.put(tileKey, it) }
+                val bytes = tileBytes(info, tile)
                 if (bytes != null) {
                     val x = (within % info.cols) * info.thumbW
                     val y = (within / info.cols) * info.thumbH
@@ -112,6 +113,55 @@ internal object JellyfinTrickplay {
             }
         }
         return null
+    }
+
+    /** Tiles are kept on disk (the app's cache), so seeking finds them without the network. */
+    private val diskDir: java.io.File? by lazy {
+        System.getProperty("java.io.tmpdir")?.let { java.io.File(it, "trickplay") }?.takeIf { it.isDirectory || it.mkdirs() }
+    }
+
+    private fun tileFile(info: Info, tile: Int): java.io.File? =
+        diskDir?.let { java.io.File(it, "${info.itemId}_${info.width}_$tile.jpg") }
+
+    private fun tileBytes(info: Info, tile: Int): ByteArray? {
+        val tileKey = "${info.itemId}|${info.width}|$tile"
+        tiles.get(tileKey)?.let { return it }
+        val file = tileFile(info, tile)
+        val bytes = file?.takeIf { it.isFile && it.length() > 0 }?.let { runCatching { it.readBytes() }.getOrNull() }
+            ?: download(tileUrl(info, tile))?.also { b -> file?.let { f -> runCatching { f.writeBytes(b) } } }
+        bytes?.let { tiles.put(tileKey, it) }
+        return bytes
+    }
+
+    /**
+     * Nachos: as soon as the video starts, every tile is fetched in the background (one at a
+     * time, the first ones first), so the seek pictures are already there when the person seeks.
+     * Old tiles beyond about 150 MB are removed.
+     */
+    private fun prefetch(info: Info, key: String, stillWanted: () -> Boolean) {
+        val perTile = info.cols * info.rows
+        val tileCount = (info.count + perTile - 1) / perTile
+        Thread({
+            trimDisk()
+            for (tile in 0 until tileCount) {
+                if (!stillWanted()) return@Thread
+                val file = tileFile(info, tile) ?: return@Thread
+                if (file.isFile && file.length() > 0) continue
+                runCatching { download(tileUrl(info, tile))?.let { file.writeBytes(it) } }
+                    .onFailure { Log.d(TAG, "Prefetch stopped: ${it.javaClass.simpleName}"); return@Thread }
+            }
+        }, "TrickplayPrefetch").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+    }
+
+    private fun trimDisk() {
+        val dir = diskDir ?: return
+        val files = dir.listFiles()?.sortedBy { it.lastModified() } ?: return
+        var total = files.sumOf { it.length() }
+        for (f in files) {
+            if (total <= 150L * 1024 * 1024) break
+            total -= f.length()
+            f.delete()
+        }
     }
 
     private fun fetchInfo(base: String, itemId: String, token: String, mediaSourceId: String?): Info? {

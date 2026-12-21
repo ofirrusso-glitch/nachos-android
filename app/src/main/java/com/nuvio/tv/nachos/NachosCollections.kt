@@ -22,12 +22,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Nachos collections on Home: streaming services, genres, decades and awards. Each card opens
- * TMDB's titles for it in the app's language, narrowed to what's on the media server (see
- * TmdbCollectionSourceResolver). Added once per profile; a profile that removes one keeps it removed.
- *
- * TMDB numbers used: watch-provider ids (movies, US catalogue) and network ids (shows) of each
- * service, and TMDB's genre ids. Award cards use TMDB keywords found by name when they're added.
+ * Nachos collections on Home: streaming services, studios, genres, themes, awards and decades.
+ * Every card uses one artwork set made for these cards (Xperience's covers, listed in
+ * assets/nachos_collection_art.json) shown whole; a card without artwork there is not added.
+ * Each card opens TMDB's titles for it in the app's language, narrowed to what's on the media
+ * server (TmdbCollectionSourceResolver), with a Movies / Shows switch.
  */
 @Singleton
 class NachosCollections @Inject constructor(
@@ -38,61 +37,46 @@ class NachosCollections @Inject constructor(
 ) {
     private val prefs = context.getSharedPreferences("nachos_collections", Context.MODE_PRIVATE)
     private val lock = Mutex()
-    /** Pictures already on a card, so two cards never share one. */
-    private val usedArt = HashSet<String>()
 
     private val text get() = nachosLocalized(context)
     private fun s(id: Int) = text.getString(id)
-
-    /**
-     * A streaming service: TMDB watch-provider id (US catalogue), its own networks for shows (empty:
-     * shows by watch provider too) and the card's logo file in the artwork set (null: a picture card).
-     */
-    private data class Service(val name: String, val image: String?, val providerId: Int, val networkIds: List<Int>)
-
-    /** Artwork: the "Streaming Collections Logos" set, published for use in your own setups. */
-    private val artBase = "https://gooseofftheinternet.gitlab.io/streaming-collections-logos/images/"
-
-    private val services = listOf(
-        Service("Netflix", "netflix", 8, listOf(213)),
-        Service("Prime Video", "prime_video", 9, listOf(1024)),
-        Service("Disney+", "disney_plus", 337, listOf(2739)),
-        Service("HBO Max", "max", 1899, listOf(49, 3186)),
-        Service("Apple TV", "apple_tv", 350, listOf(2552)),
-        Service("Paramount+", "paramount_plus", 531, listOf(4330)),
-        Service("Hulu", "hulu", 15, listOf(453)),
-        Service("Peacock", "peacock", 386, listOf(3353)),
-        Service("Shudder", null, 99, emptyList()),
-        Service("Crunchyroll", null, 283, emptyList()),
-        Service("MGM+", null, 34, emptyList()),
-        Service("Discovery+", null, 520, emptyList())
-    )
 
     /** In the app's language: Hebrew or English. */
     private fun t(en: String, he: String): String =
         if (text.resources.configuration.locales[0].language.let { it == "iw" || it == "he" }) he else en
 
-    /** TMDB movie genre ids and show genre id (null: none of that kind), and the card's artwork. */
-    private data class Genre(val title: Int, val image: String, val movie: String?, val tv: Int?)
+    private data class Art(val cover: String, val backdrop: String?, val logo: String?)
 
-    private val genres = listOf(
-        Genre(R.string.nachos_genre_action, "action", "28", 10759),
-        Genre(R.string.nachos_genre_comedy, "comedy", "35", 35),
-        Genre(R.string.nachos_genre_drama, "drama", "18", 18),
-        Genre(R.string.nachos_genre_thriller, "thriller", "53", null),
-        Genre(R.string.nachos_genre_scifi_fantasy, "fantasy_sci_fi", "878|14", 10765),
-        Genre(R.string.nachos_genre_horror, "horror", "27", null),
-        Genre(R.string.nachos_genre_romance, "romance", "10749", null),
-        Genre(R.string.nachos_genre_crime, "crime", "80", 80),
-        Genre(R.string.nachos_genre_mystery, "mystery", "9648", 9648),
-        Genre(R.string.nachos_genre_adventure, "adventure", "12", 10759),
-        Genre(R.string.nachos_genre_animation, "animation", "16", 16),
-        Genre(R.string.nachos_genre_family, "family", "10751", 10751),
-        Genre(R.string.nachos_genre_documentary, "documentary", "99", 99),
-        Genre(R.string.nachos_genre_history, "history", "36", null),
-        Genre(R.string.nachos_genre_war, "war", "10752", 10768),
-        Genre(R.string.nachos_genre_reality, "reality_tv", null, 10764)
-    )
+    /** The artwork set: key ("streaming_services.netflix") → cover, wide picture and title logo. */
+    private val artwork: Map<String, Art> by lazy {
+        runCatching {
+            val json = org.json.JSONObject(context.assets.open("nachos_collection_art.json").bufferedReader().use { it.readText() })
+            json.keys().asSequence().associateWith { k ->
+                val o = json.getJSONObject(k)
+                Art(o.getString("cover"), o.optString("backdrop").ifBlank { null }, o.optString("logo").ifBlank { null })
+            }
+        }.getOrElse {
+            Log.w(TAG, "Artwork list not read: ${it.javaClass.simpleName}")
+            emptyMap()
+        }
+    }
+
+    /** A card with its artwork; null (left out) when the set has no artwork for it or it has no rows. */
+    private fun card(art: String, id: String, title: String, sources: List<CollectionSource>): CollectionFolder? {
+        val a = artwork[art] ?: return null
+        if (sources.isEmpty()) return null
+        return CollectionFolder(
+            id = "$ID_PREFIX$id",
+            title = title,
+            coverImageUrl = a.cover,
+            heroBackdropUrl = a.backdrop,
+            titleLogoUrl = a.logo,
+            tileShape = PosterShape.LANDSCAPE,
+            hideTitle = true,
+            focusGifEnabled = false,
+            sources = sources
+        )
+    }
 
     private val ownerFile get() = java.io.File(context.filesDir, "nachos_owner_collections.json")
 
@@ -147,11 +131,15 @@ class NachosCollections @Inject constructor(
         val current = runCatching { store.getCurrentCollections() }.getOrNull()?.filterNot { it.id.startsWith(ID_PREFIX) }
             ?: return@withLock
         val mine = owner ?: run {
-            usedArt.clear()
             val awards = runCatching { awardsCollection() }.getOrNull()
-            val studios = runCatching { studiosCollection() }.getOrNull()
-            val themes = runCatching { themesCollection() }.getOrNull()
-            listOfNotNull(servicesCollection(), studios, genresCollection(), themes, awards, decadesCollection())
+            listOfNotNull(
+                runCatching { servicesCollection() }.getOrNull(),
+                runCatching { studiosCollection() }.getOrNull(),
+                runCatching { genresCollection() }.getOrNull(),
+                runCatching { themesCollection() }.getOrNull(),
+                awards,
+                runCatching { decadesCollection() }.getOrNull()
+            ).filter { it.folders.isNotEmpty() }
         }
         runCatching { store.setCollections(current + mine) }
             .onSuccess { prefs.edit().putString(key, if (owner == null) builtIn else token).apply() }
@@ -165,47 +153,17 @@ class NachosCollections @Inject constructor(
         sort: TmdbCollectionSort = TmdbCollectionSort.POPULAR_DESC
     ) = TmdbCollectionSource(TmdbCollectionSourceType.DISCOVER, title, null, media, sort.value, filters)
 
-    private fun folder(id: String, title: String, tint: Long, sources: List<CollectionSource>, art: String? = null) = CollectionFolder(
-        id = "$ID_PREFIX$id",
-        title = title,
-        tileShape = PosterShape.LANDSCAPE,
-        textCardTint = tint,
-        // The card's artwork (and the picture at the top while the card is highlighted).
-        heroBackdropUrl = art,
-        sources = sources
-    )
-
-    /** A card that is a finished picture (logo or genre artwork with its name on it). */
-    private fun imageFolder(id: String, title: String, image: String, sources: List<CollectionSource>) = CollectionFolder(
-        id = "$ID_PREFIX$id",
-        title = title,
-        coverImageUrl = image,
-        tileShape = PosterShape.LANDSCAPE,
-        hideTitle = true,
-        sources = sources
-    )
-
-    private val movies get() = s(R.string.nachos_tab_movies)
-    private val shows get() = s(R.string.nachos_tab_shows)
-
-    /** A wide picture for a card: the backdrop of the most popular well-known film that fits. */
-    private suspend fun art(params: Map<String, String>, skip: Set<String>): String? = runCatching {
-        tmdbApi.nachosList("discover/movie", params + mapOf(
-            "api_key" to NachosKeys.tmdb, "sort_by" to "popularity.desc", "vote_count.gte" to "800", "include_adult" to "false"
-        )).body()?.results.orEmpty()
-            .mapNotNull { it.backdropPath }
-            .firstOrNull { it !in skip }
-    }.getOrNull()?.also { (skip as? MutableSet<String>)?.add(it) }?.let { "https://image.tmdb.org/t/p/w780$it" }
-
-    private fun collection(id: String, title: Int, folders: List<CollectionFolder>) = Collection(
+    private fun collection(id: String, title: Int, folders: List<CollectionFolder?>) = Collection(
         id = "$ID_PREFIX$id",
         title = s(title),
         // Rows like Home, with a Movies / Shows switch at the top (FolderDetailViewModel).
         viewMode = FolderViewMode.FOLLOW_LAYOUT,
         showAllTab = false,
-        folders = folders
+        folders = folders.filterNotNull()
     )
 
+    private val movies get() = s(R.string.nachos_tab_movies)
+    private val shows get() = s(R.string.nachos_tab_shows)
     private val today get() = java.time.LocalDate.now().toString()
     private val m = TmdbCollectionMediaType.MOVIE
     private val tv = TmdbCollectionMediaType.TV
@@ -229,64 +187,78 @@ class NachosCollections @Inject constructor(
         }
     }
 
+    /** A TMDB company id by its exact name ("Netflix"), looked up now so no numbers are guessed. */
+    private suspend fun company(vararg names: String): String? {
+        val ids = names.mapNotNull { name ->
+            runCatching { resolver.searchCompanies(name) }.getOrDefault(emptyList())
+                .firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
+        }.distinct()
+        return ids.takeIf { it.isNotEmpty() }?.joinToString("|")
+    }
+
     /**
-     * Each service: Movies and Shows, each with its Top 10 (Netflix: Netflix's own weekly Top 10;
-     * the others: TMDB's most popular this week), the kids' Top 10, the latest, the top rated and
-     * everything popular; shows also as the service's originals.
+     * A streaming service: TMDB watch-provider id (US catalogue), its own networks for shows (empty:
+     * shows by watch provider too), the TMDB company names of its own films, and its artwork key.
+     */
+    private data class Service(val name: String, val art: String, val providerId: Int, val networkIds: List<Int>, val studios: List<String>)
+
+    private val services = listOf(
+        Service("Netflix", "netflix", 8, listOf(213), listOf("Netflix")),
+        Service("Prime Video", "prime_video", 9, listOf(1024), listOf("Amazon MGM Studios", "Amazon Studios")),
+        Service("Disney+", "disney_plus", 337, listOf(2739), emptyList()),
+        Service("HBO Max", "hbo_max", 1899, listOf(49, 3186), listOf("HBO Films")),
+        Service("Apple TV+", "apple_tv_plus", 350, listOf(2552), listOf("Apple Studios", "Apple Original Films")),
+        Service("Paramount+", "paramount_plus", 531, listOf(4330), emptyList()),
+        Service("Hulu", "hulu", 15, listOf(453), listOf("Hulu Originals")),
+        Service("Peacock", "peacock", 386, listOf(3353), emptyList()),
+        Service("Shudder", "shudder", 99, emptyList(), emptyList()),
+        Service("Crunchyroll", "crunchyroll", 283, emptyList(), emptyList()),
+        Service("MGM+", "mgm_plus", 34, emptyList(), emptyList()),
+        Service("Discovery+", "discovery_plus", 520, emptyList(), emptyList())
+    )
+
+    /**
+     * Each service. Movies: Top 10 (Netflix: Netflix's own weekly Top 10; the others: TMDB's most
+     * popular this week), the service's own films, kids' Top 10, latest, top rated. Shows: Top 10,
+     * kids' Top 10, latest, top rated and its originals.
      */
     private suspend fun servicesCollection(): Collection {
-        val netflixKids = if (!NachosMdbList.enabled) null else
-            mdbRow(s(R.string.nachos_row_kids_top10_movies), "movie", "netflix kids top 10", listOf("netflix", "kids")) to
-                mdbRow(s(R.string.nachos_row_kids_top10_shows), "show", "netflix kids top 10", listOf("netflix", "kids"))
         val folders = services.map { svc ->
             val movieF = TmdbCollectionFilters(withWatchProviders = svc.providerId.toString(), watchRegion = "US")
             val showF = if (svc.networkIds.isNotEmpty()) TmdbCollectionFilters(withNetworks = svc.networkIds.joinToString("|")) else movieF
-            val chart = if (svc.image == "netflix") "netflix" else null
-            val rows = listOf(
+            val chart = if (svc.art == "netflix") "netflix" else null
+            val own = svc.studios.takeIf { it.isNotEmpty() }?.let { company(*it.toTypedArray()) }
+            val ownMovies = if (own != null)
+                discover(t("${svc.name} original movies", "סרטי מקור של ${svc.name}"), m, TmdbCollectionFilters(withCompanies = own))
+            else discover(t("Popular on ${svc.name}", "פופולרי ב־${svc.name}"), m, movieF)
+            card("streaming_services.${svc.art}", "svc_${svc.providerId}", svc.name, listOf(
                 discover(s(R.string.nachos_row_top10_movies), m, movieF).copy(top = chart, limit = 10),
-                (if (chart != null) netflixKids?.first?.copy(limit = 10) else null)
-                    ?: discover(s(R.string.nachos_row_kids_top10_movies), m, movieF.copy(withGenres = "10751")).copy(limit = 10),
+                ownMovies,
+                discover(s(R.string.nachos_row_kids_top10_movies), m, movieF.copy(withGenres = "10751")).copy(limit = 10),
                 discover(s(R.string.nachos_row_latest_movies), m, movieF.copy(releaseDateLte = today, voteCountGte = 10), TmdbCollectionSort.RELEASE_DATE_DESC),
                 discover(s(R.string.nachos_row_toprated_movies), m, movieF.copy(voteCountGte = 300), TmdbCollectionSort.VOTE_AVERAGE_DESC),
-                discover(movies, m, movieF),
                 discover(s(R.string.nachos_row_top10_shows), tv, showF).copy(top = chart, limit = 10),
-                (if (chart != null) netflixKids?.second?.copy(limit = 10) else null)
-                    ?: discover(s(R.string.nachos_row_kids_top10_shows), tv, showF.copy(withGenres = "10762|16")).copy(limit = 10),
+                discover(s(R.string.nachos_row_kids_top10_shows), tv, showF.copy(withGenres = "10762|16")).copy(limit = 10),
                 discover(s(R.string.nachos_row_latest_shows), tv, showF.copy(releaseDateLte = today), TmdbCollectionSort.FIRST_AIR_DATE_DESC),
                 discover(s(R.string.nachos_row_toprated_shows), tv, showF.copy(voteCountGte = 150), TmdbCollectionSort.VOTE_AVERAGE_DESC),
                 discover(s(R.string.nachos_row_originals), tv, showF)
-            )
-            if (svc.image != null) imageFolder("svc_${svc.providerId}", svc.name, "${artBase}streaming_services/${svc.image}.jpg", rows)
-            else folder("svc_${svc.providerId}", svc.name, 0xFF1C1C22, rows,
-                art = art(mapOf("with_watch_providers" to svc.providerId.toString(), "watch_region" to "US"), usedArt))
-        } + israeliFolder()
+            ))
+        }
         return collection("services", R.string.nachos_collection_services, folders)
     }
 
-    /**
-     * Israeli TV: the Israel TV add-on's own rows (Kan 11, Reshet 13, Kan Kids, Kan Archive), whose
-     * episodes it plays itself; TMDB's Israeli titles on the server follow.
-     */
-    private fun israeliFolder(): CollectionFolder {
-        val israel = listOf("iltv_kan11", "iltv_reshet13", "iltv_kankids", "iltv_kanarchive").map { id ->
-            com.nuvio.tv.domain.model.AddonCatalogCollectionSource(addonId = ISRAEL_TV_ID, type = "series", catalogId = id)
-        }
-        return folder("svc_israel", s(R.string.nachos_collection_israeli), 0xFF0038B8, israel +
-            standardRows(TmdbCollectionFilters(withOriginCountry = "IL"), TmdbCollectionFilters(withOriginCountry = "IL")))
-    }
-
-    /** Studios by their TMDB company ids; each card's picture is the studio's most popular film. */
+    /** Studios by their TMDB company ids. */
     private suspend fun studiosCollection(): Collection {
-        data class Studio(val id: String, val name: String, val companies: String, val shows: Boolean = true)
+        data class Studio(val art: String, val name: String, val companies: String, val shows: Boolean = true)
         val studios = listOf(
             Studio("marvel", "Marvel", "420"),
             Studio("dc", "DC", "9993|128064|184898"),
             Studio("a24", "A24", "41077"),
             Studio("pixar", "Pixar", "3"),
-            Studio("disney_animation", t("Disney Animation", "אנימציה של דיסני"), "6125", shows = false),
+            Studio("disney_animated", t("Disney Animation", "אנימציה של דיסני"), "6125", shows = false),
             Studio("ghibli", t("Studio Ghibli", "סטודיו ג׳יבלי"), "10342", shows = false),
             Studio("lucasfilm", "Lucasfilm", "1"),
-            Studio("warner", "Warner Bros.", "174"),
+            Studio("warner_bros", "Warner Bros.", "174"),
             Studio("blumhouse", "Blumhouse", "3172"),
             Studio("universal", "Universal", "33"),
             Studio("sony", "Sony Pictures", "34|5"),
@@ -295,41 +267,48 @@ class NachosCollections @Inject constructor(
         val mcu = mdbRow(t("Marvel Cinematic Universe", "היקום הקולנועי של מארוול"), "movie", "marvel cinematic universe", listOf("marvel cinematic universe"))
         val folders = studios.map { st ->
             val f = TmdbCollectionFilters(withCompanies = st.companies)
-            val extra = if (st.id == "marvel") listOfNotNull(mcu) else emptyList()
-            folder("studio_${st.id}", st.name, 0xFF1C1C22, extra + standardRows(f, if (st.shows) f else null),
-                art = art(mapOf("with_companies" to st.companies), usedArt))
+            val extra = if (st.art == "marvel") listOfNotNull(mcu) else emptyList()
+            card("studios.${st.art}", "studio_${st.art}", st.name, extra + standardRows(f, if (st.shows) f else null))
         }
         return collection("studios", R.string.nachos_collection_studios, folders)
     }
 
-    /** Genre cards: the artwork with the genre's name written on it in the app's language. */
+    /** Genres by TMDB genre ids (or language / keywords where TMDB has no such genre). */
     private suspend fun genresCollection(): Collection {
-        val base = genres.map { g ->
-            folder("genre_${g.image}", s(g.title), 0xFF1C1C22, art = "${artBase}genres/${g.image}.png", sources = standardRows(
-                g.movie?.let { TmdbCollectionFilters(withGenres = it, voteCountGte = 50) },
-                g.tv?.let { TmdbCollectionFilters(withGenres = it.toString(), voteCountGte = 20) }
-            ))
-        }
-        data class Extra(val id: String, val title: String, val movie: TmdbCollectionFilters?, val show: TmdbCollectionFilters?)
-        val extras = mutableListOf(
-            Extra("romcom", t("Romantic comedy", "קומדיה רומנטית"), TmdbCollectionFilters(withGenres = "10749,35", voteCountGte = 50), null),
-            Extra("western", t("Westerns", "מערבונים"), TmdbCollectionFilters(withGenres = "37", voteCountGte = 30), TmdbCollectionFilters(withGenres = "37")),
-            Extra("music", t("Musicals & music", "מחזות זמר ומוזיקה"), TmdbCollectionFilters(withGenres = "10402", voteCountGte = 30), null),
-            Extra("anime", t("Anime", "אנימה"), TmdbCollectionFilters(withGenres = "16", withOriginalLanguage = "ja", voteCountGte = 30),
-                TmdbCollectionFilters(withGenres = "16", withOriginalLanguage = "ja")),
-            Extra("kdrama", t("K-Drama", "דרמה קוריאנית"), null, TmdbCollectionFilters(withGenres = "18", withOriginalLanguage = "ko")),
-            Extra("bollywood", t("Bollywood", "בוליווד"), TmdbCollectionFilters(withOriginalLanguage = "hi", voteCountGte = 30),
-                TmdbCollectionFilters(withOriginalLanguage = "hi"))
+        data class G(val art: String, val title: String, val movie: TmdbCollectionFilters?, val show: TmdbCollectionFilters?)
+        fun g(id: String) = TmdbCollectionFilters(withGenres = id, voteCountGte = 50)
+        fun gs(id: String) = TmdbCollectionFilters(withGenres = id, voteCountGte = 20)
+        val sport = keyword("sport")
+        val spy = keyword("spy")
+        val list = listOf(
+            G("action", s(R.string.nachos_genre_action), g("28"), gs("10759")),
+            G("comedy", s(R.string.nachos_genre_comedy), g("35"), gs("35")),
+            G("drama", s(R.string.nachos_genre_drama), g("18"), gs("18")),
+            G("sci_fi", s(R.string.nachos_genre_scifi), g("878"), gs("10765")),
+            G("horror", s(R.string.nachos_genre_horror), g("27"), null),
+            G("crime", s(R.string.nachos_genre_crime), g("80"), gs("80")),
+            G("fantasy", s(R.string.nachos_genre_fantasy), g("14"), gs("10765")),
+            G("mystery", s(R.string.nachos_genre_mystery), g("9648"), gs("9648")),
+            G("romance", s(R.string.nachos_genre_romance), g("10749"), null),
+            G("thrillers", s(R.string.nachos_genre_thriller), g("53"), null),
+            G("documentaries", s(R.string.nachos_genre_documentary), g("99"), gs("99")),
+            G("animated", s(R.string.nachos_genre_animation), g("16"), gs("16")),
+            G("bollywood", t("Bollywood", "בוליווד"), TmdbCollectionFilters(withOriginalLanguage = "hi", voteCountGte = 30), TmdbCollectionFilters(withOriginalLanguage = "hi")),
+            G("westerns", t("Westerns", "מערבונים"), g("37"), gs("37")),
+            G("sports", t("Sports", "ספורט"), sport?.let { TmdbCollectionFilters(withKeywords = it) }, sport?.let { TmdbCollectionFilters(withKeywords = it) }),
+            G("musicals", t("Musicals", "מחזות זמר"), g("10402"), null),
+            G("k_drama", t("K-Drama", "דרמה קוריאנית"), null, TmdbCollectionFilters(withGenres = "18", withOriginalLanguage = "ko")),
+            G("anime", t("Anime", "אנימה"), TmdbCollectionFilters(withGenres = "16", withOriginalLanguage = "ja", voteCountGte = 30), TmdbCollectionFilters(withGenres = "16", withOriginalLanguage = "ja")),
+            G("spy", t("Spy thrillers", "ריגול"), spy?.let { TmdbCollectionFilters(withKeywords = it) }, spy?.let { TmdbCollectionFilters(withKeywords = it) }),
+            G("war", s(R.string.nachos_genre_war), g("10752"), gs("10768")),
+            G("adventure", s(R.string.nachos_genre_adventure), g("12"), gs("10759")),
+            G("family", s(R.string.nachos_genre_family), g("10751"), gs("10751")),
+            G("history", s(R.string.nachos_genre_history), g("36"), null),
+            G("romantic_comedy", t("Romantic comedy", "קומדיה רומנטית"), TmdbCollectionFilters(withGenres = "10749,35", voteCountGte = 50), null)
         )
-        // Genres TMDB doesn't have, through its keywords (looked up by name, so no numbers are guessed).
-        keyword("sport")?.let { extras += Extra("sports", t("Sports", "ספורט"), TmdbCollectionFilters(withKeywords = it), TmdbCollectionFilters(withKeywords = it)) }
-        keyword("spy")?.let { extras += Extra("spy", t("Spy thrillers", "ריגול"), TmdbCollectionFilters(withKeywords = it), TmdbCollectionFilters(withKeywords = it)) }
-        val more = extras.map { e ->
-            val params = (e.movie ?: e.show)!!.let { f -> listOfNotNull(f.withGenres?.let { "with_genres" to it }, f.withOriginalLanguage?.let { "with_original_language" to it },
-                f.withKeywords?.let { "with_keywords" to it }).toMap() }
-            folder("genre_${e.id}", e.title, 0xFF1C1C22, standardRows(e.movie, e.show), art = art(params, usedArt))
-        }
-        return collection("genres", R.string.nachos_collection_genres, base + more)
+        return collection("genres", R.string.nachos_collection_genres, list.map { x ->
+            card("genres.${x.art}", "genre_${x.art}", x.title, standardRows(x.movie, x.show))
+        })
     }
 
     /** A row from a public MDBList list found by name (null without a key or a matching list). */
@@ -345,103 +324,79 @@ class NachosCollections @Inject constructor(
             ?: found.entries.firstOrNull { it.value.startsWith(name, true) })?.key?.toString()
     }
 
-    /** Themes: TMDB keywords found by name; a theme with no keyword is left out. */
+    /** Themes: TMDB keywords found by name (curated MDBList lists for the two TMDB can't tell). */
     private suspend fun themesCollection(): Collection {
-        data class Theme(val id: String, val title: String, val keyword: String, val shows: Boolean = true)
+        data class Theme(val art: String, val title: String, val keyword: String?, val shows: Boolean = true, val list: Pair<String, List<String>>? = null)
         val themes = listOf(
-            Theme("twist", t("Plot twists", "טוויסטים בעלילה"), "plot twist", shows = false),
-            Theme("mind", t("Mind-bending", "מותחנים פסיכולוגיים"), "psychological thriller"),
-            Theme("heist", t("Heist", "שוד"), "heist"),
-            Theme("time_travel", t("Time travel", "מסע בזמן"), "time travel"),
-            Theme("superhero", t("Superheroes", "גיבורי על"), "superhero"),
-            Theme("zombie", t("Zombies", "זומבים"), "zombie"),
-            Theme("apocalypse", t("Apocalypse", "אפוקליפסה"), "post-apocalyptic future"),
-            Theme("serial_killer", t("Serial killers", "רוצחים סדרתיים"), "serial killer"),
-            Theme("whodunit", t("Whodunit", "מי עשה את זה"), "whodunit"),
-            Theme("time_loop", t("Time loop", "לולאת זמן"), "time loop", shows = false),
-            Theme("space", t("Outer space", "החלל"), "outer space"),
-            Theme("true_crime", t("True crime", "פשע אמיתי"), "true crime")
+            Theme("themed_curated.mindfuck_movies", t("Mind-bending", "מסובבי מוח"), "psychological thriller", false, "mindfuck movies" to listOf("mindf")),
+            Theme("themed_curated.plot_twists", t("Plot twists", "טוויסטים בעלילה"), "plot twist", false, "plot twist movies" to listOf("twist")),
+            Theme("themed_curated.heist_movies", t("Heist", "שוד"), "heist"),
+            Theme("themed_curated.time_travel", t("Time travel", "מסע בזמן"), "time travel"),
+            Theme("themed_curated.superhero", t("Superheroes", "גיבורי על"), "superhero"),
+            Theme("themed_curated.zombies", t("Zombies", "זומבים"), "zombie"),
+            Theme("moods_themes.apocalypse", t("Apocalypse", "אפוקליפסה"), "post-apocalyptic future"),
+            Theme("themed_curated.serial_killer", t("Serial killers", "רוצחים סדרתיים"), "serial killer"),
+            Theme("moods_themes.whodunnit", t("Whodunit", "מי עשה את זה"), "whodunit"),
+            Theme("themed_curated.time_loop", t("Time loop", "לולאת זמן"), "time loop", shows = false),
+            Theme("themed_curated.outer_space", t("Outer space", "החלל"), "outer space"),
+            Theme("themed_curated.true_crime", t("True crime", "פשע אמיתי"), "true crime")
         )
-        val fromLists = if (!NachosMdbList.enabled) emptyList() else listOfNotNull(
-            mdbRow(t("Mind-bending", "מסובבי מוח"), "movie", "mindfuck movies", listOf("mindf")),
-            mdbRow(t("Plot twists", "טוויסטים בעלילה"), "movie", "plot twist movies", listOf("twist"))
-        ).map { row ->
-            folder("theme_list_${row.mdbList}", row.title, 0xFF1C1C22, listOf(row), art = art(emptyMap(), usedArt))
-        }
-        val folders = fromLists + themes.mapNotNull { th ->
-            if (fromLists.isNotEmpty() && th.id in setOf("twist", "mind")) return@mapNotNull null
-            val k = keyword(th.keyword) ?: return@mapNotNull null
-            val f = TmdbCollectionFilters(withKeywords = k)
-            folder("theme_${th.id}", th.title, 0xFF1C1C22, standardRows(f, if (th.shows) f else null, latest = false),
-                art = art(mapOf("with_keywords" to k), usedArt))
+        val folders = themes.map { th ->
+            val listRow = th.list?.let { (q, words) -> mdbRow(th.title, "movie", q, words) }
+            val k = th.keyword?.let { keyword(it) }
+            val rows = listOfNotNull(listRow) + (k?.let { kw ->
+                val f = TmdbCollectionFilters(withKeywords = kw)
+                standardRows(f, if (th.shows) f else null, latest = false)
+            } ?: emptyList())
+            card(th.art, "theme_${th.art.substringAfter('.')}", th.title, rows)
         } + listOf(
-            folder("theme_modern_horror", t("Modern horror", "אימה מודרנית"), 0xFF1C1C22, listOf(
+            card("themed_curated.modern_horror", "theme_modern_horror", t("Modern horror", "אימה מודרנית"), listOf(
                 discover(movies, m, TmdbCollectionFilters(withGenres = "27", releaseDateGte = "2010-01-01", voteCountGte = 500)),
                 discover(s(R.string.nachos_row_toprated_movies), m, TmdbCollectionFilters(withGenres = "27", releaseDateGte = "2010-01-01", voteCountGte = 500), TmdbCollectionSort.VOTE_AVERAGE_DESC)
-            ), art = art(mapOf("with_genres" to "27", "primary_release_date.gte" to "2010-01-01"), usedArt)),
-            folder("theme_horror_classics", t("Horror classics", "קלאסיקות אימה"), 0xFF1C1C22, listOf(
+            )),
+            card("themed_curated.horror_classics", "theme_horror_classics", t("Horror classics", "קלאסיקות אימה"), listOf(
                 discover(movies, m, TmdbCollectionFilters(withGenres = "27", releaseDateLte = "1989-12-31", voteCountGte = 300), TmdbCollectionSort.VOTE_COUNT_DESC),
                 discover(s(R.string.nachos_row_toprated_movies), m, TmdbCollectionFilters(withGenres = "27", releaseDateLte = "1989-12-31", voteCountGte = 300), TmdbCollectionSort.VOTE_AVERAGE_DESC)
-            ), art = art(mapOf("with_genres" to "27", "primary_release_date.lte" to "1989-12-31"), usedArt))
+            ))
         )
         return collection("themes", R.string.nachos_collection_themes, folders)
     }
 
-    /** The wide picture of one well-known title (for the award cards). */
-    private suspend fun backdropOf(kind: String, id: Int): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        runCatching {
-            val c = java.net.URL("https://api.themoviedb.org/3/$kind/$id?api_key=${java.net.URLEncoder.encode(NachosKeys.tmdb, "UTF-8")}").openConnection() as java.net.HttpURLConnection
-            try {
-                c.connectTimeout = 6_000
-                c.readTimeout = 8_000
-                if (c.responseCode != 200) null
-                else org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("backdrop_path")
-                    .takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w780$it" }
-            } finally { c.disconnect() }
-        }.getOrNull()
-    }
-
     /** Decades: popular and top rated of each, movies and shows. */
-    private suspend fun decadesCollection(): Collection {
-        val decades = listOf(2020, 2010, 2000, 1990, 1980, 1970, 1960)
-        val folders = decades.map { start ->
+    private fun decadesCollection(): Collection {
+        val folders = listOf(2020, 2010, 2000, 1990, 1980, 1970, 1960).map { start ->
             val f = TmdbCollectionFilters(releaseDateGte = "$start-01-01", releaseDateLte = "${start + 9}-12-31", voteCountGte = 100)
-            folder("decade_$start", text.getString(R.string.nachos_decade, start), 0xFF1C1C22,
-                art = art(mapOf("primary_release_date.gte" to "$start-01-01", "primary_release_date.lte" to "${start + 9}-12-31"), usedArt),
-                sources = listOf(
-                    discover(movies, m, f, TmdbCollectionSort.VOTE_COUNT_DESC),
-                    discover(s(R.string.nachos_row_toprated_movies), m, f.copy(voteCountGte = 300), TmdbCollectionSort.VOTE_AVERAGE_DESC),
-                    discover(shows, tv, f.copy(voteCountGte = 50), TmdbCollectionSort.VOTE_COUNT_DESC),
-                    discover(s(R.string.nachos_row_toprated_shows), tv, f.copy(voteCountGte = 100), TmdbCollectionSort.VOTE_AVERAGE_DESC)
-                ))
-        } + folder("decade_1950", t("1950s & before", "שנות ה־50 ולפני"), 0xFF1C1C22,
-            art = art(mapOf("primary_release_date.lte" to "1959-12-31"), usedArt), sources = listOf(
-                discover(movies, m, TmdbCollectionFilters(releaseDateLte = "1959-12-31", voteCountGte = 100), TmdbCollectionSort.VOTE_COUNT_DESC),
-                discover(s(R.string.nachos_row_toprated_movies), m, TmdbCollectionFilters(releaseDateLte = "1959-12-31", voteCountGte = 300), TmdbCollectionSort.VOTE_AVERAGE_DESC)
+            card("by_decade.${start}s", "decade_$start", text.getString(R.string.nachos_decade, start), listOf(
+                discover(movies, m, f, TmdbCollectionSort.VOTE_COUNT_DESC),
+                discover(s(R.string.nachos_row_toprated_movies), m, f.copy(voteCountGte = 300), TmdbCollectionSort.VOTE_AVERAGE_DESC),
+                discover(shows, tv, f.copy(voteCountGte = 50), TmdbCollectionSort.VOTE_COUNT_DESC),
+                discover(s(R.string.nachos_row_toprated_shows), tv, f.copy(voteCountGte = 100), TmdbCollectionSort.VOTE_AVERAGE_DESC)
             ))
+        } + card("by_decade.1950s_and_before", "decade_1950", t("1950s & before", "שנות ה־50 ולפני"), listOf(
+            discover(movies, m, TmdbCollectionFilters(releaseDateLte = "1959-12-31", voteCountGte = 100), TmdbCollectionSort.VOTE_COUNT_DESC),
+            discover(s(R.string.nachos_row_toprated_movies), m, TmdbCollectionFilters(releaseDateLte = "1959-12-31", voteCountGte = 300), TmdbCollectionSort.VOTE_AVERAGE_DESC)
+        ))
         return collection("decades", R.string.nachos_collection_decades, folders)
     }
 
     /**
-     * Awards: TMDB keywords whose names match each award (looked up by name now, so no numbers are
-     * guessed), plus "Critically acclaimed" from TMDB's ratings. Awards with no matching keyword are left out.
+     * Awards. With the owner's MDBList key: the winners of each category from public lists (each
+     * list is narrowed to the server as a whole). Otherwise TMDB keywords whose names match the award.
      */
     private suspend fun awardsCollection(): Collection {
-        // Each card's picture: a famous winner (The Godfather, La La Land, Pulp Fiction, Breaking Bad…).
-        data class Award(val id: String, val title: String, val queries: List<String>, val mustHave: List<String>, val artKind: String, val artId: Int, val shows: Boolean)
+        data class Award(val art: String, val title: String, val queries: List<String>, val mustHave: List<String>, val shows: Boolean)
         val awards = listOf(
-            Award("oscar", s(R.string.nachos_award_oscar), listOf("oscar", "academy award"), listOf("oscar", "academy award"), "movie", 238, false),
-            Award("globe", s(R.string.nachos_award_globe), listOf("golden globe"), listOf("golden globe"), "movie", 313369, true),
-            Award("cannes", s(R.string.nachos_award_cannes), listOf("palme d'or", "cannes"), listOf("palme", "cannes"), "movie", 680, false),
-            Award("bafta", "BAFTA", listOf("bafta"), listOf("bafta"), "movie", 120467, false),
-            Award("emmy", s(R.string.nachos_award_emmy), listOf("emmy"), listOf("emmy"), "tv", 1396, true),
-            Award("venice", t("Venice Film Festival", "פסטיבל ונציה"), listOf("golden lion", "venice film festival"), listOf("golden lion", "venice"), "movie", 504608, false),
-            Award("berlin", t("Berlinale", "פסטיבל ברלין"), listOf("golden bear", "berlin international film festival"), listOf("golden bear", "berlin"), "movie", 77338, false),
-            Award("sundance", t("Sundance", "סאנדנס"), listOf("sundance"), listOf("sundance"), "movie", 244786, false)
+            Award("academy", s(R.string.nachos_award_oscar), listOf("oscar", "academy award"), listOf("oscar", "academy award"), false),
+            Award("golden_globes", s(R.string.nachos_award_globe), listOf("golden globe"), listOf("golden globe"), true),
+            Award("cannes", s(R.string.nachos_award_cannes), listOf("palme d'or", "cannes"), listOf("palme", "cannes"), false),
+            Award("bafta", "BAFTA", listOf("bafta"), listOf("bafta"), false),
+            Award("emmy", s(R.string.nachos_award_emmy), listOf("emmy"), listOf("emmy"), true),
+            Award("venice", t("Venice Film Festival", "פסטיבל ונציה"), listOf("golden lion", "venice film festival"), listOf("golden lion", "venice"), false),
+            Award("berlin", t("Berlinale", "פסטיבל ברלין"), listOf("golden bear", "berlin international film festival"), listOf("golden bear", "berlin"), false),
+            Award("sundance", t("Sundance", "סאנדנס"), listOf("sundance"), listOf("sundance"), false)
         )
-        // With an MDBList key: the winners of each category, from public lists.
         val lists: Map<String, List<TmdbCollectionSource>> = if (!NachosMdbList.enabled) emptyMap() else mapOf(
-            "oscar" to listOfNotNull(
+            "academy" to listOfNotNull(
                 mdbRow(t("Best Picture winners", "זוכי הסרט הטוב ביותר"), "movie", "oscar best picture winners", listOf("best picture", "winner")),
                 mdbRow(t("Best Picture nominees", "מועמדי הסרט הטוב ביותר"), "movie", "oscar best picture nominees", listOf("best picture", "nomin")),
                 mdbRow(t("Best Director", "הבימוי הטוב ביותר"), "movie", "oscar best director", listOf("oscar", "director")),
@@ -456,7 +411,7 @@ class NachosCollections @Inject constructor(
                 mdbRow(t("Best Cinematography", "הצילום הטוב ביותר"), "movie", "oscar best cinematography", listOf("oscar", "cinematography")),
                 mdbRow(t("Best Visual Effects", "האפקטים החזותיים הטובים ביותר"), "movie", "oscar best visual effects", listOf("oscar", "visual effects"))
             ),
-            "globe" to listOfNotNull(
+            "golden_globes" to listOfNotNull(
                 mdbRow(t("Best Picture – Drama", "הסרט הטוב ביותר – דרמה"), "movie", "golden globe best motion picture drama", listOf("golden globe", "drama")),
                 mdbRow(t("Best Picture – Musical or Comedy", "הסרט הטוב ביותר – קומדיה או מחזמר"), "movie", "golden globe best motion picture musical comedy", listOf("golden globe", "comedy")),
                 mdbRow(t("Best TV Drama", "סדרת הדרמה הטובה ביותר"), "show", "golden globe best television series drama", listOf("golden globe", "drama")),
@@ -472,23 +427,16 @@ class NachosCollections @Inject constructor(
             "berlin" to listOfNotNull(mdbRow(t("Golden Bear winners", "זוכי דב הזהב"), "movie", "golden bear winners", listOf("golden bear"))),
             "sundance" to listOfNotNull(mdbRow(t("Grand Jury Prize", "פרס חבר השופטים"), "movie", "sundance grand jury prize", listOf("sundance")))
         )
-        val folders = awards.mapNotNull { a ->
-            lists[a.id]?.takeIf { it.isNotEmpty() }?.let { rows ->
-                return@mapNotNull folder("award_${a.id}", a.title, 0xFF1C1C22,
-                    art = backdropOf(a.artKind, a.artId) ?: art(emptyMap(), usedArt), sources = rows)
+        val folders = awards.map { a ->
+            val rows = lists[a.art]?.takeIf { it.isNotEmpty() } ?: run {
+                val ids = a.queries.flatMap { q -> runCatching { resolver.searchKeywords(q) }.getOrDefault(emptyMap()).entries }
+                    .filter { (_, name) -> a.mustHave.any { name.contains(it, ignoreCase = true) } }
+                    .map { it.key }.distinct().take(6)
+                if (ids.isEmpty()) emptyList()
+                else TmdbCollectionFilters(withKeywords = ids.joinToString("|")).let { f -> standardRows(f, if (a.shows) f else null, latest = false) }
             }
-            val ids = a.queries.flatMap { q -> runCatching { resolver.searchKeywords(q) }.getOrDefault(emptyMap()).entries }
-                .filter { (_, name) -> a.mustHave.any { name.contains(it, ignoreCase = true) } }
-                .map { it.key }.distinct().take(6)
-            if (ids.isEmpty()) return@mapNotNull null
-            val f = TmdbCollectionFilters(withKeywords = ids.joinToString("|"))
-            folder("award_${a.id}", a.title, 0xFF1C1C22,
-                art = backdropOf(a.artKind, a.artId) ?: art(mapOf("with_keywords" to ids.joinToString("|")), usedArt),
-                sources = standardRows(f, if (a.shows) f else null, latest = false))
-        } + folder("award_acclaimed", s(R.string.nachos_award_acclaimed), 0xFF1C1C22, art = backdropOf("movie", 424) ?: art(mapOf("vote_average.gte" to "8.2"), usedArt), sources = listOf(
-            discover(movies, m, TmdbCollectionFilters(voteAverageGte = 8.0, voteCountGte = 3000), TmdbCollectionSort.VOTE_AVERAGE_DESC),
-            discover(shows, tv, TmdbCollectionFilters(voteAverageGte = 8.2, voteCountGte = 1000), TmdbCollectionSort.VOTE_AVERAGE_DESC)
-        ))
+            card("awards.${a.art}", "award_${a.art}", a.title, rows)
+        }
         return collection("awards", R.string.nachos_collection_awards, folders)
     }
 
@@ -496,7 +444,6 @@ class NachosCollections @Inject constructor(
         private const val TAG = "NachosCollections"
         const val ID_PREFIX = "nachos-"
         private const val KEY_OWNER_VERSION = "owner_version"
-        private const val BUILT_IN_TOKEN = "builtin:v6"
-        const val ISRAEL_TV_ID = "io.github.israeltv2.israel-tv"
+        private const val BUILT_IN_TOKEN = "builtin:v7"
     }
 }

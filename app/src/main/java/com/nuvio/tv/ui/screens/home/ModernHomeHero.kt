@@ -691,7 +691,7 @@ private fun HeroTitleContent(
 ) {
     val preview = previewProvider() ?: return
     val highlighterEnabled = LocalRecompositionHighlighterEnabled.current
-    val descriptionMaxLines = 3
+    val descriptionMaxLines = 2 // Nachos: the hero stays below the top menu
     val descriptionScale = if (portraitMode) 0.90f else 1f
     val titleScale = if (portraitMode) 0.92f else 1f
     val metaScale = 1f
@@ -1017,8 +1017,8 @@ private fun HeroMetaDivider(
 }
 
 // Nachos: a large title logo, like the Apple TV app's hero.
-private val NachosHeroLogoMaxWidth = 340.dp
-private val NachosHeroLogoHeight = 100.dp
+private val NachosHeroLogoMaxWidth = 280.dp
+private val NachosHeroLogoHeight = 64.dp
 
 internal const val HOME_HERO_TRAILER_OWNER = "home_hero"
 private const val HERO_TRAILER_HOLD_MS = 700L

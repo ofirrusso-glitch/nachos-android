@@ -1161,10 +1161,20 @@ internal fun MuiGuide(
             }
             }
             // The red line for now: one line over all rows (and their cells), drawn from the scroll position.
+            // Nachos: a canvas isn't mirrored in Hebrew while the guide is (names on the right, time
+            // running to the left), so the line is placed from the right there, like the time labels.
             if (settings.showNowLine) Canvas(Modifier.fillMaxSize()) {
-                val x = nameWPx + (now - windowStart) / 60_000f * ppmPx - hScroll.value
-                if (x >= nameWPx && x <= size.width) {
-                    drawRect(Mui.Live, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+                val along = (now - windowStart) / 60_000f * ppmPx - hScroll.value
+                if (guideRtl) {
+                    val x = size.width - nameWPx - along
+                    if (x >= 0f && x <= size.width - nameWPx) {
+                        drawRect(Mui.Live, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+                    }
+                } else {
+                    val x = nameWPx + along
+                    if (x >= nameWPx && x <= size.width) {
+                        drawRect(Mui.Live, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+                    }
                 }
             }
         }

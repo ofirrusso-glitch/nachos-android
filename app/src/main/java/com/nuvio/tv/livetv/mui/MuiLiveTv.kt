@@ -487,7 +487,11 @@ internal fun MuiLiveTvScreen(
     }
     LaunchedEffect(full, windowFocused) { lastKeyAt = System.currentTimeMillis() }
     Box(
-        Modifier.fillMaxSize().muiKeySound().then(backdrop).onGloballyPositioned { rootPos = it.positionInWindow() }
+        Modifier.fillMaxSize().muiKeySound().then(backdrop)
+            // Nachos: the background runs up behind the top menu (one colour, no band); the guide
+            // itself starts below the menu.
+            .padding(top = if (com.nuvio.tv.NachosFeatures.TOP_NAV && !full) com.nuvio.tv.nachos.NachosTopBarSpace else 0.dp)
+            .onGloballyPositioned { rootPos = it.positionInWindow() }
             .onPreviewKeyEvent { e ->
                 lastKeyAt = System.currentTimeMillis()
                 if (full || overlayOpen) return@onPreviewKeyEvent false

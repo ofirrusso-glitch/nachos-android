@@ -413,6 +413,7 @@ private fun ModernCatalogRowItem(
     }
 
     ModernCarouselCard(
+        rank = remember(rowKey, itemIndex) { com.nuvio.tv.nachos.nachosRank(rowKey, itemIndex) },
         item = item,
         useLandscapeOverlayTreatment = useLandscapePosters,
         alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
@@ -1131,7 +1132,8 @@ private fun ModernCarouselCard(
     onLongPress: () -> Unit,
     onBackdropInteraction: () -> Unit,
     onTrailerEnded: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    rank: Int? = null
 ) {
     val cardShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
     val cardDepthStyle = LocalCardDepthStyle.current
@@ -1248,7 +1250,7 @@ private fun ModernCarouselCard(
         else -> null
     }
     val imageContentScale = when (item.payload) {
-        is ModernPayload.CollectionFolder -> ContentScale.Crop
+        is ModernPayload.CollectionFolder -> ContentScale.Fit
         else -> ContentScale.Crop
     }
     val maxRequestCardWidth = if (focusedPosterBackdropExpandEnabled) {
@@ -1579,6 +1581,14 @@ private fun ModernCarouselCard(
                         .align(Alignment.TopEnd)
                         .padding(end = NuvioTheme.spacing.sm, top = NuvioTheme.spacing.sm)
                         .zIndex(2f)
+                )
+            }
+            // Nachos: the place in a Top 10 / Top 100, as on the Nachos iPhone app.
+            if (rank != null) {
+                com.nuvio.tv.nachos.NachosRankNumber(
+                    rank = rank,
+                    height = cardHeight,
+                    modifier = Modifier.align(Alignment.BottomStart).zIndex(3f)
                 )
             }
         }

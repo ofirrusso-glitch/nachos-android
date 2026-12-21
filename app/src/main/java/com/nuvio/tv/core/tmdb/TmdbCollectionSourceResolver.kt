@@ -36,6 +36,9 @@ data class TmdbSourceImportMetadata(
     val coverImageUrl: String? = null
 )
 
+private const val MIN_ROW_ITEMS = 14
+private const val MAX_FILL_PAGES = 5
+
 @Singleton
 class TmdbCollectionSourceResolver @Inject constructor(
     @ApplicationContext private val appContext: Context,
@@ -49,50 +52,70 @@ class TmdbCollectionSourceResolver @Inject constructor(
         emit(NetworkResult.Loading)
         val result = runCatching {
             withContext(Dispatchers.IO) {
-                val language = tmdbSettingsDataStore.settings.first().language
-                if (source.mdbList != null) return@withContext resolveMdbList(source, page)
-                when (source.sourceType) {
-                    TmdbCollectionSourceType.LIST -> resolveList(source, language, page)
-                    TmdbCollectionSourceType.COLLECTION -> resolveCollection(source, language)
-                    TmdbCollectionSourceType.PERSON,
-                    TmdbCollectionSourceType.DIRECTOR -> resolvePersonCredits(source, language)
-                    TmdbCollectionSourceType.COMPANY,
-                    TmdbCollectionSourceType.NETWORK,
-                    TmdbCollectionSourceType.DISCOVER -> resolveDiscover(source, language, page)
+                // Nachos: rows show only what's on the media server, so a page can come back with a
+                // few titles. Following pages are read (up to MAX_FILL_PAGES more) until the row is
+                // full enough; the row then says the last page it used, for "load more".
+                var row = narrowedPage(source, page)
+                var last = page
+                val wanted = source.limit ?: MIN_ROW_ITEMS
+                while (row.items.size < wanted && row.hasMore && last - page < MAX_FILL_PAGES) {
+                    last++
+                    val next = narrowedPage(source, last)
+                    val ids = row.items.mapTo(HashSet()) { it.id }
+                    row = row.copy(items = row.items + next.items.filter { it.id !in ids }, hasMore = next.hasMore)
                 }
+                row = row.copy(currentPage = last)
+                // A "Top 10": the first ten that are on the server, nothing more to load.
+                source.limit?.let { n -> row.copy(items = row.items.take(n), hasMore = false, supportsSkip = false) } ?: row
             }
         }
+        result.fold(
+            onSuccess = { emit(NetworkResult.Success(it)) },
+            onFailure = {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                emit(NetworkResult.Error(it.message ?: string(R.string.tmdb_error_load_source)))
+            }
+        )
+    }
+
+    /** One page of the source, with Netflix's chart first (page 1) and narrowed to the server. */
+    private suspend fun narrowedPage(source: TmdbCollectionSource, page: Int): CatalogRow {
+        val language = tmdbSettingsDataStore.settings.first().language
+        var row = if (source.mdbList != null) resolveMdbList(source, page) else when (source.sourceType) {
+            TmdbCollectionSourceType.LIST -> resolveList(source, language, page)
+            TmdbCollectionSourceType.COLLECTION -> resolveCollection(source, language)
+            TmdbCollectionSourceType.PERSON,
+            TmdbCollectionSourceType.DIRECTOR -> resolvePersonCredits(source, language)
+            TmdbCollectionSourceType.COMPANY,
+            TmdbCollectionSourceType.NETWORK,
+            TmdbCollectionSourceType.DISCOVER -> resolveDiscover(source, language, page)
+        }
         // Nachos: Netflix's official weekly Top 10 first (page 1), then the rest without repeats.
-        val charted = result.map { row ->
-            if (page != 1 || source.top != "netflix") row
-            else runCatching {
-                val language = tmdbSettingsDataStore.settings.first().language
+        if (page == 1 && source.top == "netflix") {
+            row = runCatching {
                 val chart = com.nuvio.tv.nachos.NachosTop10.netflix(source.mediaType == TmdbCollectionMediaType.TV, language)
                 val ids = chart.mapTo(HashSet()) { it.id }
                 row.copy(items = chart + row.items.filter { it.id !in ids })
             }.getOrDefault(row)
         }
         // Nachos: collection cards show only what's on the media server, so everything plays.
-        val narrowed = charted.map { row ->
-            runCatching { nachosAvailability?.get()?.filterToServer(row) ?: row }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                .getOrDefault(row).let { narrowed ->
-                    // A "Top 10": the first ten that are on the server, nothing more to load.
-                    source.limit?.let { n -> narrowed.copy(items = narrowed.items.take(n), hasMore = false, supportsSkip = false) } ?: narrowed
-                }
+        return try {
+            nachosAvailability?.get()?.filterToServer(row) ?: row
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            row
         }
-        narrowed.fold(
-            onSuccess = { emit(NetworkResult.Success(it)) },
-            onFailure = { emit(NetworkResult.Error(it.message ?: string(R.string.tmdb_error_load_source))) }
-        )
     }
 
-    /** Nachos: a public MDBList list, 20 titles a page, in the list's own order. */
+    /**
+     * Nachos: a public MDBList list in its own order, all at once (up to 300), so narrowing it to
+     * the server keeps every title that's there instead of a few per page.
+     */
     private suspend fun resolveMdbList(source: TmdbCollectionSource, page: Int): CatalogRow {
         val kind = if (source.mediaType == TmdbCollectionMediaType.TV) "show" else "movie"
-        val all = com.nuvio.tv.nachos.NachosMdbList.items(appContext, source.mdbList ?: 0L, kind)
-        val items = all.drop((page - 1) * 20).take(20)
-        return row(source = source, page = page, hasMore = page * 20 < all.size, items = items)
+        val all = if (page > 1) emptyList() else com.nuvio.tv.nachos.NachosMdbList.items(appContext, source.mdbList ?: 0L, kind)
+        return row(source = source, page = page, hasMore = false, items = all.take(300))
     }
 
     suspend fun searchCompanies(query: String): List<TmdbCompanySearchResult> = withContext(Dispatchers.IO) {

@@ -1,5 +1,6 @@
 package com.nuvio.tv.livetv.mui
 
+import com.nuvio.tv.livetv.ui.nachosMirror
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import androidx.compose.animation.AnimatedVisibility
@@ -274,12 +275,14 @@ internal fun MuiPlayer(
     }
 
     val keyRepeat = remember { MuiKeyRepeat() }
+    // Nachos: in Hebrew the buttons (and the progress bar) run right to left, so Left and Right swap.
+    val playerRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Box(
         Modifier.fillMaxSize()
             .focusRequester(root)
             .onPreviewKeyEvent { e ->
                 if (anyPanel) return@onPreviewKeyEvent false
-                val code = e.key
+                val code = e.key.nachosMirror(playerRtl)
                 val handled = code in HANDLED_KEYS
                 if (!handled) return@onPreviewKeyEvent false
                 if (e.type == KeyEventType.KeyUp) { keyRepeat.up(code); return@onPreviewKeyEvent true }

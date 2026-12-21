@@ -667,7 +667,8 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             val hasProfileAvatarAccess = avatarMemberAccess.entitlements
                 .includes(CosmeticEntitlement.PROFILE_AVATARS)
 
-            LaunchedEffect(postStartupReady, hasProfileAvatarAccess) {
+            val nachosAvatarChanges by com.nuvio.tv.nachos.NachosAvatars.changes.collectAsState()
+            LaunchedEffect(postStartupReady, hasProfileAvatarAccess, nachosAvatarChanges) {
                 if (!postStartupReady) return@LaunchedEffect
                 avatarCatalog = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching {

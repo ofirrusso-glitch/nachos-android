@@ -121,7 +121,8 @@ fun NachosTopNavScaffold(
                 .fillMaxSize()
                 // Home's picture runs up behind the bar (it floats on its own soft shade); the other
                 // pages start below it.
-                .padding(top = if (showBar && currentRoute != com.nuvio.tv.ui.navigation.Screen.Home.route) NachosTopBarSpace else 0.dp)
+                .padding(top = if (showBar && currentRoute != com.nuvio.tv.ui.navigation.Screen.Home.route &&
+                    currentRoute != com.nuvio.tv.ui.navigation.Screen.LiveTv.route) NachosTopBarSpace else 0.dp)
         ) {
             CompositionLocalProvider(
                 LocalSidebarExpanded provides barHasFocus,
@@ -140,7 +141,10 @@ fun NachosTopNavScaffold(
         ) {
             Box(Modifier.fillMaxWidth().height(NachosTopBarSpace)) {
                 // A soft dark fade behind the bar, so it reads over bright artwork.
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))))
+                // (Not on Live TV: its own background runs behind the bar in one colour.)
+                if (currentRoute != com.nuvio.tv.ui.navigation.Screen.LiveTv.route) {
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))))
+                }
                 Row(
                     modifier = Modifier
                         .align(Alignment.Center)
