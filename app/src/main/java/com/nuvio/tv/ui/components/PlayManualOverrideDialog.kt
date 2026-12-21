@@ -26,6 +26,13 @@ fun PlayManualOverrideDialog(
     showStartFromBeginning: Boolean = false,
     onStartFromBeginning: () -> Unit = {}
 ) {
+    // Nachos: no manual source picking; with nothing else to offer, the dialog doesn't open.
+    @Suppress("NAME_SHADOWING")
+    val showPlayManually = showPlayManually && com.nuvio.tv.NachosFeatures.MANUAL_SOURCE
+    if (!showPlayManually && !showStartFromBeginning) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
     val primaryFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {

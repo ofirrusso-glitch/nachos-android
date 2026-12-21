@@ -39,7 +39,9 @@ class NachosHomeCatalog @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val kids: NachosKids,
     private val availability: NachosAvailability,
-    private val recommendations: NachosRecommendations
+    private val recommendations: NachosRecommendations,
+    private val serverRepository: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerRepository>,
+    private val serverCatalog: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerCatalog>
 ) {
     private val extras = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
     private val extrasFile by lazy { java.io.File(context.filesDir, "nachos_home_extras.json") }
@@ -133,12 +135,36 @@ class NachosHomeCatalog @Inject constructor(
         val params: Map<String, String> = emptyMap(),
         val kids: Boolean = false,
         /** At most this many TMDB pages (Top 100 = 5 pages of 20). */
-        val maxPages: Int = MAX_PAGE
+        val maxPages: Int = MAX_PAGE,
+        /** The owner's own name for the row (dashboard → Home), instead of [title]. */
+        val label: String? = null,
+        /** A row of what's newest on the media server(s). */
+        val recent: Boolean = false,
+        /** Titles picked by hand: (is a show, TMDB id), in order. */
+        val picked: List<Pair<Boolean, Int>>? = null
     )
+
+    /** Home's rows: the owner's published layout when there is one (not on kids profiles). */
+    private fun rows(kidsProfile: Boolean): List<Row> {
+        val layout = NachosKeys.homeLayout.value
+        if (kidsProfile || layout == null) return builtInRows(kidsProfile)
+        val builtIns = builtInRows(false).associateBy { it.id }
+        return layout.rows.mapNotNull { spec ->
+            when (val c = spec.content) {
+                is NachosHomeLayout.Content.Builtin -> builtIns[c.id]?.copy(label = spec.title)
+                is NachosHomeLayout.Content.Tmdb -> Row(spec.id, R.string.nachos_row_for_you, c.series, c.path, c.params,
+                    maxPages = if (c.path.startsWith("trending")) 5 else MAX_PAGE, label = spec.title ?: spec.key)
+                is NachosHomeLayout.Content.Recent -> Row(spec.id, R.string.nachos_row_for_you, c.series, "", label = spec.title ?: spec.key, recent = true)
+                is NachosHomeLayout.Content.Custom -> Row(spec.id, R.string.nachos_row_for_you, spec.series, "", label = spec.title ?: spec.key, picked = c.items)
+            }
+        }.distinctBy { it.id }
+    }
+
+    private fun Row.name(): String = label ?: nachosLocalized(context).getString(title)
 
     private val today get() = LocalDate.now().toString()
 
-    private fun rows(kidsProfile: Boolean): List<Row> = if (kidsProfile) listOf(
+    private fun builtInRows(kidsProfile: Boolean): List<Row> = if (kidsProfile) listOf(
         Row(FOR_YOU, R.string.nachos_row_for_you, false, "", kids = true),
         Row("kids_movies", R.string.nachos_row_kids_movies, false, "discover/movie",
             mapOf("certification_country" to "US", "certification.lte" to "PG", "with_genres" to "10751", "sort_by" to "popularity.desc"), true),
@@ -164,13 +190,13 @@ class NachosHomeCatalog @Inject constructor(
     )
 
     /** The built-in source (none without a TMDB key); changes when a kids profile comes or goes. */
-    val addon: Flow<Addon?> = kids.active.map { kidsProfile ->
+    val addon: Flow<Addon?> = kotlinx.coroutines.flow.combine(kids.active, NachosKeys.homeLayout) { kidsProfile, layout -> kidsProfile to layout }.map { (kidsProfile, layout) ->
         if (NachosKeys.tmdb.isBlank()) return@map null
         Addon(
             id = ADDON_ID,
             name = "Nachos",
             displayName = "Nachos",
-            version = if (kidsProfile) "kids" else "all",
+            version = if (kidsProfile) "kids" else "all:${layout?.version.orEmpty()}",
             description = null,
             logo = null,
             baseUrl = BASE_URL,
@@ -178,7 +204,7 @@ class NachosHomeCatalog @Inject constructor(
                 CatalogDescriptor(
                     type = if (row.series) ContentType.SERIES else ContentType.MOVIE,
                     id = row.id,
-                    name = nachosLocalized(context).getString(row.title),
+                    name = row.name(),
                     extra = listOf(CatalogExtra(name = "skip")),
                     pageSize = PAGES_PER_LOAD * 20,
                     showInHome = true,
@@ -194,7 +220,11 @@ class NachosHomeCatalog @Inject constructor(
     suspend fun catalog(catalogId: String, catalogName: String, skip: Int): CatalogRow = withContext(Dispatchers.IO) {
         val kidsProfile = kids.active.value
         val language = nachosAppLanguage()
-        val row = rows(kidsProfile).firstOrNull { it.id == catalogId } ?: rows(!kidsProfile).first { it.id == catalogId }
+        val row = rows(kidsProfile).firstOrNull { it.id == catalogId } ?: rows(!kidsProfile).firstOrNull { it.id == catalogId }
+            ?: builtInRows(false).firstOrNull { it.id == catalogId }
+            ?: return@withContext result(Row(catalogId, R.string.nachos_row_for_you, false, ""), catalogName, emptyList(), skip, hasMore = false)
+        if (row.recent) return@withContext recentRow(row, catalogName, skip)
+        row.picked?.let { picked -> return@withContext pickedRow(row, catalogName, picked, skip) }
         if (row.id == BECAUSE) {
             val found = if (skip > 0) null else recommendations.becauseYouWatched(language)
             val name = found?.first?.let { nachosLocalized(context).getString(R.string.nachos_row_because, it) } ?: catalogName
@@ -230,6 +260,78 @@ class NachosHomeCatalog @Inject constructor(
         }
         val unique = items.distinctBy { it.id }
         result(row, catalogName, withImdbIds(availability.filterItems(unique)), skip, hasMore = firstPage + PAGES_PER_LOAD - 1 < totalPages)
+    }
+
+    /** Newest on the media server(s): each library's own newest-first list, taken in turns. */
+    private suspend fun recentRow(row: Row, name: String, skip: Int): CatalogRow {
+        val kind = if (row.series) com.nuvio.tv.data.mediaserver.ServerMediaKind.SERIES else com.nuvio.tv.data.mediaserver.ServerMediaKind.MOVIE
+        val lists = serverRepository.get().enabledConnections().flatMap { connection ->
+            connection.selectedLibraries(kind).map { library -> connection to library }
+        }.map { (connection, library) ->
+            runCatching {
+                serverCatalog.get().catalog(
+                    addonBaseUrl = com.nuvio.tv.data.mediaserver.ServerCatalog.baseUrl(connection.id),
+                    addonId = com.nuvio.tv.data.mediaserver.ServerCatalog.addonId(connection.id),
+                    addonName = "Nachos",
+                    catalogId = library.id,
+                    catalogName = library.name,
+                    type = kind.contentType,
+                    skip = skip,
+                    extraArgs = emptyMap()
+                )
+            }.getOrNull()
+        }.filterNotNull()
+        val merged = ArrayList<MetaPreview>()
+        val longest = lists.maxOfOrNull { it.items.size } ?: 0
+        for (i in 0 until longest) lists.forEach { l -> l.items.getOrNull(i)?.let(merged::add) }
+        return result(row, name, kids.filterForKids(merged.distinctBy { it.id }), skip, hasMore = lists.any { it.hasMore })
+    }
+
+    /** Titles the owner picked, in their order, narrowed to what's on the server. */
+    private suspend fun pickedRow(row: Row, name: String, picked: List<Pair<Boolean, Int>>, skip: Int): CatalogRow {
+        if (skip > 0) return result(row, name, emptyList(), skip, hasMore = false)
+        val language = nachosAppLanguage()
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        val items = kotlinx.coroutines.coroutineScope {
+            picked.map { (series, id) ->
+                async {
+                    gate.withPermit {
+                        runCatching {
+                            val kind = if (series) "tv" else "movie"
+                            val url = java.net.URL("https://api.themoviedb.org/3/$kind/$id?api_key=${java.net.URLEncoder.encode(NachosKeys.tmdb, "UTF-8")}&language=$language")
+                            val c = url.openConnection() as java.net.HttpURLConnection
+                            try {
+                                c.connectTimeout = 6_000
+                                c.readTimeout = 8_000
+                                if (c.responseCode != 200) return@runCatching null
+                                val j = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                                val title = j.optString(if (series) "name" else "title").ifBlank { return@runCatching null }
+                                val date = j.optString(if (series) "first_air_date" else "release_date")
+                                MetaPreview(
+                                    id = "tmdb:$id",
+                                    type = if (series) ContentType.SERIES else ContentType.MOVIE,
+                                    rawType = if (series) "series" else "movie",
+                                    name = title,
+                                    poster = j.optString("poster_path").takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w500$it" },
+                                    posterShape = PosterShape.POSTER,
+                                    background = j.optString("backdrop_path").takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w1280$it" },
+                                    logo = null,
+                                    description = j.optString("overview").takeIf { it.isNotBlank() },
+                                    releaseInfo = date.take(4).ifBlank { null },
+                                    released = date.ifBlank { null },
+                                    imdbRating = j.optDouble("vote_average").takeIf { !it.isNaN() }?.toFloat(),
+                                    voteCount = j.optInt("vote_count"),
+                                    genres = emptyList()
+                                )
+                            } finally {
+                                c.disconnect()
+                            }
+                        }.getOrNull()
+                    }
+                }
+            }.awaitAll()
+        }.filterNotNull()
+        return result(row, name, withImdbIds(availability.filterItems(kids.filterForKids(items))), skip, hasMore = false)
     }
 
     private fun result(row: Row, name: String, items: List<MetaPreview>, skip: Int, hasMore: Boolean): CatalogRow {

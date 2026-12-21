@@ -65,6 +65,15 @@ object NachosFeatures {
     /** Live TV uses the fork's original screens (guide with catch-up, its player), in Hebrew. */
     const val LIVE_CLASSIC = true
 
+    /**
+     * Picking a source by hand (long-press "Play manually", the source list). Off: Play always
+     * starts the best source automatically; the list can't be reached.
+     */
+    const val MANUAL_SOURCE = false
+
+    /** Downloading movies and episodes. Off on TV: downloads are for phones and tablets only. */
+    const val DOWNLOADS = false
+
     /** Live TV: OK while watching opens the channel list (off: OK shows the bar; Left/Right open the list). */
     const val LIVE_OK_CHANNEL_LIST = false
 

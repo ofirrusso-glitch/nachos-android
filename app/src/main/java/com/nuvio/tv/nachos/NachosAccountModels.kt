@@ -50,7 +50,9 @@ data class NachosAppSettings(
     val telegramApiId: String = "",
     val telegramApiHash: String = "",
     /** Public Telegram channels (usernames, comma or space separated) searched for subtitles. */
-    val telegramSubChannels: String = ""
+    val telegramSubChannels: String = "",
+    /** The Home screen the owner published in the dashboard (rows and their order); null: built-in. */
+    val homeLayout: kotlinx.serialization.json.JsonElement? = null
 )
 
 /** A profile picture in the backend's "nachos-avatars" storage bucket. */

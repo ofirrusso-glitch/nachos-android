@@ -542,7 +542,7 @@ fun HomeScreen(
                 else onNavigateToDetail(item.id, item.apiType, selectedPoster.addonBaseUrl)
             },
             downloadLabel = if (isSeries) R.string.home_action_download_episodes else R.string.home_action_download_movie,
-            onDownload = download?.let { action -> { posterOptionsTarget = null; action() } },
+            onDownload = download?.takeIf { com.nuvio.tv.NachosFeatures.DOWNLOADS }?.let { action -> { posterOptionsTarget = null; action() } },
             onToggleLibrary = {
                 viewModel.togglePosterLibrary(item, selectedPoster.addonBaseUrl)
                 posterOptionsTarget = null

@@ -304,7 +304,7 @@ internal fun EpisodeOptionsOverlay(
                 )
             )
         }
-        if (showPlayManually && isPlayEnabled) {
+        if (showPlayManually && isPlayEnabled && com.nuvio.tv.NachosFeatures.MANUAL_SOURCE) {
             add(
                 EpisodeOverlayAction(
                     label = stringResource(R.string.play_manually),

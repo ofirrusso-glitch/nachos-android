@@ -388,6 +388,12 @@ class NachosAccountManager @Inject constructor(
         val listsChanged = NachosKeys.setMdbList(context, app.mdblistKey)
         // Telegram subtitles: the owner's Telegram app id and the channels to search.
         runCatching { NachosKeys.setTelegram(context, app.telegramApiId, app.telegramApiHash, app.telegramSubChannels) }
+        // The Home screen the owner published: a new version puts its row order on this TV
+        // (replacing a row order changed by hand), so every TV shows the same Home.
+        runCatching {
+            val layout = app.homeLayout?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.toString()
+            if (NachosKeys.setHomeLayout(context, layout)) layoutPrefs.get().setHomeCatalogOrderKeys(emptyList())
+        }
         // The owner's collections, fetched only when they changed.
         runCatching { applyCollections(session, app.collectionsVersion, listsChanged) }
             .onFailure { Log.w(TAG, "Collections not applied: ${it.javaClass.simpleName}") }
@@ -521,6 +527,7 @@ class NachosAccountManager @Inject constructor(
      * from the dashboard. Like the language, applied only when the owner changes them.
      */
     private suspend fun applyPlayerPreferences(config: NachosConfig) {
+        applySmoothMotionOnce()
         val p = config.preferences
         fun bool(key: String, default: Boolean): Boolean =
             (p[key] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: default
@@ -530,7 +537,7 @@ class NachosAccountManager @Inject constructor(
         val autoSubtitles = bool("autoSubtitles", true)
         val autoSource = bool("autoSource", true)
         val autoplayNext = bool("autoplayNext", true)
-        val fingerprint = listOf(languages.joinToString(","), autoSubtitles, autoSource, autoplayNext).joinToString("|")
+        val fingerprint = listOf("v23", languages.joinToString(","), autoSubtitles, autoSource, autoplayNext).joinToString("|")
         // Player settings belong to each profile, so each profile gets them (not only the first one).
         val profile = runCatching { profileManager.get().activeProfileId.value }.getOrDefault(0)
         val appliedKey = "${KEY_APPLIED_PLAYER}_p$profile"
@@ -544,13 +551,26 @@ class NachosAccountManager @Inject constructor(
             playerSettings.setSubtitleSecondaryLanguage(null)
         }
         // Netflix-like: pressing Play starts the best source; the list stays one press away.
-        playerSettings.setStreamAutoPlayMode(
-            if (autoSource) com.nuvio.tv.data.local.StreamAutoPlayMode.QUALITY_RANK
-            else com.nuvio.tv.data.local.StreamAutoPlayMode.MANUAL
-        )
+        // Always the best source automatically (manual picking isn't offered in Nachos).
+        playerSettings.setStreamAutoPlayMode(com.nuvio.tv.data.local.StreamAutoPlayMode.QUALITY_RANK)
         playerSettings.setStreamListSort(com.nuvio.tv.data.local.StreamListSort.BEST_QUALITY_FIRST)
         playerSettings.setStreamAutoPlayNextEpisodeEnabled(autoplayNext)
         prefs.edit().putString(appliedKey, fingerprint).apply()
+    }
+
+    /**
+     * Smooth motion, once per install (still changeable in Settings → Playback and Live TV):
+     * the TV's refresh rate follows the video's frame rate (24, 25, 50, 59.94 …) and goes back
+     * afterwards. Without it, 24 and 25/50 fps video on a 60 Hz output repeats frames unevenly,
+     * which shows as judder ("laggy" picture), most of all on Israeli broadcasts (25/50 fps).
+     */
+    private suspend fun applySmoothMotionOnce() {
+        if (prefs.getBoolean(KEY_SMOOTH_MOTION, false)) return
+        runCatching { playerSettings.setFrameRateMatchingMode(com.nuvio.tv.data.local.FrameRateMatchingMode.START_STOP) }
+        // Live TV like a DVR: pause and rewind up to 20 minutes on any channel (a rolling recording
+        // of the channel you watch full screen); provider catch-up stays for older shows.
+        runCatching { liveTvPrefs.updateSettings { it.copy(frameRateMode = "START_STOP", timeshiftEnabled = true, rewindAlways = true, timeshiftMinutes = maxOf(it.timeshiftMinutes, 20)) } }
+        prefs.edit().putBoolean(KEY_SMOOTH_MOTION, true).apply()
     }
 
     private suspend fun applyServers(session: NachosSession, config: NachosConfig, statuses: MutableList<NachosSourceStatus>) {
@@ -837,6 +857,7 @@ class NachosAccountManager @Inject constructor(
         const val KEY_APPLIED_PLAYER = "applied_player_preferences"
         const val KEY_PAST_GUIDE_3D = "past_guide_3d"
         const val KEY_LIVE_TIVIMATE = "live_look_v17"
+        const val KEY_SMOOTH_MOTION = "smooth_motion_v23"
         const val KEY_LAST_USER_ID = "last_user_id"
         const val KEY_WEEK_GUIDE = "week_guide_set"
         const val KEY_CLEAN_GUIDE_2 = "clean_guide_set_2"

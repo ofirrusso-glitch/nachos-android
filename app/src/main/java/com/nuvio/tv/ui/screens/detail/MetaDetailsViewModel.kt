@@ -1134,6 +1134,7 @@ class MetaDetailsViewModel @Inject constructor(
      * pressed the subtitle is there at once, with nothing shown while it happens.
      */
     private var nachosSubsPrefetched: String? = null
+    private val NACHOS_EPISODES_WAIT_MS = 6_000L
     private fun nachosPrefetchSubtitles(meta: Meta) {
         if (meta.type != com.nuvio.tv.domain.model.ContentType.MOVIE) return
         val imdb = listOfNotNull(meta.imdbId, meta.id).firstOrNull { Regex("^tt\\d{5,10}$").matches(it) } ?: return
@@ -1153,9 +1154,31 @@ class MetaDetailsViewModel @Inject constructor(
         if (!isServerItem) loadMoreLikeThisAsync(meta)
         // Nachos: server titles get TMDB's details in the app's language too (cast photos, Hebrew
         // descriptions), when their TMDB or IMDb id is known.
-        val enriched = if (isServerItem && meta.imdbId.isNullOrBlank()) meta else nachosSafeEnrich(meta).let { e ->
+        // Nachos: which episodes really have a file (asked alongside the details, from the original
+        // listing, which still knows the server's "missing" marks).
+        val nachosHave = if (meta.type == com.nuvio.tv.domain.model.ContentType.SERIES) {
+            viewModelScope.async {
+                kotlinx.coroutines.withTimeoutOrNull(NACHOS_EPISODES_WAIT_MS) {
+                    runCatching {
+                        dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.nachos.NachosEpisodesEntryPoint::class.java)
+                            .nachosEpisodes().available(meta)
+                    }.getOrNull()
+                }
+            }
+        } else null
+        val enrichedAll = if (isServerItem && meta.imdbId.isNullOrBlank()) meta else nachosSafeEnrich(meta).let { e ->
             if (isServerItem) e.copy(id = meta.id, videos = if (e.videos.size == meta.videos.size) e.videos else meta.videos) else e
         }
+        // Only playable episodes; seasons left with none disappear with them (all kept when the
+        // server couldn't be asked, so nothing is hidden by mistake).
+        val have = nachosHave?.await()
+        val enriched = if (have == null) enrichedAll else enrichedAll.copy(
+            videos = enrichedAll.videos.filter { v ->
+                val s = v.season
+                val e = v.episode
+                if (s == null || e == null) v.available != false else (s to e) in have
+            }
+        )
         // Nachos: a kids profile opens only titles rated for children.
         val nachosKids = runCatching {
             dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java)

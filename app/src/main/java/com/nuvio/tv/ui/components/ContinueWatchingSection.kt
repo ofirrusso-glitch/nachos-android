@@ -1200,7 +1200,7 @@ fun ContinueWatchingOptionsDialog(
                 Text(stringResource(R.string.cw_action_go_to_details))
             }
 
-            download?.let { action ->
+            download?.takeIf { com.nuvio.tv.NachosFeatures.DOWNLOADS }?.let { action ->
                 Button(
                     onClick = {
                         onDismiss()
@@ -1235,7 +1235,7 @@ fun ContinueWatchingOptionsDialog(
                 }
             }
 
-            if (showPlayManually && isPlayEnabled) {
+            if (showPlayManually && isPlayEnabled && com.nuvio.tv.NachosFeatures.MANUAL_SOURCE) {
                 Button(
                     onClick = onPlayManually,
                     colors = ButtonDefaults.colors(

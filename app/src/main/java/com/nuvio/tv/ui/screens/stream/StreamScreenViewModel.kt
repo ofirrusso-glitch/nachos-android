@@ -177,9 +177,11 @@ class StreamScreenViewModel @Inject constructor(
     private val playbackProfileId: Int = savedStateHandle.get<String>("profileId")?.toIntOrNull()
         ?: profileManager.activeProfileId.value
     private val currentProfileId = profileManager.activeProfileId
-    val downloadMode: Boolean = savedStateHandle.get<String>("downloadMode") == "true"
-    private val manualSelection: Boolean = downloadMode ||
-        savedStateHandle.get<String>("manualSelection") == "true"
+    // Nachos: downloads are for phones and tablets; on TV a download request just doesn't start one.
+    val downloadMode: Boolean = com.nuvio.tv.NachosFeatures.DOWNLOADS && savedStateHandle.get<String>("downloadMode") == "true"
+    // Nachos: the source is always picked automatically (no manual list; no downloads on TV).
+    private val manualSelection: Boolean = com.nuvio.tv.NachosFeatures.MANUAL_SOURCE && (downloadMode ||
+        savedStateHandle.get<String>("manualSelection") == "true")
     private val streamCacheKey: String = "${contentType.lowercase()}|$videoId"
     private val partyKey: String = com.nuvio.tv.core.party.partyMediaKey(
         metaType = contentType,
@@ -536,7 +538,9 @@ class StreamScreenViewModel @Inject constructor(
             } else if (!directAutoPlayModeInitializedForSession) {
                 directAutoPlayFlowEnabledForSession = shouldUseDirectAutoPlayFlow(
                     playerPreference = playerSettings.playerPreference,
-                    streamAutoPlayMode = playerSettings.streamAutoPlayMode
+                    streamAutoPlayMode = if (!com.nuvio.tv.NachosFeatures.MANUAL_SOURCE && playerSettings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL) {
+                        StreamAutoPlayMode.QUALITY_RANK
+                    } else playerSettings.streamAutoPlayMode
                 )
                 // In MANUAL mode, still enable direct auto-play if a persisted
                 // binge group exists - same behavior as playNextEpisode in the player.

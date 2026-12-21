@@ -33,27 +33,34 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
     // one (from the video's server or an add-on), then any other language.
     fun english(it: Subtitle) = PlayerSubtitleUtils.matchesLanguageCode(it.lang, "en")
     val candidates = available.filterNot { NachosSubtitles.isTranslation(it) }
+    val nachos = runCatching {
+        EntryPointAccessors.fromApplication(context.applicationContext, NachosSubtitlesEntryPoint::class.java).nachosSubtitles()
+    }.getOrNull() ?: return
+    // With nothing here to translate from, the server looks for an Arabic or English subtitle
+    // for this movie or episode itself (it knows the title from the subtitle search).
+    val lookup = nachos.currentLookup
     val source = candidates.firstOrNull { it.id.startsWith(NachosSubtitles.ID_PREFIX) && english(it) }
         ?: candidates.firstOrNull { english(it) }
         ?: candidates.firstOrNull { !PlayerSubtitleUtils.isUnknownLanguage(it.lang) }
+        ?: lookup?.let { l ->
+            Subtitle(id = "lookup:${l.imdbId}:${l.season ?: ""}:${l.episode ?: ""}", url = "", lang = "en", addonName = "Nachos", addonLogo = null)
+        }
         ?: run {
             Log.i(PlayerRuntimeController.TAG, "Hebrew translation: no subtitle to translate from")
             return
         }
     if (nachosTranslationKey == source.id && nachosTranslationJob?.isActive == true) return
-
-    val nachos = runCatching {
-        EntryPointAccessors.fromApplication(context.applicationContext, NachosSubtitlesEntryPoint::class.java).nachosSubtitles()
-    }.getOrNull() ?: return
     nachosTranslationJob?.cancel()
     nachosTranslationKey = source.id
     val displayTitle = state.contentName ?: title
     nachosTranslationJob = scope.launch {
         _uiState.update { it.copy(nachosTranslationProgress = 0.02f) }
         val translated = try {
-            val text = if (source.id.startsWith(NachosSubtitles.ID_PREFIX)) null
-            else downloadSubtitleBody(source.url, source.lang, source.headers)
-            nachos.translateToHebrew(source, displayTitle, sourceText = text) { done, total ->
+            // A subtitle that can't be downloaded here is no dead end: the server finds another.
+            val text = if (source.id.startsWith(NachosSubtitles.ID_PREFIX) || source.url.isBlank()) null
+            else runCatching { downloadSubtitleBody(source.url, source.lang, source.headers) }.getOrNull()
+            val durationMs = runCatching { _exoPlayer?.duration }.getOrNull()?.takeIf { it > 0 }
+            nachos.translateToHebrew(source, displayTitle, sourceText = text, durationMs = durationMs) { done, total ->
                 if (total > 0) _uiState.update { it.copy(nachosTranslationProgress = done.toFloat() / total) }
             }
         } catch (e: CancellationException) {

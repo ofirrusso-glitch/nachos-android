@@ -37,6 +37,20 @@ object NachosKeys {
     @Volatile var telegramChannels: List<String> = emptyList()
         private set
 
+    /** The Home screen the owner published (dashboard → Home); null: the built-in one. */
+    val homeLayout = kotlinx.coroutines.flow.MutableStateFlow<NachosHomeLayout?>(null)
+
+    /** Saves the published Home layout; true when it changed (a new version). */
+    fun setHomeLayout(context: Context, json: String?): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val clean = json?.takeIf { it.isNotBlank() && it != "null" }
+        val before = prefs.getString(HOME_LAYOUT, null)
+        if (before == clean) return false
+        prefs.edit().apply { if (clean == null) remove(HOME_LAYOUT) else putString(HOME_LAYOUT, clean) }.apply()
+        homeLayout.value = NachosHomeLayout.parse(clean)
+        return true
+    }
+
     fun load(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val saved = prefs.getString(TMDB, null)
@@ -45,6 +59,7 @@ object NachosKeys {
         telegramApiId = prefs.getInt(TG_ID, 0)
         telegramApiHash = prefs.getString(TG_HASH, "").orEmpty()
         telegramChannels = parseChannels(prefs.getString(TG_CHANNELS, "").orEmpty())
+        homeLayout.value = NachosHomeLayout.parse(prefs.getString(HOME_LAYOUT, null))
     }
 
     /** Saves the dashboard's Telegram settings. */
@@ -66,6 +81,7 @@ object NachosKeys {
         .distinct()
         .take(20)
 
+    private const val HOME_LAYOUT = "home_layout"
     private const val TG_ID = "telegram_api_id"
     private const val TG_HASH = "telegram_api_hash"
     private const val TG_CHANNELS = "telegram_channels"

@@ -73,7 +73,12 @@ class NachosSubtitles @Inject constructor(
     }
 
     /** Ranked subtitles (best match first) in the person's languages, ready for the player. */
+    /** The title being played (from its subtitle search), so a translation can find another source. */
+    @Volatile var currentLookup: Lookup? = null
+        private set
+
     suspend fun search(lookup: Lookup, languages: List<String>): List<Subtitle> = withContext(Dispatchers.IO) {
+        if (lookup.filename != null || currentLookup?.imdbId != lookup.imdbId) currentLookup = lookup
         val access = account.backendAccess(FUNCTION) ?: return@withContext emptyList()
         val body = buildJsonObject {
             put("action", "search")
@@ -115,10 +120,14 @@ class NachosSubtitles @Inject constructor(
         title: String?,
         /** The subtitle's text, for one that isn't from the built-in search (server or add-on). */
         sourceText: String? = null,
+        /** The video's length, so a subtitle made for another cut isn't used. */
+        durationMs: Long? = null,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
     ): Subtitle? = withContext(Dispatchers.IO) {
         val sourceId = source.id.removePrefix(ID_PREFIX).takeIf { source.id.startsWith(ID_PREFIX) }
-        if (sourceId == null && sourceText.isNullOrBlank()) return@withContext null
+        // The title being played: when this subtitle can't be used, the server finds another one.
+        val lookup = currentLookup
+        if (sourceId == null && sourceText.isNullOrBlank() && lookup == null) return@withContext null
         // The episode (for a series) travels in the source's address.
         val season = Regex("[?&]season=(\\d+)").find(source.url)?.groupValues?.get(1)?.toIntOrNull()
         val episode = Regex("[?&]episode=(\\d+)").find(source.url)?.groupValues?.get(1)?.toIntOrNull()
@@ -127,9 +136,15 @@ class NachosSubtitles @Inject constructor(
             val access = account.backendAccess(FUNCTION) ?: return@withContext null
             val body = buildJsonObject {
                 put("action", "translate")
-                if (sourceId != null) put("source", sourceId) else put("sourceText", sourceText.orEmpty())
-                season?.let { put("season", it) }
-                episode?.let { put("episode", it) }
+                if (sourceId != null) put("source", sourceId) else if (!sourceText.isNullOrBlank()) put("sourceText", sourceText)
+                (season ?: lookup?.season)?.let { put("season", it) }
+                (episode ?: lookup?.episode)?.let { put("episode", it) }
+                lookup?.let { l ->
+                    put("imdb", l.imdbId)
+                    l.filename?.takeIf { it.isNotBlank() }?.let { put("filename", it.substringAfterLast('/').take(300)) }
+                    l.year?.let { put("year", it) }
+                }
+                durationMs?.takeIf { it > 0 }?.let { put("durationMs", it) }
                 title?.takeIf { it.isNotBlank() }?.let { put("title", it.take(200)) }
             }
             val result = post(access, body)

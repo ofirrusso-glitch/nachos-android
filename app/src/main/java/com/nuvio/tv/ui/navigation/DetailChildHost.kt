@@ -244,7 +244,10 @@ internal fun DetailChildHost(
                         heroBackdropUrl = nestedArgs?.getString("heroBackdropUrl")?.takeIf { it.isNotBlank() },
                         playOnLoad = nestedArgs?.getString("playOnLoad")?.toBooleanStrictOrNull() == true,
                         playOnLoadManually = nestedArgs?.getString("manualSelection")?.toBooleanStrictOrNull() == true,
-                        onDownload = { meta, video -> parentNavController.navigate(catalogDownloadRoute(meta, video)) },
+                        // Nachos: no downloads on TV (phones and tablets only).
+                        onDownload = ({ meta: com.nuvio.tv.domain.model.Meta, video: com.nuvio.tv.domain.model.Video? ->
+                            parentNavController.navigate(catalogDownloadRoute(meta, video))
+                        }).takeIf { com.nuvio.tv.NachosFeatures.DOWNLOADS },
                         onBackPress = { childNav.popBackStack() },
                         onNavigateToCastDetail = { personId, personName, preferCrew ->
                             childNav.navigate(Screen.CastDetail.createRoute(personId, personName, preferCrew))

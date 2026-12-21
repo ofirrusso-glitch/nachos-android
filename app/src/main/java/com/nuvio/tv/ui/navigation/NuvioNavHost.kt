@@ -660,7 +660,8 @@ private fun PlaybackNavHost(
             )
             DetailChildHost(parentNavController = navController) { childNav ->
             MetaDetailsScreen(
-                onDownload = download,
+                // Nachos: no downloads on TV (phones and tablets only).
+                onDownload = download.takeIf { com.nuvio.tv.NachosFeatures.DOWNLOADS },
                 entryEpisodeFocus = entryEpisodeFocus,
                 returnFocusSeason = returnFocusSeason,
                 returnFocusEpisode = returnFocusEpisode,

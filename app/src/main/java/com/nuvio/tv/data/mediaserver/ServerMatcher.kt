@@ -162,6 +162,16 @@ class ServerMatcher internal constructor(
         }
     }
 
+    /**
+     * Nachos: the show's own items on [connection] (one per library it's in), for listing which of
+     * its episodes are really there. Empty when the show isn't on this server.
+     */
+    suspend fun seriesItems(connection: ServerConnection, type: String, contentId: String): List<ServerItemRef> {
+        val request = titleRequest(type, contentId) ?: return emptyList()
+        if (request.kind != ServerMediaKind.SERIES) return emptyList()
+        return titleItemIds(connection, request, forceRefresh = false).map { ServerItemRef(connection.id, it) }
+    }
+
     private suspend fun titleItemIds(connection: ServerConnection, request: MatchRequest, forceRefresh: Boolean): List<String> {
         val ids = withConvertedIds(request)
         val libraries = connection.selectedLibraries(request.kind)
