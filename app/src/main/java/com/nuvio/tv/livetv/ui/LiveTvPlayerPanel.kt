@@ -210,6 +210,7 @@ internal fun glassColor(level: String): Color {
 /** The info bar above the guide: "Standard" is exactly as dark as the guide's own tiles. */
 @Composable
 internal fun guideInfoGlass(level: String): Color {
+    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return NachosLiveLook.TileRaised
     return GuideColors.infoGlass(NuvioTheme.colors, level)
 }
 

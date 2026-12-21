@@ -373,6 +373,7 @@ internal fun resolveBackdrop(style: String): String {
 internal fun Modifier.guideBackdrop(styleKey: String, modern: Boolean = ModernLook.on): Modifier {
     // Modern Interface: one flat charcoal, no colored glow (unless a background colour is picked: see MuiLiveTvScreen).
     if (modern) return this.background(ModernLook.Background)
+    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return this.background(NachosLiveLook.Background)
     val style = resolveBackdrop(styleKey)
     if (style == GuideColors.BLACK_BACKDROP) return this.background(Color.Black)
     // One modifier per style, kept across redraws. Built fresh on every pass, its picture was
@@ -414,6 +415,10 @@ private fun backdropBrushes(style: String, w: Float, h: Float): List<Brush> {
  * rounded corners are painted over the video's square corners with exactly what's behind them.
  */
 internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGuideBackdrop(style: String, w: Float, h: Float) {
+    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) {
+        drawRect(NachosLiveLook.Background, size = androidx.compose.ui.geometry.Size(w, h))
+        return
+    }
     if (style == GuideColors.BLACK_BACKDROP) {
         drawRect(Color.Black, size = androidx.compose.ui.geometry.Size(w, h))
         return
@@ -429,6 +434,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGuideBackdrop(
 @Composable
 internal fun guideSurface(): Color {
     if (ModernLook.on) return ModernLook.Card
+    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return NachosLiveLook.Tile
     // The same dark, see-through glass as the info panel at the top (glassColor): the theme's
     // background, not its lighter "elevated" grey, which read as a different, flatter material
     // next to it. The tiles also get a soft white edge (see ProgramBlock/channel cell) — the
@@ -440,11 +446,26 @@ internal fun guideSurface(): Color {
 @Composable
 internal fun guideSurfaceVariant(): Color {
     if (ModernLook.on) return ModernLook.CardRaised
+    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return NachosLiveLook.TileRaised
     return GuideColors.surfaceVariant(NuvioTheme.colors, LocalGuideDarkness.current)
 }
 
 /** The faint edge every glass surface in the guide shares (tiles, groups, the info panel). */
-internal val GuideGlassEdge = Color.White.copy(alpha = 0.10f)
+internal val GuideGlassEdge: Color
+    get() = if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) Color.Transparent else Color.White.copy(alpha = 0.10f)
+
+/**
+ * Nachos look for the Live TV guide (like the app's own screens): a flat near-black page, charcoal
+ * rounded tiles with no glass edge, and focus as a lighter tile with a soft white outline.
+ */
+internal object NachosLiveLook {
+    val Background = Color(0xFF111111)
+    val Tile = Color(0xFF232326)
+    val TileRaised = Color(0xFF2C2C30)
+    val Focus = Color(0xFF46464C)
+    val FocusRing = Color.White.copy(alpha = 0.85f)
+    val Corner = 12.dp
+}
 
 /** Background / border / text colors for a focused or unfocused guide cell. */
 internal data class LiveCellColors(val background: Color, val border: Color, val text: Color)
@@ -452,6 +473,7 @@ internal data class LiveCellColors(val background: Color, val border: Color, val
 @Composable
 internal fun liveCellColors(focused: Boolean, idle: Color, idleText: Color = NuvioTheme.colors.TextPrimary): LiveCellColors {
     if (!focused) return LiveCellColors(idle, Color.Transparent, idleText)
+    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return LiveCellColors(NachosLiveLook.Focus, NachosLiveLook.FocusRing, Color.White)
     // Focus is always the ring (with the theme's soft focus tint behind it); a solid
     // accent fill means "selected" and is never used for focus.
     return LiveCellColors(NuvioTheme.colors.FocusBackground, NuvioTheme.colors.FocusRing, NuvioTheme.colors.TextPrimary)
@@ -570,7 +592,7 @@ internal object DeadLogos {
  */
 @Composable
 internal fun ThemeGlow(backdrop: String, modifier: Modifier = Modifier) {
-    if (ModernLook.on) return // Modern Interface: flat background, no glow
+    if (ModernLook.on || com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return // flat background, no glow
     val style = resolveBackdrop(backdrop)
     if (style == GuideColors.BLACK_BACKDROP) return
     val accent = NuvioTheme.colors.Secondary
@@ -1022,6 +1044,7 @@ internal object LiveCorners {
 internal fun liveCorner(): androidx.compose.ui.unit.Dp {
     // Modern Interface: every guide tile gets the design's soft corners.
     if (ModernLook.on) return 14.dp
+    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return NachosLiveLook.Corner
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.remember { LiveCorners.start(context) }
     return LiveCorners.radius.collectAsState().value.dp

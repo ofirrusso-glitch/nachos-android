@@ -976,7 +976,7 @@
     <string name="iptv_sports_addon_stream_source">זרם תוסף · %1$s</string>
     <string name="iptv_sports_might_be_showing">אולי מציג את זה</string>
     <string name="iptv_sports_choose_channel">בחירת ערוץ</string>
-    <string name="iptv_sports_multiview">Multiview</string>
+    <string name="iptv_sports_multiview">ריבוי מסכים</string>
     <string name="iptv_sports_playing_badge">▶ מתנגן</string>
     <string name="iptv_sports_has_possession">%1$s מחזיק בכדור</string>
     <string name="iptv_sports_batting">%1$s חובט</string>
@@ -1528,7 +1528,7 @@
     <string name="iptv_multiview_queue_already">כבר ב-Multiview (%1$d מתוך %2$d).</string>
     <string name="iptv_multiview_queue_added">נוסף ל-Multiview (%1$d מתוך %2$d). פתחו את Multiview מהשורה העליונה של המדריך.</string>
     <string name="iptv_multiview_couldnt_start">הטלוויזיה הזו לא הצליחה להתחיל את הזרם הזה. נסו ערוץ אחר.</string>
-    <string name="iptv_od_streams_group">📡 On Demand</string>
+    <string name="iptv_od_streams_group">📡 VOD</string>
     <string name="iptv_channel_fallback">ערוץ</string>
     <string name="iptv_sports_region_us">ארצות הברית</string>
     <string name="iptv_sports_region_uk">בריטניה</string>

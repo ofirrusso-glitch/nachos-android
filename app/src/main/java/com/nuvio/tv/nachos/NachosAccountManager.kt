@@ -671,14 +671,14 @@ class NachosAccountManager @Inject constructor(
             }
         }
 
-        // Nachos v16, TiviMate style, once per install (still changeable in Live TV settings):
-        // a bigger download-ahead so shaky providers pause less, the channel list over the
-        // picture on Left/OK, with the highlighted channel's shows beside it.
+        // Nachos, once per install (still changeable in Live TV settings): the channel list over
+        // the picture on Left, with the highlighted channel's shows beside it, and the guide's
+        // preview and show details at the top (the Nachos look).
         if (wanted.isNotEmpty() && !prefs.getBoolean(KEY_LIVE_TIVIMATE, false)) {
             runCatching {
                 liveTvPrefs.updateSettings {
-                    it.copy(bufferSize = "large", overlayMode = true, overlayShowDetails = true, overlayKeepOpen = false,
-                        rewindAlways = false, guideBackdrop = "auto")
+                    it.copy(overlayMode = true, overlayShowDetails = true, overlayKeepOpen = false,
+                        showPreview = true, showProgramDetails = true, showNowLine = true)
                 }
                 prefs.edit().putBoolean(KEY_LIVE_TIVIMATE, true).apply()
             }
@@ -834,7 +834,7 @@ class NachosAccountManager @Inject constructor(
         const val KEY_APPLIED_LANGUAGE = "applied_language"
         const val KEY_APPLIED_PLAYER = "applied_player_preferences"
         const val KEY_PAST_GUIDE_3D = "past_guide_3d"
-        const val KEY_LIVE_TIVIMATE = "live_tivimate_v16"
+        const val KEY_LIVE_TIVIMATE = "live_look_v17"
         const val KEY_LAST_USER_ID = "last_user_id"
         const val KEY_WEEK_GUIDE = "week_guide_set"
         const val KEY_CLEAN_GUIDE_2 = "clean_guide_set_2"

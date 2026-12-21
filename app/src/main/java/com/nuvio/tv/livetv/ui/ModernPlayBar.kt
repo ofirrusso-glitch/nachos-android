@@ -205,7 +205,7 @@ internal fun ModernPlayBar(
                             PanelMode.SHIFT -> Unit // the line says how far behind live
                         }
                         if (mode == PanelMode.LIVE) com.nuvio.tv.livetv.sports.SportsScoreTag(channel.key)
-                        if (marks.isNew && mode == PanelMode.LIVE) { Spacer(Modifier.width(6.dp)); ModernChip("NEW") }
+                        if (marks.isNew && mode == PanelMode.LIVE) { Spacer(Modifier.width(6.dp)); ModernChip(androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_rec_new_badge)) }
                         resolution?.let { Spacer(Modifier.width(6.dp)); ModernChip(qualityTag(it)) }
                         audioBadge?.let { Spacer(Modifier.width(6.dp)); ModernChip(it) }
                         if (catchupAvailable && mode == PanelMode.LIVE) { Spacer(Modifier.width(6.dp)); ModernChip("CATCH-UP") }

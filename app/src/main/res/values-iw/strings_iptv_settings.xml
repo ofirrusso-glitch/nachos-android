@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="iptv_settings_live_tv">"Live TV"</string>
+    <string name="iptv_settings_live_tv">טלוויזיה חיה</string>
     <string name="iptv_settings_playlists_tv_guide_and_channel_options">"רשימות השמעה, מדריך שידורים ואפשרויות ערוצים"</string>
     <string name="iptv_settings_your_playlists_guides_channels_groups_and_parental_controls">"רשימות ההשמעה, המדריכים, הערוצים, הקבוצות ובקרת ההורים שלך"</string>
     <string name="iptv_settings_setup">"הגדרה"</string>
@@ -8,7 +8,7 @@
     <string name="iptv_settings_guide">"מדריך"</string>
     <string name="iptv_settings_picture_sound_pausing_and_recording">"תמונה, צליל, השהיה והקלטה"</string>
     <string name="iptv_settings_playback">"ניגון"</string>
-    <string name="iptv_settings_on_demand">"On Demand"</string>
+    <string name="iptv_settings_on_demand">VOD</string>
     <string name="iptv_settings_movies_and_shows_from_your_provider">"סרטים ותוכניות מהספק שלך"</string>
     <string name="iptv_settings_how_live_tv_shows_up_in_the_rest">"איך Live TV מופיע בשאר Nachos"</string>
     <string name="iptv_settings_integration">"שילוב"</string>
@@ -279,9 +279,9 @@
     <string name="iptv_settings_moving_around">"תנועה"</string>
     <string name="iptv_settings_simple_live_tv">"טלוויזיה חיה במצב פשוט"</string>
     <string name="iptv_settings_simple_live_tv_description">"במהלך צפייה בשידור חי, לחיצה על OK פותחת את הערוצים האחרונים. לחיצה נוספת על OK פותחת את מדריך הטלוויזיה."</string>
-    <string name="iptv_simple_live_tv_guide">"מדריך הטלוויזיה"</string>
-    <string name="iptv_simple_live_tv_recent_channels">"הערוצים האחרונים"</string>
-    <string name="iptv_simple_live_tv_no_recent_channels">"הערוצים שצפית בהם יופיעו כאן."</string>
+    <string name="iptv_simple_live_tv_guide">מדריך שידורים</string>
+    <string name="iptv_simple_live_tv_recent_channels">ערוצים אחרונים</string>
+    <string name="iptv_simple_live_tv_no_recent_channels">ערוצים שתצפו בהם יופיעו כאן.</string>
     <string name="iptv_settings_ok_opens_full_screen">"OK פותח מסך מלא"</string>
     <string name="iptv_settings_ok_on_a_show_goes_straight_to_full">"OK על תוכנית עובר ישר למסך מלא, במקום לנגן קודם בתצוגה המקדימה"</string>
     <string name="iptv_settings_land_on_channel_names_like_a_cable_box">"נחיתה על שמות הערוצים (כמו ממיר כבלים)"</string>

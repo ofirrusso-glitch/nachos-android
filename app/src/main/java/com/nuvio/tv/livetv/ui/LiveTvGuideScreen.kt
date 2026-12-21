@@ -1217,6 +1217,12 @@ private fun LiveTvGuideScreenBody(
         while (cursorMs >= windowStart + guideWindowMs(settings) - SLOT_MS / 2) windowStart += SLOT_MS
     }
 
+    fun resetToNow() {
+        column = GuideColumn.CHANNEL
+        windowStart = floorSlot(now)
+        cursorMs = now
+    }
+
     /**
      * Nachos: a whole day back or forward in the guide (⏪ / ⏩), within the channel's catch-up
      * and the guide's days ahead, so a show from a few days ago is a couple of presses away.
@@ -1235,12 +1241,6 @@ private fun LiveTvGuideScreenBody(
         column = GuideColumn.PROGRAM
         cursorMs = blockAt(focusedPrograms, target).startMs.coerceAtLeast(earliest)
         windowStart = floorSlot(cursorMs)
-    }
-
-    fun resetToNow() {
-        column = GuideColumn.CHANNEL
-        windowStart = floorSlot(now)
-        cursorMs = now
     }
 
     /** True when the cursor is on what's on now. */
@@ -2219,7 +2219,7 @@ private fun LiveTvGuideScreenBody(
             val backdropResolved = resolveBackdrop(settings.guideBackdrop)
             val accent = NuvioTheme.colors.Secondary
             val glowTop = NuvioTheme.colors.BackgroundElevated
-            val showGlow = !ModernLook.on && (settings.showProgramDetails || settings.showPreview)
+            val showGlow = !ModernLook.on && !com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK && (settings.showProgramDetails || settings.showPreview)
             val glowH = with(density) { (if (settings.smallHeader) 150.dp else 220.dp).toPx() }
             val gc = guideInfoGlass(settings.guideInfoBackground)
             val corner = with(density) { liveCorner().toPx() }
@@ -2238,7 +2238,7 @@ private fun LiveTvGuideScreenBody(
                         drawGuideBackdrop(backdropResolved, rootW, rb.height)
                         if (showGlow) drawThemeGlow(accent, glowTop, rootW, glowH, backdropResolved)
                         // The preview sits on the header's glass panel; paint that too.
-                        val gb = headerGlassBounds
+                        val gb = headerGlassBounds.takeUnless { com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK }
                         if (gb != null) {
                             val gl = gb.left - rb.left
                             val gt = gb.top - rb.top
@@ -3241,7 +3241,9 @@ private fun GuideHeader(
             .height(if (small) 116.dp else 176.dp)
             .padding(start = 56.dp, end = 24.dp, top = if (small) 12.dp else 20.dp, bottom = if (small) 4.dp else 6.dp)
             .onGloballyPositioned { onGlassBounds(it.boundsInRoot()) }
-            .glass(guideInfoGlass(settings.guideInfoBackground), RoundedCornerShape(if (small) 16.dp else 20.dp))
+            // Nachos look: the show's details sit straight on the page, no panel behind them.
+            .then(if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) Modifier else
+                Modifier.glass(guideInfoGlass(settings.guideInfoBackground), RoundedCornerShape(if (small) 16.dp else 20.dp)))
             .padding(horizontal = 18.dp, vertical = if (small) 8.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(if (small) 16.dp else 20.dp)
     ) {

@@ -9,5 +9,5 @@
     <string name="iptv_backup_order_no_groups">"אין קבוצות תואמות"</string>
     <string name="iptv_backup_order_loading">"טוען…"</string>
     <string name="iptv_backup_order_remove">"הסרה"</string>
-    <string name="iptv_sports_sort_sources">"מיון ערוצים"</string>
+    <string name="iptv_sports_sort_sources">מיון ערוצים</string>
 </resources>

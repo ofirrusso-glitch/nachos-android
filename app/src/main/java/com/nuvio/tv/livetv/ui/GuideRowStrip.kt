@@ -81,6 +81,9 @@ internal fun GuideRowStrip(
     val replay = rememberVectorPainter(Icons.Default.History)
     val secondary = NuvioTheme.colors.Secondary
     val onSecondary = NuvioTheme.colors.OnSecondary
+    // The tags in the app's language (as the highlighted show has them).
+    val liveWord = androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.home_hero_live)
+    val newWord = androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_rec_new_badge)
     val styles = remember(base, titleSize, smallSize) {
         StripStyles(
             title = base.copy(fontSize = titleSize, fontWeight = FontWeight.Normal),
@@ -99,15 +102,19 @@ internal fun GuideRowStrip(
         val rowWidth = size.width
         val dot = dotSize.toPx()
         val icon = iconSize.toPx()
+        // Nachos: right to left (Hebrew) the row runs the other way, as the highlighted show,
+        // the times and the now line already do (they're laid out, this row is painted).
+        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
         val tiles = buildList {
             for (item in items) {
-                val left = item.x.toPx() + outer
                 val width = item.width.toPx() - outer * 2
+                val ltrLeft = item.x.toPx() + outer
+                val left = if (rtl) rowWidth - ltrLeft - width else ltrLeft
                 if (width <= 0f || left > rowWidth || left + width < 0f) continue
                 val inner = (width - pad * 2).toInt()
                 val content = if (inner > 8) prepareContent(
                     item, left + pad, inner, height, measurer, styles, gap,
-                    dot, icon, bell, replay, secondary, onSecondary
+                    dot, icon, bell, replay, secondary, onSecondary, rtl, liveWord, newWord
                 ) else null
                 val progressClip = item.progress?.let {
                     Path().apply {
@@ -124,7 +131,7 @@ internal fun GuideRowStrip(
                 val progress = tile.item.progress
                 val clip = tile.progressClip
                 if (progress != null && clip != null) {
-                    drawProgress(clip, tile.left, tile.width, height, stroke, progress, secondary)
+                    drawProgress(clip, tile.left, tile.width, height, stroke, progress, secondary, rtl)
                 }
             }
         }
@@ -154,14 +161,15 @@ private fun DrawScope.drawTile(item: StripItem, left: Float, w: Float, h: Float,
     )
 }
 
-private fun DrawScope.drawProgress(tile: Path, left: Float, w: Float, h: Float, stroke: Float, f: Float, color: Color) {
+private fun DrawScope.drawProgress(tile: Path, left: Float, w: Float, h: Float, stroke: Float, f: Float, color: Color, rtl: Boolean = false) {
     val barH = 3.dp.toPx()
     val inset = stroke
+    val barW = ((w - inset * 2) * f.coerceIn(0f, 1f)).coerceAtLeast(0f)
     clipPath(tile) {
         drawRect(
             color.copy(alpha = 0.9f),
-            topLeft = Offset(left + inset, h - inset - barH),
-            size = Size(((w - inset * 2) * f.coerceIn(0f, 1f)).coerceAtLeast(0f), barH)
+            topLeft = Offset(if (rtl) left + w - inset - barW else left + inset, h - inset - barH),
+            size = Size(barW, barH)
         )
     }
 }
@@ -179,8 +187,13 @@ private fun Density.prepareContent(
     bell: VectorPainter,
     replay: VectorPainter,
     secondary: Color,
-    onSecondary: Color
+    onSecondary: Color,
+    rtl: Boolean = false,
+    liveWord: String = "LIVE",
+    newWord: String = "NEW"
 ): DrawScope.() -> Unit {
+    // Positions are worked out left to right; right to left they're mirrored inside the tile.
+    fun at(x: Float, w: Float): Float = if (rtl) startX * 2 + innerW - x - w else x
     val widthDp = item.width // the show's width, as ProgramBlock checks it
     fun measure(text: String, style: TextStyle, maxW: Int): TextLayoutResult =
         measurer.measure(
@@ -190,10 +203,10 @@ private fun Density.prepareContent(
 
     // What comes before and after the title, only where there's room (the same rules as ProgramBlock).
     val showDot = item.recording && widthDp > 40.dp
-    val live = if (item.liveTag && widthDp > 90.dp) measure("LIVE", styles.tag.copy(color = Color.White), innerW) else null
+    val live = if (item.liveTag && widthDp > 90.dp) measure(liveWord, styles.tag.copy(color = Color.White), innerW) else null
     val wide = widthDp > 150.dp
     val episode = if (wide) item.episode?.let { e -> measure(e, styles.small.copy(color = item.text.copy(alpha = 0.6f)), innerW) } else null
-    val new = if (wide && item.newTag) measure("NEW", styles.tag.copy(color = onSecondary), innerW) else null
+    val new = if (wide && item.newTag) measure(newWord, styles.tag.copy(color = onSecondary), innerW) else null
     val showBell = item.reminder && widthDp > 60.dp
     val showReplay = item.catchup && widthDp > 60.dp
     val tagPadX = 6.dp.toPx()
@@ -220,35 +233,35 @@ private fun Density.prepareContent(
     return {
         var x = startX
         if (showDot) {
-            drawCircle(LIVE_RED, radius = dot / 2f, center = Offset(x + dot / 2f, mid))
+            drawCircle(LIVE_RED, radius = dot / 2f, center = Offset(at(x, dot) + dot / 2f, mid))
             x += dot + gap
         }
         live?.let { t ->
-            drawTag(t, x, mid, tagPadX, tagPadY, LIVE_RED)
+            drawTag(t, at(x, tagW(t)), mid, tagPadX, tagPadY, LIVE_RED)
             x += tagW(t) + gap
         }
-        drawText(title, topLeft = Offset(x, mid - title.size.height / 2f))
+        drawText(title, topLeft = Offset(at(x, title.size.width.toFloat()), mid - title.size.height / 2f))
         x += title.size.width
         episode?.let { t ->
             x += gap
-            drawText(t, topLeft = Offset(x, mid - t.size.height / 2f))
+            drawText(t, topLeft = Offset(at(x, t.size.width.toFloat()), mid - t.size.height / 2f))
             x += t.size.width
         }
         new?.let { t ->
             x += gap
-            drawTag(t, x, mid, tagPadX, tagPadY, secondary)
+            drawTag(t, at(x, tagW(t)), mid, tagPadX, tagPadY, secondary)
             x += tagW(t)
         }
         if (bellTint != null) {
             x += gap
-            translate(x, mid - icon / 2f) { with(bell) { draw(Size(icon, icon), colorFilter = bellTint) } }
+            translate(at(x, icon), mid - icon / 2f) { with(bell) { draw(Size(icon, icon), colorFilter = bellTint) } }
             x += icon
         }
         if (replayTint != null) {
             x += gap
-            translate(x, mid - icon / 2f) { with(replay) { draw(Size(icon, icon), colorFilter = replayTint) } }
+            translate(at(x, icon), mid - icon / 2f) { with(replay) { draw(Size(icon, icon), colorFilter = replayTint) } }
         }
-        sub?.let { t -> drawText(t, topLeft = Offset(startX, top + lineH)) }
+        sub?.let { t -> drawText(t, topLeft = Offset(at(startX, t.size.width.toFloat()), top + lineH)) }
     }
 }
 
