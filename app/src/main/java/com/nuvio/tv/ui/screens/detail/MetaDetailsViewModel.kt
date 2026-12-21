@@ -1483,12 +1483,12 @@ class MetaDetailsViewModel @Inject constructor(
 
             val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
             val enabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
-            val recommendations = if (hideUnreleasedContent) {
+            val recommendations = nachosPlayable(if (hideUnreleasedContent) {
                 val today = LocalDate.now()
                 rawRecommendations.filterNot { it.isUnreleased(today) }
             } else {
                 rawRecommendations
-            }.withCustomPosterUrls(
+            }).withCustomPosterUrls(
                 com.nuvio.tv.core.poster.patternForScreen(pattern, com.nuvio.tv.core.poster.CustomPosterScreen.DETAILS, enabledScreens)
             )
 
@@ -1524,6 +1524,23 @@ class MetaDetailsViewModel @Inject constructor(
         return simklAuthRepository.state.value.isAuthenticated
     }
 
+    /**
+     * Nachos: "More like this" and the title's collection show only what can be played here (on
+     * the media server) and, on a kids profile, only titles rated for children.
+     */
+    private suspend fun nachosPlayable(items: List<com.nuvio.tv.domain.model.MetaPreview>): List<com.nuvio.tv.domain.model.MetaPreview> {
+        if (items.isEmpty()) return items
+        val app = context.applicationContext
+        val onServer = runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(app, com.nuvio.tv.nachos.NachosAvailabilityEntryPoint::class.java)
+                .nachosAvailability().filterItems(items)
+        }.getOrDefault(items)
+        val kids = runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(app, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java).nachosKids()
+        }.getOrNull()
+        return if (kids != null && kids.active.value) kids.filterForKids(onServer) else onServer
+    }
+
     private fun loadCollectionAsync(collectionId: Int, collectionName: String?, settings: TmdbSettings) {
         collectionJob?.cancel()
         collectionJob = viewModelScope.launch {
@@ -1544,12 +1561,12 @@ class MetaDetailsViewModel @Inject constructor(
 
             val collectionPattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
             val collectionEnabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
-            val filteredItems = if (hideUnreleasedContent) {
+            val filteredItems = nachosPlayable(if (hideUnreleasedContent) {
                 val today = LocalDate.now()
                 collection.items.filterNot { it.isUnreleased(today) }
             } else {
                 collection.items
-            }.withCustomPosterUrls(
+            }).withCustomPosterUrls(
                 com.nuvio.tv.core.poster.patternForScreen(collectionPattern, com.nuvio.tv.core.poster.CustomPosterScreen.DETAILS, collectionEnabledScreens)
             )
 

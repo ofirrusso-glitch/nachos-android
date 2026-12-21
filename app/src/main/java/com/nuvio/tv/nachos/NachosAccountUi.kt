@@ -320,10 +320,16 @@ fun NachosAccountSettingsContent(initialFocusRequester: FocusRequester?) {
                 onClick = { manager.refreshNow() },
                 modifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
             )
+            // Signing out clears the TV, so it takes two presses (within 5 seconds).
+            var signOutArmedAt by remember { mutableStateOf(0L) }
             SettingsActionRow(
                 title = stringResource(R.string.nachos_account_sign_out),
                 subtitle = stringResource(R.string.nachos_account_sign_out_subtitle),
-                onClick = { scope.launch { manager.signOut() } }
+                onClick = {
+                    val now = System.currentTimeMillis()
+                    if (now - signOutArmedAt <= 5_000L) scope.launch { manager.signOut() }
+                    else signOutArmedAt = now
+                }
             )
         }
         Text(

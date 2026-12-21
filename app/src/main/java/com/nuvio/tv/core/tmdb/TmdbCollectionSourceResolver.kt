@@ -21,6 +21,7 @@ import com.nuvio.tv.domain.model.TmdbCollectionSort
 import com.nuvio.tv.domain.model.TmdbCollectionSource
 import com.nuvio.tv.domain.model.TmdbCollectionSourceType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -38,6 +39,8 @@ data class TmdbSourceImportMetadata(
 
 private const val MIN_ROW_ITEMS = 14
 private const val MAX_FILL_PAGES = 5
+private const val ROW_CACHE_MS = 20 * 60 * 1000L
+private const val ROW_CACHE_MAX = 300
 
 @Singleton
 class TmdbCollectionSourceResolver @Inject constructor(
@@ -48,7 +51,21 @@ class TmdbCollectionSourceResolver @Inject constructor(
 ) {
     private fun string(resId: Int): String = appContext.getString(resId)
 
+    /** Nachos: rows already worked out (same source, page, profile kind), kept for a while. */
+    private data class CachedRow(val row: CatalogRow, val at: Long)
+    private val rowCache = java.util.concurrent.ConcurrentHashMap<String, CachedRow>()
+
+    private fun kidsActive(): Boolean = runCatching {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(appContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java)
+            .nachosKids().active.value
+    }.getOrDefault(false)
+
     fun resolve(source: TmdbCollectionSource, page: Int = 1): Flow<NetworkResult<CatalogRow>> = flow {
+        val cacheKey = "$source|$page|${kidsActive()}"
+        rowCache[cacheKey]?.takeIf { System.currentTimeMillis() - it.at < ROW_CACHE_MS }?.let {
+            emit(NetworkResult.Success(it.row))
+            return@flow
+        }
         emit(NetworkResult.Loading)
         val result = runCatching {
             withContext(Dispatchers.IO) {
@@ -58,11 +75,19 @@ class TmdbCollectionSourceResolver @Inject constructor(
                 var row = narrowedPage(source, page)
                 var last = page
                 val wanted = source.limit ?: MIN_ROW_ITEMS
+                // Two following pages at a time, so a short row fills in about half the time.
                 while (row.items.size < wanted && row.hasMore && last - page < MAX_FILL_PAGES) {
-                    last++
-                    val next = narrowedPage(source, last)
-                    val ids = row.items.mapTo(HashSet()) { it.id }
-                    row = row.copy(items = row.items + next.items.filter { it.id !in ids }, hasMore = next.hasMore)
+                    val pages = (last + 1..minOf(last + 2, page + MAX_FILL_PAGES)).toList()
+                    val nextRows = kotlinx.coroutines.coroutineScope {
+                        pages.map { p -> async { runCatching { narrowedPage(source, p) }.getOrNull() } }.map { it.await() }
+                    }
+                    for (next in nextRows) {
+                        last++
+                        if (next == null) { row = row.copy(hasMore = false); break }
+                        val ids = row.items.mapTo(HashSet()) { it.id }
+                        row = row.copy(items = row.items + next.items.filter { it.id !in ids }, hasMore = next.hasMore)
+                        if (!next.hasMore) break
+                    }
                 }
                 row = row.copy(currentPage = last)
                 // A "Top 10": the first ten that are on the server, nothing more to load.
@@ -70,7 +95,11 @@ class TmdbCollectionSourceResolver @Inject constructor(
             }
         }
         result.fold(
-            onSuccess = { emit(NetworkResult.Success(it)) },
+            onSuccess = {
+                if (rowCache.size > ROW_CACHE_MAX) rowCache.clear()
+                rowCache[cacheKey] = CachedRow(it, System.currentTimeMillis())
+                emit(NetworkResult.Success(it))
+            },
             onFailure = {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 emit(NetworkResult.Error(it.message ?: string(R.string.tmdb_error_load_source)))
@@ -98,14 +127,19 @@ class TmdbCollectionSourceResolver @Inject constructor(
                 row.copy(items = chart + row.items.filter { it.id !in ids })
             }.getOrDefault(row)
         }
-        // Nachos: collection cards show only what's on the media server, so everything plays.
-        return try {
+        // Nachos: collection cards show only what's on the media server, so everything plays,
+        // and on a kids profile only titles rated for children.
+        val onServer = try {
             nachosAvailability?.get()?.filterToServer(row) ?: row
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             row
         }
+        val kids = runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(appContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java).nachosKids()
+        }.getOrNull()
+        return if (kids != null && kids.active.value) onServer.copy(items = kids.filterForKids(onServer.items)) else onServer
     }
 
     /**

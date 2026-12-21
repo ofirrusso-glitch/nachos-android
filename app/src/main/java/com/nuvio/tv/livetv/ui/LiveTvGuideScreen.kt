@@ -493,6 +493,8 @@ private fun LiveTvGuideScreenBody(
     // you pick a group or go back to the channels, giving the guide the full width.
     var groupsOpen by remember { mutableStateOf(false) }
     var leftTapPending by remember { mutableStateOf(false) }
+    // Nachos: Left held down while on what's on now (opens the groups when let go).
+    var leftHeldAtNow by remember { mutableStateOf(false) }
     // Up on the first channel: a tap wraps to the last, holding it goes to the ⚙ in the top bar.
     var upTopPending by remember { mutableStateOf(false) }
     var upTopFired by remember { mutableStateOf(false) }
@@ -1215,6 +1217,26 @@ private fun LiveTvGuideScreenBody(
         while (cursorMs >= windowStart + guideWindowMs(settings) - SLOT_MS / 2) windowStart += SLOT_MS
     }
 
+    /**
+     * Nachos: a whole day back or forward in the guide (⏪ / ⏩), within the channel's catch-up
+     * and the guide's days ahead, so a show from a few days ago is a couple of presses away.
+     */
+    fun nachosJumpDay(dir: Int) {
+        val ch = focusedChannel ?: return
+        val day = 24L * 60 * 60 * 1000
+        val earliest = if (ch.catchup != null) {
+            floorSlot(now - (ch.catchup.days.coerceAtMost(14) * day).coerceAtMost(settings.epgPastHours * 60L * 60 * 1000))
+        } else now
+        val latest = now + settings.epgFutureDays * day - SLOT_MS
+        val from = if (column == GuideColumn.CHANNEL) now else cursorMs
+        val target = (from + dir * day).coerceIn(earliest + 1, latest)
+        if (dir > 0 && target >= now && from < now) { resetToNow(); return }
+        if (target == from) return
+        column = GuideColumn.PROGRAM
+        cursorMs = blockAt(focusedPrograms, target).startMs.coerceAtLeast(earliest)
+        windowStart = floorSlot(cursorMs)
+    }
+
     fun resetToNow() {
         column = GuideColumn.CHANNEL
         windowStart = floorSlot(now)
@@ -1233,7 +1255,7 @@ private fun LiveTvGuideScreenBody(
      * Left. A tap on what's on now opens the groups (catch-up or not). Holding Left on a
      * catch-up channel goes back into earlier shows; once you're there, each Left steps back.
      */
-    fun moveLeft(held: Boolean = false) {
+    fun moveLeft(held: Boolean = false, intoPast: Boolean = false) {
         val ch = focusedChannel ?: run {
             // An empty group (Favorites with nothing in it, a search with no results): the
             // screen says "Press left to pick another group", so Left has to open the groups.
@@ -1246,7 +1268,7 @@ private fun LiveTvGuideScreenBody(
         val earliest = if (ch.catchup != null) {
             floorSlot(now - (ch.catchup.days.coerceAtMost(14) * 24L * 60 * 60 * 1000).coerceAtMost(settings.epgPastHours * 60L * 60 * 1000))
         } else floorSlot(now)
-        if (atNow && !held) {
+        if (atNow && !held && !intoPast) {
             resetToNow()
             if (settings.browseByChannelName) nameFocus = true else focusGroups()
             return
@@ -1928,9 +1950,16 @@ private fun LiveTvGuideScreenBody(
                                 }
                                 if (event.key.nachosMirror(nachosRtl) == Key.DirectionLeft) {
                                     val held = event.nativeKeyEvent.repeatCount >= 1 || event.nativeKeyEvent.isLongPress
+                                    // Nachos (TiviMate style): on a channel with catch-up a tap on
+                                    // what's on now goes into earlier shows; holding Left there opens
+                                    // the groups (acted on when the button is let go).
+                                    val nachosCatchup = focusedChannel?.catchup != null
                                     if (event.type == KeyEventType.KeyDown) {
                                         if (!held && isAtNow()) {
                                             leftTapPending = true
+                                            leftHeldAtNow = false
+                                        } else if (held && leftTapPending && nachosCatchup) {
+                                            leftHeldAtNow = true
                                         } else if (held && event.nativeKeyEvent.eventTime - lastHeldLeftAt < HELD_STEP_MS) {
                                             // Holding Left: step back at a readable pace (about 6
                                             // shows a second), not every repeat the remote sends.
@@ -1941,7 +1970,9 @@ private fun LiveTvGuideScreenBody(
                                         }
                                     } else if (event.type == KeyEventType.KeyUp && leftTapPending) {
                                         leftTapPending = false
-                                        moveLeft(held = false)
+                                        if (nachosCatchup && !leftHeldAtNow) moveLeft(held = false, intoPast = true)
+                                        else moveLeft(held = false)
+                                        leftHeldAtNow = false
                                     }
                                     return@onPreviewKeyEvent true
                                 }
@@ -1988,8 +2019,8 @@ private fun LiveTvGuideScreenBody(
                                     event.key == Key.PageUp || event.key == Key.ChannelUp -> { moveRow(-8); true }
                                     event.key == Key.PageDown || event.key == Key.ChannelDown -> { moveRow(8); true }
                                     event.key.nachosMirror(nachosRtl) == Key.DirectionRight -> { moveRight(); true }
-                                    event.key == Key.MediaFastForward -> { repeat(4) { moveRight() }; true }
-                                    event.key == Key.MediaRewind -> { repeat(4) { moveLeft(held = true) }; true }
+                                    event.key == Key.MediaFastForward -> { nachosJumpDay(1); true }
+                                    event.key == Key.MediaRewind -> { nachosJumpDay(-1); true }
                                     event.key == Key.Menu || event.key == Key.Info -> {
                                         focusedChannel?.let { menuOnInfo = false; menuTarget = MenuTarget(it, focusedBlock) }
                                         true

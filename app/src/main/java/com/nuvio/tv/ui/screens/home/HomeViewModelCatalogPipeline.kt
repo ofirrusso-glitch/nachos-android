@@ -1062,7 +1062,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     heroItemOrder = baseHeroItems.map { it.id }
 
     val (computedHomeRows, nextGridItems) = withContext(catalogUpdateComputeDispatcher) {
-        val computedHomeRows = buildList {
+        val rawHomeRows = buildList {
             val displayRowsByKey = displayRows.associateBy { it.legacyKey() }
             // Build a lookup of placeholder descriptors by key for lazy catalogs
             val placeholdersByKey = synchronized(catalogStateLock) {
@@ -1156,6 +1156,8 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
             }
         }
     }
+    // Nachos: no row repeating the rows above it, and collections spread between the rows.
+    val computedHomeRows = nachosArrangeHomeRows(rawHomeRows)
 
     val nextGridItems = if (currentLayout == HomeLayout.GRID) {
         val posterCardWidthDp = _uiState.value.posterCardWidthDp
@@ -1600,3 +1602,26 @@ internal suspend fun HomeViewModel.nachosServerFiltered(
         .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         .getOrDefault(row)
 }
+
+/** Nachos Home order: see [com.nuvio.tv.nachos.NachosHomeArrange]. */
+internal fun nachosArrangeHomeRows(rows: List<HomeRow>): List<HomeRow> =
+    com.nuvio.tv.nachos.NachosHomeArrange.arrange(
+        rows,
+        kind = { row ->
+            when (row) {
+                is HomeRow.CollectionRow ->
+                    if (row.collection.pinToTop) com.nuvio.tv.nachos.NachosHomeArrange.Kind.Fixed
+                    else com.nuvio.tv.nachos.NachosHomeArrange.Kind.Collection
+                is HomeRow.Catalog ->
+                    if (row.row.isLoading) com.nuvio.tv.nachos.NachosHomeArrange.Kind.Fixed
+                    else com.nuvio.tv.nachos.NachosHomeArrange.Kind.Content(
+                        ids = row.row.items.map { it.id },
+                        ranked = row.row.catalogId.contains("top10") && !row.row.catalogId.contains("top100")
+                    )
+                else -> com.nuvio.tv.nachos.NachosHomeArrange.Kind.Fixed
+            }
+        },
+        withIds = { row, keep ->
+            if (row is HomeRow.Catalog) HomeRow.Catalog(row.row.copy(items = row.row.items.filter { it.id in keep })) else row
+        }
+    )

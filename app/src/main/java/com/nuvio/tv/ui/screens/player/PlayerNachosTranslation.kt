@@ -66,8 +66,11 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
         _uiState.update { it.copy(nachosTranslationProgress = null) }
         if (translated == null) {
             showNachosToast(
-                if (nachos.lastError == "translation_not_configured") com.nuvio.tv.R.string.nachos_translation_not_configured
-                else com.nuvio.tv.R.string.nachos_translation_failed
+                when (nachos.lastError) {
+                    "translation_not_configured", "translation_key_invalid", "translation_model_unavailable" ->
+                        com.nuvio.tv.R.string.nachos_translation_not_configured
+                    else -> com.nuvio.tv.R.string.nachos_translation_failed
+                }
             )
             return@launch
         }

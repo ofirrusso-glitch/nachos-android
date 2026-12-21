@@ -182,10 +182,23 @@ class NachosAccountManager @Inject constructor(
                 client.signOut(session)
                 throw error
             }
+            val previousUser = prefs.getString(KEY_LAST_USER_ID, null)
+            val otherAccount = previousUser != null && session.userId.isNotBlank() && previousUser != session.userId
             writeSession(session)
+            prefs.edit().putString(KEY_LAST_USER_ID, session.userId).apply()
+            if (otherAccount) {
+                // Another account than the last one on this TV (the last one's access ended):
+                // its profiles stay off this account; the new account's own profiles come from
+                // the backend, or a single fresh one.
+                runCatching {
+                    profileManager.get().replaceAllProfiles(listOf(com.nuvio.tv.domain.model.UserProfile(id = 1, name = session.userName.ifBlank { "Nachos" }, avatarColorHex = "#1E88E5")))
+                }
+                prefs.edit().putBoolean(KEY_PROFILES_PULLED, true).apply()
+            }
             prefs.edit().remove(KEY_ENDED_USER).remove(KEY_ENDED_REASON).remove(KEY_VERSION)
                 .remove(KEY_APPLIED_LANGUAGE).remove(KEY_APPLIED_PLAYER).remove(KEY_PROFILES_PULLED)
                 .remove(KEY_PROFILES_SYNCED).apply()
+            if (otherAccount) prefs.edit().putBoolean(KEY_PROFILES_PULLED, true).apply()
             prefs.edit().apply { prefs.all.keys.filter { it.startsWith(KEY_APPLIED_PLAYER) }.forEach { remove(it) } }.apply()
             mutableState.value = NachosAccountState.Ready(session, readConfig())
             syncLocked(session)
@@ -201,12 +214,24 @@ class NachosAccountManager @Inject constructor(
     }
 
     /** Signs this device out by choice; the account's sources are removed from it. */
+    /**
+     * Signs this device out by choice. Everything of this account leaves the TV: its sources and
+     * all its data (profiles, watch history, Continue watching, library, settings), so the next
+     * person who signs in starts clean and nothing of one account shows up in another. The app
+     * closes when its data is cleared and opens on the sign-in screen.
+     */
     suspend fun signOut() = mutex.withLock {
-        readSession()?.let { client.signOut(it) }
-        removeManagedSources()
+        runCatching { readSession()?.let { client.signOut(it) } }
+        runCatching { removeManagedSources() }
         prefs.edit().clear().apply()
         mutableState.value = NachosAccountState.SignedOut
+        wipeLocalData()
         Unit
+    }
+
+    private fun wipeLocalData() {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        if (am?.clearApplicationUserData() != true) Log.w(TAG, "Local data not cleared")
     }
 
     /**
@@ -646,6 +671,19 @@ class NachosAccountManager @Inject constructor(
             }
         }
 
+        // Nachos v16, TiviMate style, once per install (still changeable in Live TV settings):
+        // a bigger download-ahead so shaky providers pause less, the channel list over the
+        // picture on Left/OK, with the highlighted channel's shows beside it.
+        if (wanted.isNotEmpty() && !prefs.getBoolean(KEY_LIVE_TIVIMATE, false)) {
+            runCatching {
+                liveTvPrefs.updateSettings {
+                    it.copy(bufferSize = "large", overlayMode = true, overlayShowDetails = true, overlayKeepOpen = false,
+                        rewindAlways = false, guideBackdrop = "auto")
+                }
+                prefs.edit().putBoolean(KEY_LIVE_TIVIMATE, true).apply()
+            }
+        }
+
         for ((assignmentId, source) in wanted) {
             val fingerprint = fingerprint(source)
             val existing = managed[assignmentId]
@@ -796,6 +834,8 @@ class NachosAccountManager @Inject constructor(
         const val KEY_APPLIED_LANGUAGE = "applied_language"
         const val KEY_APPLIED_PLAYER = "applied_player_preferences"
         const val KEY_PAST_GUIDE_3D = "past_guide_3d"
+        const val KEY_LIVE_TIVIMATE = "live_tivimate_v16"
+        const val KEY_LAST_USER_ID = "last_user_id"
         const val KEY_WEEK_GUIDE = "week_guide_set"
         const val KEY_CLEAN_GUIDE_2 = "clean_guide_set_2"
         const val KEY_LINK_PAGE = "link_page"

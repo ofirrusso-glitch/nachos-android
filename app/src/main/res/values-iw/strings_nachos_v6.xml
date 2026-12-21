@@ -74,5 +74,5 @@
     <string name="nachos_row_in_theaters">עכשיו בקולנוע</string>
     <string name="nachos_row_on_the_air">משודרות עכשיו</string>
     <string name="nachos_row_latest_digital">חדשים בדיגיטל</string>
-    <string name="nachos_translation_not_configured">תרגום לעברית לא הוגדר בשרת (GEMINI_API_KEY).</string>
+    <string name="nachos_translation_not_configured">תרגום הכתוביות לעברית לא עובד בשרת. אפשר לבדוק בלוח הניהול (הגדרות ← בדיקת תרגום).</string>
 </resources>

@@ -3733,7 +3733,7 @@
     <string name="nachos_account_until">Access until %1$s</string>
     <string name="nachos_account_offline">The Nachos server cannot be reached right now. Everything set up so far keeps working.</string>
     <string name="nachos_account_sign_out">Sign out</string>
-    <string name="nachos_account_sign_out_subtitle">Removes this account\'s servers and add-ons from this device</string>
+    <string name="nachos_account_sign_out_subtitle">Removes everything of this account from this TV (sources, profiles, watch history) and closes the app. Press twice.</string>
     <string name="nachos_account_refresh">Check for changes</string>
     <string name="nachos_account_refresh_subtitle">Downloads the latest setup now</string>
     <string name="nachos_account_managed_note">Your sources and settings are managed for you. Changes arrive automatically.</string>

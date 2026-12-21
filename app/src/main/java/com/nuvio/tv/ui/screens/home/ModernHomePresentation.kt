@@ -350,7 +350,7 @@ internal fun buildModernHomePresentation(
 private fun resolveVisibleHomeRows(input: ModernHomePresentationInput): List<HomeRow> {
     if (input.homeRows.isNotEmpty()) {
         val latestCatalogByKey = input.catalogRows.associateBy(::catalogRowKey)
-        return input.homeRows.mapNotNull { homeRow ->
+        return nachosArrangeHomeRows(input.homeRows.mapNotNull { homeRow ->
             when (homeRow) {
                 is HomeRow.Catalog -> {
                     val latest = latestCatalogByKey[catalogRowKey(homeRow.row)] ?: homeRow.row
@@ -365,7 +365,7 @@ private fun resolveVisibleHomeRows(input: ModernHomePresentationInput): List<Hom
                 }
                 is HomeRow.LiveRow -> homeRow
             }
-        }
+        })
     }
 
     return input.catalogRows

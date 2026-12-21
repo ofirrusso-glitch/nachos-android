@@ -153,8 +153,6 @@ class NachosHomeCatalog @Inject constructor(
         Row(BECAUSE, R.string.nachos_row_because_short, false, ""),
         Row("top100_movies", R.string.nachos_row_top100_movies, false, "trending/movie/day", maxPages = 5),
         Row("top100_series", R.string.nachos_row_top100_series, true, "trending/tv/day", maxPages = 5),
-        Row("trending_movies", R.string.nachos_row_trending_movies, false, "trending/movie/week"),
-        Row("trending_series", R.string.nachos_row_trending_series, true, "trending/tv/week"),
         Row("in_theaters", R.string.nachos_row_in_theaters, false, "movie/now_playing"),
         Row("on_the_air", R.string.nachos_row_on_the_air, true, "tv/on_the_air"),
         Row("latest_digital", R.string.nachos_row_latest_digital, false, "discover/movie",

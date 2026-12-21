@@ -220,7 +220,7 @@ class NachosSubtitles @Inject constructor(
 
     /** Errors that won't go away by asking again (no AI key on the server, a subtitle that can't be read…). */
     private fun finalError(code: String?): Boolean = code in setOf(
-        "translation_not_configured", "translation_model_unavailable", "source_unusable", "source_too_big",
+        "translation_not_configured", "translation_key_invalid", "translation_model_unavailable", "source_unusable", "source_too_big",
         "bad_file", "not_allowed", "unknown_action", "http_401", "http_403", "http_404"
     )
 

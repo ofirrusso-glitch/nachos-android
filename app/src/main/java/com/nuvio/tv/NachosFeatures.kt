@@ -65,6 +65,9 @@ object NachosFeatures {
     /** Live TV uses the fork's original screens (guide with catch-up, its player), in Hebrew. */
     const val LIVE_CLASSIC = true
 
+    /** Live TV, TiviMate style: OK while watching a live channel opens the channel list over the picture. */
+    const val LIVE_OK_CHANNEL_LIST = true
+
     /** The TV calendar (menu page, the bell and "next episode" line on a title). */
     const val CALENDAR = false
 

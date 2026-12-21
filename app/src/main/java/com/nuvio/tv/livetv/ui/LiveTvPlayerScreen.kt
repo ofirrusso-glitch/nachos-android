@@ -1232,6 +1232,13 @@ fun LiveTvPlayerScreen(
                             playback.error != null && (playback.reconnectAttempt > 8 || playingRecording) -> viewModel.playback.retry()
                             RemoteHostDefaults.liveOkAction(settings, recentChannelsAvailable()) == RemoteAction.OPEN_RECENT_CHANNELS ->
                                 openRecentChannels()
+                            // Nachos (TiviMate style): OK on live TV opens the channel list over the
+                            // picture; on a catch-up show, a recording or a paused/rewound channel it
+                            // brings up the bar with the timeline. (Info shows the bar any time.)
+                            com.nuvio.tv.NachosFeatures.LIVE_OK_CHANNEL_LIST && current != null &&
+                                !archive && !playingRecording && !shifting && settings.overlayMode -> {
+                                closeFull(); channelOverlay = ChannelOverlay.BROWSER
+                            }
                             // OK: the full panel (timeline, buttons, options), on Play/Pause.
                             current != null -> { panelFull = true; controlFocus = PanelControl.PLAY; showBanner() }
                             else -> showBanner()
@@ -1323,7 +1330,10 @@ fun LiveTvPlayerScreen(
                         }
                         true
                     }
-                    e.key == Key.Info -> { showBanner(); true }
+                    e.key == Key.Info -> {
+                        if (com.nuvio.tv.NachosFeatures.LIVE_OK_CHANNEL_LIST && current != null) { panelFull = true; controlFocus = PanelControl.PLAY }
+                        showBanner(); true
+                    }
                     e.key == Key.Menu -> { openGear(); true }
                     e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause -> {
                         viewModel.playback.togglePause(); true

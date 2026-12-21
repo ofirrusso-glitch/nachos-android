@@ -3647,7 +3647,7 @@
     <string name="nachos_account_until">גישה עד %1$s</string>
     <string name="nachos_account_offline">אין כרגע גישה לשרת של Nachos. כל מה שכבר הוגדר ממשיך לעבוד.</string>
     <string name="nachos_account_sign_out">התנתקות</string>
-    <string name="nachos_account_sign_out_subtitle">מסיר מהמכשיר את השרתים והתוספים של החשבון</string>
+    <string name="nachos_account_sign_out_subtitle">מוחק מהטלוויזיה את כל מה ששייך לחשבון (מקורות, פרופילים, היסטוריית צפייה) וסוגר את האפליקציה. יש ללחוץ פעמיים.</string>
     <string name="nachos_account_refresh">בדיקת שינויים</string>
     <string name="nachos_account_refresh_subtitle">מוריד עכשיו את ההגדרות העדכניות</string>
     <string name="nachos_account_managed_note">המקורות וההגדרות שלך מנוהלים עבורך. שינויים מגיעים אוטומטית.</string>
