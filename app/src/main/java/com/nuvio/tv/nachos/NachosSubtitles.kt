@@ -164,6 +164,34 @@ class NachosSubtitles @Inject constructor(
     }
 
     /**
+     * Shares subtitles this TV found in Telegram with the subtitles system, so they are ranked with
+     * the other providers here and offered to every TV from now on. [items]: (subtitle id
+     * "tg:<chat>:<message>", release name, text). Returns the ids that were kept.
+     */
+    suspend fun shareTelegram(lookup: Lookup, items: List<Triple<String, String, String>>): Set<String> = withContext(Dispatchers.IO) {
+        if (items.isEmpty()) return@withContext emptySet()
+        val access = account.backendAccess(FUNCTION) ?: return@withContext emptySet()
+        val result = post(access, buildJsonObject {
+            put("action", "contribute")
+            put("imdb", lookup.imdbId)
+            if (lookup.isEpisode) {
+                put("season", lookup.season)
+                put("episode", lookup.episode)
+            }
+            put("items", buildJsonArray {
+                items.take(6).forEach { (id, release, text) ->
+                    add(buildJsonObject {
+                        put("id", id)
+                        put("release", release.take(300))
+                        put("text", text)
+                    })
+                }
+            })
+        }) ?: return@withContext emptySet()
+        (result["saved"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+    }
+
+    /**
      * "Out of sync" for this video file: remembered for everyone, so this subtitle is never picked
      * first again for the same file.
      */

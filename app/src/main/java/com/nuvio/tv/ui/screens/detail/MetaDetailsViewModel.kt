@@ -1128,7 +1128,28 @@ class MetaDetailsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Nachos: a movie's subtitles are looked up as soon as its page opens (Hebrew and English, all
+     * providers). The backend keeps the answer and fetches the best files ahead, so when Play is
+     * pressed the subtitle is there at once, with nothing shown while it happens.
+     */
+    private var nachosSubsPrefetched: String? = null
+    private fun nachosPrefetchSubtitles(meta: Meta) {
+        if (meta.type != com.nuvio.tv.domain.model.ContentType.MOVIE) return
+        val imdb = listOfNotNull(meta.imdbId, meta.id).firstOrNull { Regex("^tt\\d{5,10}$").matches(it) } ?: return
+        if (nachosSubsPrefetched == imdb) return
+        nachosSubsPrefetched = imdb
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.nachos.NachosSubtitlesEntryPoint::class.java)
+                    .nachosSubtitles()
+                    .search(com.nuvio.tv.nachos.NachosSubtitles.Lookup(imdb, null, null, null), listOf("he", "en"))
+            }
+        }
+    }
+
     private suspend fun applyMetaWithEnrichment(meta: Meta) {
+        nachosPrefetchSubtitles(meta)
         if (!isServerItem) loadMoreLikeThisAsync(meta)
         // Nachos: server titles get TMDB's details in the app's language too (cast photos, Hebrew
         // descriptions), when their TMDB or IMDb id is known.

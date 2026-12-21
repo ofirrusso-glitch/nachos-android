@@ -81,26 +81,8 @@ class SubtitleRepositoryImpl @Inject constructor(
         val builtIn = java.util.concurrent.atomic.AtomicReference<List<Subtitle>>(emptyList())
         val fromAddons = java.util.concurrent.atomic.AtomicReference<List<Subtitle>>(emptyList())
         val fromTelegram = java.util.concurrent.atomic.AtomicReference<List<Subtitle>>(emptyList())
+        val reRankedDone = java.util.concurrent.atomic.AtomicBoolean(false)
         val lookup = com.nuvio.tv.nachos.NachosSubtitles.Lookup.from(id, videoId, filename)
-        // Nachos: subtitles from the person's own Telegram account (when signed in on this TV).
-        val telegramJob = async {
-            if (lookup == null) return@async emptyList<Subtitle>()
-            val found = try {
-                kotlinx.coroutines.withTimeoutOrNull(25_000L) {
-                    nachosTelegram.get().searchSubtitles(lookup.imdbId, lookup.season, lookup.episode, filename)
-                }.orEmpty()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Telegram subtitles failed: ${e.javaClass.simpleName}")
-                emptyList()
-            }
-            fromTelegram.set(found)
-            if (found.isNotEmpty() && onSubtitlesEmitted != null) {
-                withContext(Dispatchers.Main.immediate) { onSubtitlesEmitted.invoke(builtIn.get() + found + fromAddons.get()) }
-            }
-            found
-        }
         val builtInJob = async {
             if (lookup == null) return@async emptyList<Subtitle>()
             val found = try {
@@ -111,17 +93,69 @@ class SubtitleRepositoryImpl @Inject constructor(
                 Log.w(TAG, "Built-in subtitles failed: ${e.javaClass.simpleName}")
                 emptyList()
             }
-            builtIn.set(found)
+            if (!reRankedDone.get()) builtIn.set(found)
             if (found.isNotEmpty() && onSubtitlesEmitted != null) {
-                withContext(Dispatchers.Main.immediate) { onSubtitlesEmitted.invoke(found + fromTelegram.get() + fromAddons.get()) }
+                withContext(Dispatchers.Main.immediate) { onSubtitlesEmitted.invoke(builtIn.get() + fromTelegram.get() + fromAddons.get()) }
             }
             found
+        }
+        // Nachos: subtitles from the person's own Telegram account (when signed in on this TV).
+        val telegramJob = async {
+            if (lookup == null) return@async emptyList<Subtitle>()
+            // Already shared from Telegram (by this TV or another one): the system has them, ranked,
+            // so Telegram isn't searched again.
+            if (builtInJob.await().any { it.addonName == "Nachos · Telegram" }) return@async emptyList<Subtitle>()
+            val found = try {
+                kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                    nachosTelegram.get().searchSubtitles(lookup.imdbId, lookup.season, lookup.episode, filename)
+                }.orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Telegram subtitles failed: ${e.javaClass.simpleName}")
+                emptyList()
+            }
+            if (found.isEmpty()) return@async emptyList<Subtitle>()
+            // Shared with the subtitles system: ranked there with every other provider for this
+            // file (and offered to every TV from now on). The list is then asked for again, so
+            // the Telegram subtitles sit in their right place instead of being added at the end.
+            val shared = try {
+                val items = found.mapNotNull { sub ->
+                    val parts = sub.id.removePrefix("telegram:").split(':')
+                    if (!sub.id.startsWith("telegram:") || parts.size != 2) return@mapNotNull null
+                    val text = runCatching { com.nuvio.tv.ui.screens.player.nachosLocalSubtitle(sub.url)?.toString(Charsets.UTF_8) }.getOrNull()
+                        ?: return@mapNotNull null
+                    Triple("tg:${parts[0]}:${parts[1]}", sub.label.orEmpty(), text)
+                }
+                nachosSubtitles.get().shareTelegram(lookup, items)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptySet()
+            }
+            val reRanked = if (shared.isNotEmpty()) {
+                runCatching { nachosSubtitles.get().search(lookup, NACHOS_LANGUAGES) }.getOrNull()?.takeIf { list -> list.isNotEmpty() }
+            } else null
+            val ownCopies = if (reRanked != null) {
+                reRankedDone.set(true)
+                builtIn.set(reRanked)
+                // Only what the system didn't keep stays as this TV's own copy.
+                found.filterNot { sub -> "tg:" + sub.id.removePrefix("telegram:") in shared }
+            } else found
+            fromTelegram.set(ownCopies)
+            if (onSubtitlesEmitted != null) {
+                withContext(Dispatchers.Main.immediate) { onSubtitlesEmitted.invoke(builtIn.get() + ownCopies + fromAddons.get()) }
+            }
+            ownCopies
         }
         val addonResults = fetchFromAddons(type, id, videoId, videoHash, videoSize, filename, onProgress) { list ->
             fromAddons.set(list)
             onSubtitlesEmitted?.invoke(builtIn.get() + fromTelegram.get() + list)
         }
-        builtInJob.await() + telegramJob.await() + addonResults
+        builtInJob.await()
+        val telegram = telegramJob.await()
+        // The built-in list may have been asked for again with the Telegram subtitles in it.
+        builtIn.get() + telegram + addonResults
     }
 
     /** (IMDb id, IMDb video id) for a media-server title: "tt123" / "tt123:1:2" for an episode. */
