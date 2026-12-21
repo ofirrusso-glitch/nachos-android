@@ -158,11 +158,7 @@ fun ThemeSettingsContent(
         }
     }
     val appliedSettingsUiStyle = NuvioTheme.settingsUiStyle
-    LaunchedEffect(Unit) {
-        if (viewModel.consumeStyleFocusRestore()) {
-            styleFocusRequesters[appliedSettingsUiStyle]?.requestFocusAfterFrames()
-        }
-    }
+    LaunchedEffect(Unit) { viewModel.consumeStyleFocusRestore() }
 
     val themeScrollState = rememberScrollState()
     val themeRowState = rememberLazyListState()
@@ -262,52 +258,7 @@ fun ThemeSettingsContent(
                 }
             }
 
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.appearance_settings_style),
-                subtitle = stringResource(R.string.appearance_settings_style_subtitle)
-            ) {
-                val firstAvailableStyle = uiState.availableSettingsUiStyles.firstOrNull()
-                    ?: SettingsUiStyle.entries.first()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .padding(horizontal = NuvioTheme.spacing.xs, vertical = NuvioTheme.spacing.xs)
-                        .settingsOptionRow(styleFocusRequesters.getValue(firstAvailableStyle)),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    uiState.availableSettingsUiStyles.forEach { style ->
-                        SettingsStyleOptionCard(
-                            style = style,
-                            isSelected = style == uiState.settingsUiStyle,
-                            onClick = { viewModel.onEvent(ThemeSettingsEvent.SelectSettingsUiStyle(style)) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .focusRequester(styleFocusRequesters.getValue(style))
-                        )
-                    }
-                }
-            }
-
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.appearance_launcher_artwork),
-                subtitle = stringResource(R.string.appearance_launcher_artwork_subtitle)
-            ) {
-                SettingsActionRow(
-                    title = stringResource(R.string.appearance_app_icon_and_banner),
-                    subtitle = stringResource(R.string.appearance_app_icon_and_banner_subtitle),
-                    value = appIconState.selected.localizedName(),
-                    enabled = appIconState.pending == null,
-                    onClick = {
-                        viewModel.onEvent(ThemeSettingsEvent.DismissAppIconFailure)
-                        showAppIconDialog = true
-                    }
-                )
-            }
-
+            // Nachos: settings style (minimal), app icon and banner are fixed by Nachos.
             AmbientModeSettingsCard()
 
             SettingsGroupCard(
@@ -315,12 +266,7 @@ fun ThemeSettingsContent(
                 title = stringResource(R.string.appearance_font_and_language),
                 subtitle = stringResource(R.string.appearance_font_and_language_subtitle)
             ) {
-                SettingsActionRow(
-                    title = stringResource(R.string.appearance_font),
-                    subtitle = stringResource(R.string.appearance_font_subtitle),
-                    value = uiState.selectedFont.displayName,
-                    onClick = { showFontDialog = true }
-                )
+                // Nachos: the font is Open Sans (Hebrew and English).
                 SettingsActionRow(
                     title = stringResource(R.string.appearance_language),
                     subtitle = stringResource(R.string.appearance_language_subtitle),

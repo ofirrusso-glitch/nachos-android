@@ -20,13 +20,15 @@ import com.nuvio.tv.ui.theme.NuvioTheme
  */
 internal object ModernLook {
     /** The Modern Interface is the app's only look now (the classic look is being retired). */
-    var on by mutableStateOf(true)
+    // Nachos: the original Live TV of the Nuvio + IPTV fork (guide, catch-up, player); the
+    // from-scratch screens are off.
+    var on by mutableStateOf(!com.nuvio.tv.NachosFeatures.LIVE_CLASSIC)
 
     /** Kept for the screens that still ask: the Modern Interface is offered in every build. */
     var available = true
 
     /** The old on/off switch no longer exists: the look stays on whatever was saved. */
-    fun applySwitch(@Suppress("UNUSED_PARAMETER") wanted: Boolean) { on = true }
+    fun applySwitch(@Suppress("UNUSED_PARAMETER") wanted: Boolean) { on = !com.nuvio.tv.NachosFeatures.LIVE_CLASSIC }
 
     fun detectAvailable(@Suppress("UNUSED_PARAMETER") context: android.content.Context) {
         available = true

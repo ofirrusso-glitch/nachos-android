@@ -12,6 +12,12 @@ import com.nuvio.tv.BuildConfig
 object NachosKeys {
     private const val FILE = "nachos_keys"
     private const val TMDB = "tmdb"
+
+    /**
+     * BetterPosters with genre and rating on the poster ("poster"; "poster-n" had neither).
+     * Titles without an IMDb id fall back to their TMDB id (CustomPosterUrlResolver).
+     */
+    const val DEFAULT_POSTER_PATTERN = "https://btttr.cc/poster/imdb/poster-default/{imdb_id}.jpg?fallback=true"
     private const val MDBLIST = "mdblist"
 
     @Volatile

@@ -33,8 +33,11 @@ internal fun settingsSearchCatalogue(
     fun playback(section: PlaybackSection, items: SettingsSearchGroup.() -> Unit) =
         group(SettingsCategory.PLAYBACK, section.name, string(section.title), items = items)
 
-    fun layout(section: LayoutSection, items: SettingsSearchGroup.() -> Unit) =
-        group(SettingsCategory.LAYOUT, section.name, string(section.title), items = items)
+    fun layout(section: LayoutSection, items: SettingsSearchGroup.() -> Unit) {
+        // Nachos: sections that aren't shown aren't found either.
+        if (section in visibleLayoutSections(essentialMode = false, focusedPosterHasOptions = true))
+            group(SettingsCategory.LAYOUT, section.name, string(section.title), items = items)
+    }
 
     // Profiles & Sync: each section opens when a result in it is picked.
     group(SettingsCategory.SHARING, SharingSections.PROFILES, string(R.string.sharing_section_profiles)) {
@@ -201,8 +204,6 @@ internal fun settingsSearchCatalogue(
     }
     group(SettingsCategory.APPEARANCE) {
         row(R.string.appearance_amoled_mode, R.string.appearance_amoled_mode_subtitle)
-        row(R.string.appearance_app_icon_and_banner, R.string.appearance_app_icon_and_banner_subtitle)
-        row(R.string.appearance_font, R.string.appearance_font_subtitle)
         row(R.string.appearance_language, R.string.appearance_language_subtitle)
     }
     group(SettingsCategory.VPN) {

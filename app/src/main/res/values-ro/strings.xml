@@ -420,7 +420,7 @@
 
     <string name="about_title">Despre</string>
     <string name="about_subtitle">Informații despre aplicație, actualizări și linkuri legale</string>
-    <string name="about_made_with_love">Făcut cu ❤️ de Tapframe și prietenii</string>
+    <string name="about_made_with_love">Nachos</string>
     <string name="about_version">Versiunea %1$s</string>
     <string name="about_update_banner_title">Banner de actualizare automată</string>
     <string name="about_update_banner_subtitle">Afișează un banner când este disponibilă o versiune nouă</string>

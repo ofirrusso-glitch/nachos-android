@@ -122,6 +122,7 @@ data class FolderDetailGridFocusState(
 )
 
 private const val TRAILER_PREVIEW_DEBOUNCE_MS = 180L
+private const val MIN_FOLDER_ROW_ITEMS = 3
 
 @HiltViewModel
 class FolderDetailViewModel @Inject constructor(
@@ -503,7 +504,7 @@ class FolderDetailViewModel @Inject constructor(
         val useShimmer = state.homeLayout == HomeLayout.MODERN || state.homeLayout == HomeLayout.CLASSIC
 
         // Build rows including placeholder shimmer rows for tabs still loading (Modern/Classic)
-        val allRows = if (useShimmer) {
+        val allRowsAll = if (useShimmer) {
             sourceTabs.map { tab ->
                 if (tab.catalogRow != null) {
                     tab.catalogRow
@@ -552,6 +553,8 @@ class FolderDetailViewModel @Inject constructor(
             loadedRows
         }
 
+        // Nachos: a finished row with only one or two titles (on the server) is left out.
+        val allRows = allRowsAll.filter { it.isLoading || it.hasMore || it.items.size >= MIN_FOLDER_ROW_ITEMS }
         if (allRows.isEmpty()) return
 
         val homeRows = allRows.map { HomeRow.Catalog(it) }
@@ -1267,6 +1270,7 @@ class FolderDetailViewModel @Inject constructor(
             source.limit?.let { append("_top").append(it) }
             source.top?.let { append("_chart_").append(it) }
             source.mdbList?.let { append("_mdb").append(it) }
+            source.mdbMore?.let { append("_more").append(it.hashCode().toUInt().toString(16)) }
         }
     }
 

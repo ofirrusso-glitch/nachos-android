@@ -425,7 +425,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val hideCalendar: Flow<Boolean> = profileFlow { prefs ->
-        prefs[hideCalendarKey] ?: false
+        prefs[hideCalendarKey] ?: true
     }
 
     val nextUpFromFurthestEpisode: StateFlow<Boolean> = profileFlow { prefs ->
@@ -457,7 +457,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     }.stateIn(scope, SharingStarted.Eagerly, true)
 
     val hideUnreleasedContent: Flow<Boolean> = profileFlow { prefs ->
-        prefs[hideUnreleasedContentKey] ?: false
+        prefs[hideUnreleasedContentKey] ?: true // Nachos: nothing that can't be watched yet
     }
 
     val showFullReleaseDate: Flow<Boolean> = profileFlow { prefs ->
@@ -488,7 +488,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     val customPosterUrlPattern: Flow<String> = profileFlow { prefs ->
         // Nachos: BetterPosters (btttr.cc) for every title with an IMDb id, in every language (the owner
         // prefers them; their labels are in English). Titles without an IMDb id keep TMDB's poster.
-        prefs[customPosterUrlPatternKey] ?: "https://btttr.cc/poster-n/imdb/poster-default/{imdb_id}.jpg?fallback=true"
+        prefs[customPosterUrlPatternKey] ?: com.nuvio.tv.nachos.NachosKeys.DEFAULT_POSTER_PATTERN
     }
 
     val customPosterEnabledScreens: Flow<Set<com.nuvio.tv.core.poster.CustomPosterScreen>> = profileFlow { prefs ->
@@ -540,6 +540,12 @@ class LayoutPreferenceDataStore @Inject constructor(
             prefs.remove(customPosterUrlPatternKey)
             prefs.remove(customPosterEnabledScreensKey)
         }
+    }
+
+    /** Nachos: the poster style on every screen of the profile in use (a kids profile too). */
+    suspend fun nachosEnableAllPosterScreens() {
+        val all = com.nuvio.tv.core.poster.CustomPosterScreen.entries.toSet()
+        if (customPosterEnabledScreens.first() != all) setCustomPosterEnabledScreens(all)
     }
 
     suspend fun setCustomPosterEnabledScreens(screens: Set<com.nuvio.tv.core.poster.CustomPosterScreen>) {
@@ -1050,7 +1056,7 @@ class LayoutPreferenceDataStore @Inject constructor(
             orderKeys = parseCatalogKeys(prefs.getStringOrMigrateSet(homeCatalogOrderKeysKey)),
             disabledKeys = parseCatalogKeys(prefs.getStringOrMigrateSet(disabledHomeCatalogKeysKey)).toSet(),
             customTitles = parseCustomTitles(prefs.getStringOrMigrateSet(customCatalogTitlesKey)),
-            hideUnreleasedContent = prefs[hideUnreleasedContentKey] ?: false
+            hideUnreleasedContent = prefs[hideUnreleasedContentKey] ?: true
         )
     }
 }

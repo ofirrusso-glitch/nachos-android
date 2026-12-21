@@ -34,7 +34,9 @@ data class TmdbCollectionSource(
     /** Nachos: an official chart shown first ("netflix": Netflix's weekly Top 10). */
     val top: String? = null,
     /** Nachos: titles from this public MDBList list instead of TMDB (the media type picks movies or shows). */
-    val mdbList: Long? = null
+    val mdbList: Long? = null,
+    /** Nachos: more MDBList lists joined into this row (ids separated by commas), e.g. every Oscar category. */
+    val mdbMore: String? = null
 ) : CollectionSource
 
 @Immutable

@@ -409,7 +409,7 @@
 
     <string name="about_title">このアプリについて</string>
     <string name="about_subtitle">アプリ情報、アップデート、法的リンク</string>
-    <string name="about_made_with_love">Tapframe と仲間たちが ❤️ を込めて開発</string>
+    <string name="about_made_with_love">Nachos</string>
     <string name="about_version">バージョン %1$s</string>
     <string name="about_update_banner_title">自動アップデートバナー</string>
     <string name="about_update_banner_subtitle">新しいバージョンが利用可能なときにバナーを表示</string>

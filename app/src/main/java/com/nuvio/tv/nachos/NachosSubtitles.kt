@@ -122,7 +122,8 @@ class NachosSubtitles @Inject constructor(
         // The episode (for a series) travels in the source's address.
         val season = Regex("[?&]season=(\\d+)").find(source.url)?.groupValues?.get(1)?.toIntOrNull()
         val episode = Regex("[?&]episode=(\\d+)").find(source.url)?.groupValues?.get(1)?.toIntOrNull()
-        repeat(MAX_TRANSLATE_CALLS) { attempt ->
+        var failures = 0
+        repeat(MAX_TRANSLATE_CALLS) { _ ->
             val access = account.backendAccess(FUNCTION) ?: return@withContext null
             val body = buildJsonObject {
                 put("action", "translate")
@@ -133,10 +134,15 @@ class NachosSubtitles @Inject constructor(
             }
             val result = post(access, body)
             if (result == null) {
-                // Busy (the free AI tier's per-minute limit) or a passing error: wait, then go on.
-                delay(RETRY_WAIT_MS * (attempt + 1))
+                // A problem asking again won't fix: stop now and say so (the bar no longer waits forever).
+                if (finalError(lastError)) return@withContext null
+                // Busy (the free AI tier's per-minute limit) or a passing error: wait a little, then go on.
+                failures++
+                if (failures >= MAX_TRANSLATE_FAILURES) return@withContext null
+                delay(RETRY_WAIT_MS * failures)
                 return@repeat
             }
+            failures = 0
             val status = result.string("status")
             val file = result.string("file")
             val done = (result["done"] as? JsonPrimitive)?.intOrNull ?: 0
@@ -189,14 +195,17 @@ class NachosSubtitles @Inject constructor(
             http.newCall(request).execute().use { response ->
                 val text = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    Log.w(TAG, "subtitles ${body.string("action")}: HTTP ${response.code} ${errorCode(text)}")
+                    lastError = errorCode(text).ifEmpty { "http_${response.code}" }
+                    Log.w(TAG, "subtitles ${body.string("action")}: HTTP ${response.code} $lastError")
                     return null
                 }
+                lastError = null
                 json.parseToJsonElement(text).jsonObject
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: IOException) {
+            lastError = "network"
             Log.w(TAG, "subtitles ${body.string("action")}: ${error.javaClass.simpleName}")
             null
         } catch (error: RuntimeException) {
@@ -204,6 +213,16 @@ class NachosSubtitles @Inject constructor(
             null
         }
     }
+
+    /** The backend's error code from the last call (null when it worked). */
+    @Volatile var lastError: String? = null
+        private set
+
+    /** Errors that won't go away by asking again (no AI key on the server, a subtitle that can't be read…). */
+    private fun finalError(code: String?): Boolean = code in setOf(
+        "translation_not_configured", "translation_model_unavailable", "source_unusable", "source_too_big",
+        "bad_file", "not_allowed", "unknown_action", "http_401", "http_403", "http_404"
+    )
 
     private fun errorCode(text: String): String =
         runCatching { json.parseToJsonElement(text).jsonObject.string("error") }.getOrNull().orEmpty()
@@ -214,7 +233,8 @@ class NachosSubtitles @Inject constructor(
         const val ID_PREFIX = "nachos:"
         const val TRANSLATED_LABEL = "AI"
         private const val MAX_TRANSLATE_CALLS = 40
-        private const val RETRY_WAIT_MS = 20_000L
+        private const val RETRY_WAIT_MS = 8_000L
+        private const val MAX_TRANSLATE_FAILURES = 5
         private val JSON_TYPE = "application/json".toMediaType()
 
         private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")

@@ -243,7 +243,8 @@ class CollectionsDataStore @Inject constructor(
         val filters: SerializableTmdbFilters? = null,
         val limit: Int? = null,
         val top: String? = null,
-        val mdbList: Long? = null
+        val mdbList: Long? = null,
+        val mdbMore: String? = null
     )
 
     @androidx.annotation.Keep
@@ -330,7 +331,8 @@ class CollectionsDataStore @Inject constructor(
                 filters = filters.toSerializable(),
                 limit = limit,
                 top = top,
-                mdbList = mdbList
+                mdbList = mdbList,
+                mdbMore = mdbMore
             )
             is TraktCollectionSource -> SerializableSource(
                 provider = "trakt",
@@ -425,7 +427,8 @@ class CollectionsDataStore @Inject constructor(
                     filters = filters?.toDomain() ?: TmdbCollectionFilters(),
                     limit = limit,
                     top = top,
-                    mdbList = mdbList
+                    mdbList = mdbList,
+                    mdbMore = mdbMore
                 )
             }
             "trakt" -> {

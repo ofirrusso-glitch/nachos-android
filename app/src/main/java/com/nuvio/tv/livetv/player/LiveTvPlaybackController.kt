@@ -1674,6 +1674,9 @@ class LiveTvPlaybackController @Inject constructor(
         val counters = p.videoDecoderCounters ?: return
         counters.ensureUpdated()
         val frames = counters.renderedOutputBufferCount
+        // Some decoders (tunnelled playback, some TV chips) never report drawn frames: the count
+        // stays 0. Without a real count there is nothing to judge, so never restart for it.
+        if (frames <= 0) { frozenSince = 0L; return }
         if (frames != lastRenderedFrames) {
             lastRenderedFrames = frames
             frozenSince = 0L
@@ -3368,7 +3371,7 @@ class LiveTvPlaybackController @Inject constructor(
         private const val RECORDING_STALL_MS = 10_000L
         /** No progress for this long while it should be playing = stalled. */
         private const val STALL_MS = 15_000L
-        private const val FROZEN_PICTURE_MS = 6_000L
+        private const val FROZEN_PICTURE_MS = 8_000L
         /** How far a replay's own clock may be from the time asked for before it counts as a different show. */
         private const val WRONG_SHOW_SLACK_MS = 10 * 60_000L
         /** Two freezes within this long: the live feed counts as failing. */

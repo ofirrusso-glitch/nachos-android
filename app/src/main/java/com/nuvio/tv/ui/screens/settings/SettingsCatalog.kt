@@ -62,6 +62,10 @@ internal fun visibleSettingsCategories(
         SettingsCategory.ON_DEMAND -> com.nuvio.tv.NachosFeatures.ON_DEMAND
         SettingsCategory.MUSIC -> com.nuvio.tv.NachosFeatures.MUSIC
         SettingsCategory.NUTUBE -> com.nuvio.tv.NachosFeatures.VIDEOS && com.nuvio.tv.mediaextras.VIDEOS_AVAILABLE
+        // Nachos: no calendar, no tracking services, and the top menu replaces the sidebar.
+        SettingsCategory.CALENDAR -> com.nuvio.tv.NachosFeatures.CALENDAR
+        SettingsCategory.TRACKING -> false
+        SettingsCategory.SIDE_MENU -> !com.nuvio.tv.NachosFeatures.TOP_NAV
         // Nachos: the basics are the owner's (dashboard): player engine, sources, quality rules,
         // subtitle providers, API keys and technical options. People keep the look-and-feel pages.
         SettingsCategory.PLAYBACK, SettingsCategory.INTEGRATION, SettingsCategory.ADVANCED ->

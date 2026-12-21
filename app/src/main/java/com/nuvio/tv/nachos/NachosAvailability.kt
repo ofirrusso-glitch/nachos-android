@@ -101,6 +101,16 @@ class NachosAvailability @Inject constructor(
         load()
         synchronized(known) { known[key] }?.takeIf(::fresh)?.let { return it.first }
         val kind = ServerMediaKind.fromContentType(type) ?: return false
+        // Fast: the server's whole library index (one download, kept for minutes). Only when
+        // that can't answer, the title is looked up on its own (several calls per title).
+        val connections = repository.enabledConnections().filter { matcher.supports(it, kind) }
+        val answers = connections.map { matcher.inLibraryIndex(it, type, item.id, item.imdbId) }
+        if (answers.any { it == true } || (answers.isNotEmpty() && answers.none { it == null })) {
+            val inIndex = answers.any { it == true }
+            synchronized(known) { known[key] = inIndex to System.currentTimeMillis() }
+            scheduleSave()
+            return inIndex
+        }
         val series = kind == ServerMediaKind.SERIES
         // A show counts when its first episode is there.
         val request = matcher.request(type, item.id, if (series) 1 else null, if (series) 1 else null) ?: return false

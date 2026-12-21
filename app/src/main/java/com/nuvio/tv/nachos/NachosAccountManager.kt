@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,10 +115,14 @@ class NachosAccountManager @Inject constructor(
         if (profileWatchForSync?.isActive == true) return
         profileWatchForSync = scope.launch {
             var first = true
-            profileManager.get().activeProfileId.collect {
-                if (first) { first = false; return@collect }
-                delay(1_500L)
-                runCatching { refresh() }
+            profileManager.get().activeProfileId.collectLatest {
+                if (first) { first = false; return@collectLatest }
+                // The profile's own stores (add-ons, servers, Live TV) switch over a moment after
+                // the profile does: apply a few times so nothing lands in the previous profile.
+                for (wait in PROFILE_CHECKS_MS) {
+                    delay(wait)
+                    runCatching { refresh(force = true) }
+                }
             }
         }
     }
@@ -190,7 +195,7 @@ class NachosAccountManager @Inject constructor(
         scope.launch {
             for (wait in AFTER_SIGN_IN_CHECKS_MS) {
                 delay(wait)
-                runCatching { refresh() }
+                runCatching { refresh(force = true) }
             }
         }
     }
@@ -333,14 +338,17 @@ class NachosAccountManager @Inject constructor(
         // The owner's poster style, on the profile in use (each profile keeps its own setting).
         runCatching {
             val profile = profileManager.get().activeProfileId.value
-            val wanted = app.posterPattern.trim()
+            val wanted = app.posterPattern.trim().ifEmpty { NachosKeys.DEFAULT_POSTER_PATTERN }
             val key = "poster_applied_p$profile"
-            if (prefs.getString(key, null) != wanted) {
-                layoutPrefs.get().setCustomPosterUrlPattern(
-                    wanted.ifEmpty { "https://btttr.cc/poster-n/imdb/poster-default/{imdb_id}.jpg?fallback=true" }
-                )
+            val prefsLayout = layoutPrefs.get()
+            // Also re-applied when the profile's own setting differs (e.g. a profile made later,
+            // or the old style without ratings).
+            if (prefs.getString(key, null) != wanted || prefsLayout.customPosterUrlPattern.first() != wanted) {
+                prefsLayout.setCustomPosterUrlPattern(wanted)
                 prefs.edit().putString(key, wanted).apply()
             }
+            // Posters everywhere (Home, collections, search, library, details) on every profile.
+            runCatching { prefsLayout.nachosEnableAllPosterScreens() }
         }
         // The owner's profile pictures (public addresses in the backend's storage).
         runCatching {
@@ -617,11 +625,12 @@ class NachosAccountManager @Inject constructor(
         val managed = readManagedPlaylists().toMutableMap()
         val current = runCatching { liveTvPrefs.currentPlaylists() }.getOrDefault(emptyList()).associateBy { it.id }
         val wanted = config.iptv.associateBy { it.assignmentId }
-        // Nachos: keep a week of past shows in the guide (catch-up), once per install.
-        if (wanted.isNotEmpty() && !prefs.getBoolean(KEY_WEEK_GUIDE, false)) {
+        // Nachos: three days of past shows in the guide for catch-up, once per install. (A whole
+        // week made the guide slow to load and to move through.)
+        if (wanted.isNotEmpty() && !prefs.getBoolean(KEY_PAST_GUIDE_3D, false)) {
             runCatching {
-                liveTvPrefs.updateSettings { it.copy(epgPastHours = maxOf(it.epgPastHours, 168)) }
-                prefs.edit().putBoolean(KEY_WEEK_GUIDE, true).apply()
+                liveTvPrefs.updateSettings { it.copy(epgPastHours = 72) }
+                prefs.edit().putBoolean(KEY_PAST_GUIDE_3D, true).apply()
             }
         }
         // Nachos: a clean guide like the Apple TV app: logos and names, no numbers, quality
@@ -786,6 +795,7 @@ class NachosAccountManager @Inject constructor(
         const val KEY_ENDED_REASON = "ended_reason"
         const val KEY_APPLIED_LANGUAGE = "applied_language"
         const val KEY_APPLIED_PLAYER = "applied_player_preferences"
+        const val KEY_PAST_GUIDE_3D = "past_guide_3d"
         const val KEY_WEEK_GUIDE = "week_guide_set"
         const val KEY_CLEAN_GUIDE_2 = "clean_guide_set_2"
         const val KEY_LINK_PAGE = "link_page"
@@ -793,7 +803,9 @@ class NachosAccountManager @Inject constructor(
         const val KEY_PROFILES_SYNCED = "profiles_synced"
         const val REFRESH_INTERVAL_MS = 2 * 60 * 1000L
         const val TOKEN_MARGIN_MS = 2 * 60 * 1000L
-        val AFTER_SIGN_IN_CHECKS_MS = listOf(3_000L, 12_000L, 30_000L, 60_000L)
+        val AFTER_SIGN_IN_CHECKS_MS = listOf(3_000L, 8_000L, 15_000L, 30_000L, 60_000L, 120_000L)
+        /** Waits between the applies after a profile change (each counted from the previous one). */
+        val PROFILE_CHECKS_MS = listOf(1_500L, 4_000L, 10_000L, 30_000L)
     }
 }
 

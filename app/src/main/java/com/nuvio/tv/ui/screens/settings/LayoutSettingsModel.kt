@@ -40,9 +40,14 @@ internal fun visibleLayoutSections(
         listOf(LayoutSection.HOME_LAYOUT)
     } else {
         LayoutSection.entries.filter { section ->
-            section != LayoutSection.FOCUSED_POSTER || focusedPosterHasOptions
+            (section != LayoutSection.FOCUSED_POSTER || focusedPosterHasOptions) &&
+                // Nachos: the top menu replaces the sidebar, posters come from the owner's style,
+                // and the source list is chosen automatically.
+                section !in NACHOS_HIDDEN_LAYOUT_SECTIONS
         }
     }
+
+private val NACHOS_HIDDEN_LAYOUT_SECTIONS = setOf(LayoutSection.SIDEBAR, LayoutSection.CUSTOM_POSTERS, LayoutSection.STREAMS)
 
 internal object LayoutSettingsTestTags {
     fun section(section: LayoutSection): String = "layout_section_${section.name.lowercase()}"

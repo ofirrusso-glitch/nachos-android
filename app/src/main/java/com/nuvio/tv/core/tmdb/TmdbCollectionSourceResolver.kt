@@ -114,8 +114,11 @@ class TmdbCollectionSourceResolver @Inject constructor(
      */
     private suspend fun resolveMdbList(source: TmdbCollectionSource, page: Int): CatalogRow {
         val kind = if (source.mediaType == TmdbCollectionMediaType.TV) "show" else "movie"
-        val all = if (page > 1) emptyList() else com.nuvio.tv.nachos.NachosMdbList.items(appContext, source.mdbList ?: 0L, kind)
-        return row(source = source, page = page, hasMore = false, items = all.take(300))
+        val ids = listOfNotNull(source.mdbList) + source.mdbMore.orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }
+        val all = if (page > 1) emptyList() else ids.distinct().flatMap { id ->
+            com.nuvio.tv.nachos.NachosMdbList.items(appContext, id, kind)
+        }.distinctBy { it.id }
+        return row(source = source, page = page, hasMore = false, items = all.take(400))
     }
 
     suspend fun searchCompanies(query: String): List<TmdbCompanySearchResult> = withContext(Dispatchers.IO) {
@@ -541,6 +544,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
             limit?.let { append("_top").append(it) }
             top?.let { append("_chart_").append(it) }
             mdbList?.let { append("_mdb").append(it) }
+            mdbMore?.let { append("_more").append(it.hashCode().toUInt().toString(16)) }
         }
     }
 

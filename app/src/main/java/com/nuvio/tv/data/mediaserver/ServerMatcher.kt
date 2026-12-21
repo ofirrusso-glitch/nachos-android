@@ -139,6 +139,29 @@ class ServerMatcher internal constructor(
         }
     }
 
+    /**
+     * Nachos: whether a title is in [connection]'s libraries, answered from one index of each whole
+     * library (built once, kept for minutes) instead of several calls per title. Null when the
+     * title has no usable id or the index couldn't be built (then the per-title lookup is used).
+     */
+    suspend fun inLibraryIndex(connection: ServerConnection, type: String, videoId: String, imdbId: String?): Boolean? {
+        if (ServerItemRef.isServerId(videoId)) return null
+        val kind = ServerMediaKind.fromContentType(type) ?: return null
+        val parentId = videoId.split(':').take(parentSize(videoId)).joinToString(":")
+        val ids = parseTrackingExternalIds(parentId)
+            .mergeMissing(TrackingExternalIds(imdb = imdbId?.takeIf { it.startsWith("tt") }))
+        if (ids.catalogIds().isEmpty()) return null
+        val libraries = connection.selectedLibraries(kind)
+        if (libraries.isEmpty()) return false
+        return try {
+            libraries.any { library -> index(connection, library, forceRefresh = false).lookup(ids).isNotEmpty() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            null
+        }
+    }
+
     private suspend fun titleItemIds(connection: ServerConnection, request: MatchRequest, forceRefresh: Boolean): List<String> {
         val ids = withConvertedIds(request)
         val libraries = connection.selectedLibraries(request.kind)

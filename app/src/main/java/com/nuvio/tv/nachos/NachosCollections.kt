@@ -45,7 +45,7 @@ class NachosCollections @Inject constructor(
     private fun t(en: String, he: String): String =
         if (text.resources.configuration.locales[0].language.let { it == "iw" || it == "he" }) he else en
 
-    private data class Art(val cover: String, val backdrop: String?, val logo: String?)
+    private data class Art(val cover: String, val backdrop: String?, val logo: String?, val gif: String?)
 
     /** The artwork set: key ("streaming_services.netflix") → cover, wide picture and title logo. */
     private val artwork: Map<String, Art> by lazy {
@@ -53,7 +53,8 @@ class NachosCollections @Inject constructor(
             val json = org.json.JSONObject(context.assets.open("nachos_collection_art.json").bufferedReader().use { it.readText() })
             json.keys().asSequence().associateWith { k ->
                 val o = json.getJSONObject(k)
-                Art(o.getString("cover"), o.optString("backdrop").ifBlank { null }, o.optString("logo").ifBlank { null })
+                Art(o.getString("cover"), o.optString("backdrop").ifBlank { null }, o.optString("logo").ifBlank { null },
+                    o.optString("gif").ifBlank { null })
             }
         }.getOrElse {
             Log.w(TAG, "Artwork list not read: ${it.javaClass.simpleName}")
@@ -73,7 +74,9 @@ class NachosCollections @Inject constructor(
             titleLogoUrl = a.logo,
             tileShape = PosterShape.LANDSCAPE,
             hideTitle = true,
-            focusGifEnabled = false,
+            // The moving version of the artwork while the card is highlighted.
+            focusGifUrl = a.gif,
+            focusGifEnabled = a.gif != null,
             sources = sources
         )
     }
@@ -228,10 +231,12 @@ class NachosCollections @Inject constructor(
             val showF = if (svc.networkIds.isNotEmpty()) TmdbCollectionFilters(withNetworks = svc.networkIds.joinToString("|")) else movieF
             val chart = if (svc.art == "netflix") "netflix" else null
             val own = svc.studios.takeIf { it.isNotEmpty() }?.let { company(*it.toTypedArray()) }
-            val ownMovies = if (own != null)
-                discover(t("${svc.name} original movies", "סרטי מקור של ${svc.name}"), m, TmdbCollectionFilters(withCompanies = own))
-            else discover(t("Popular on ${svc.name}", "פופולרי ב־${svc.name}"), m, movieF)
-            card("streaming_services.${svc.art}", "svc_${svc.providerId}", svc.name, listOf(
+            // The service's own films; none when TMDB has no studio of that name (a "popular" row
+            // would repeat the Top 10).
+            val ownMovies = own?.let {
+                discover(t("${svc.name} original movies", "סרטי מקור של ${svc.name}"), m, TmdbCollectionFilters(withCompanies = it), TmdbCollectionSort.VOTE_COUNT_DESC)
+            }
+            card("streaming_services.${svc.art}", "svc_${svc.providerId}", svc.name, listOfNotNull(
                 discover(s(R.string.nachos_row_top10_movies), m, movieF).copy(top = chart, limit = 10),
                 ownMovies,
                 discover(s(R.string.nachos_row_kids_top10_movies), m, movieF.copy(withGenres = "10751")).copy(limit = 10),
@@ -241,7 +246,8 @@ class NachosCollections @Inject constructor(
                 discover(s(R.string.nachos_row_kids_top10_shows), tv, showF.copy(withGenres = "10762|16")).copy(limit = 10),
                 discover(s(R.string.nachos_row_latest_shows), tv, showF.copy(releaseDateLte = today), TmdbCollectionSort.FIRST_AIR_DATE_DESC),
                 discover(s(R.string.nachos_row_toprated_shows), tv, showF.copy(voteCountGte = 150), TmdbCollectionSort.VOTE_AVERAGE_DESC),
-                discover(s(R.string.nachos_row_originals), tv, showF)
+                // Its originals, most watched of all time first (the Top 10 is this week's).
+                discover(s(R.string.nachos_row_originals), tv, showF, TmdbCollectionSort.VOTE_COUNT_DESC)
             ))
         }
         return collection("services", R.string.nachos_collection_services, folders)
@@ -428,7 +434,15 @@ class NachosCollections @Inject constructor(
             "sundance" to listOfNotNull(mdbRow(t("Grand Jury Prize", "פרס חבר השופטים"), "movie", "sundance grand jury prize", listOf("sundance")))
         )
         val folders = awards.map { a ->
-            val rows = lists[a.art]?.takeIf { it.isNotEmpty() } ?: run {
+            // First row: every category's titles together (each list alone may have only a few
+            // titles on the server).
+            val rows = lists[a.art]?.takeIf { it.isNotEmpty() }?.let { found ->
+                val all = if (found.size < 2) emptyList() else listOf(found.first().copy(
+                    title = t("All ${a.title} titles", "כל הזוכים והמועמדים – ${a.title}"),
+                    mdbMore = found.drop(1).mapNotNull { it.mdbList }.joinToString(",")
+                ))
+                all + found
+            } ?: run {
                 val ids = a.queries.flatMap { q -> runCatching { resolver.searchKeywords(q) }.getOrDefault(emptyMap()).entries }
                     .filter { (_, name) -> a.mustHave.any { name.contains(it, ignoreCase = true) } }
                     .map { it.key }.distinct().take(6)
@@ -444,6 +458,6 @@ class NachosCollections @Inject constructor(
         private const val TAG = "NachosCollections"
         const val ID_PREFIX = "nachos-"
         private const val KEY_OWNER_VERSION = "owner_version"
-        private const val BUILT_IN_TOKEN = "builtin:v7"
+        private const val BUILT_IN_TOKEN = "builtin:v8"
     }
 }

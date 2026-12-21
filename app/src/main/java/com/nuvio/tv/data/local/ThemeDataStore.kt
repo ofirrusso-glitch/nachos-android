@@ -44,16 +44,8 @@ class ThemeDataStore @Inject constructor(
         }
     }
 
-    val selectedFont: Flow<AppFont> = profileManager.activeProfileId.flatMapLatest { pid ->
-        factory.get(pid, FEATURE).data.map { prefs ->
-            val fontName = prefs[fontKey] ?: AppFont.INTER.name
-            try {
-                AppFont.valueOf(fontName)
-            } catch (e: IllegalArgumentException) {
-                AppFont.INTER
-            }
-        }
-    }
+    /** Nachos: Open Sans everywhere (it has Hebrew letters too, so Hebrew and English match). */
+    val selectedFont: Flow<AppFont> = kotlinx.coroutines.flow.flowOf(AppFont.OPEN_SANS)
 
     val amoledMode: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
@@ -67,16 +59,8 @@ class ThemeDataStore @Inject constructor(
         }
     }
 
-    val settingsUiStyle: Flow<SettingsUiStyle> = profileManager.activeProfileId.flatMapLatest { pid ->
-        factory.get(pid, FEATURE).data.map { prefs ->
-            val styleName = prefs[settingsUiStyleKey] ?: SettingsUiStyle.CLASSIC.name
-            try {
-                SettingsUiStyle.valueOf(styleName)
-            } catch (e: IllegalArgumentException) {
-                SettingsUiStyle.CLASSIC
-            }
-        }
-    }
+    /** Nachos: the settings always use the minimal (Zen) style; the choice is no longer offered. */
+    val settingsUiStyle: Flow<SettingsUiStyle> = kotlinx.coroutines.flow.flowOf(SettingsUiStyle.ZEN)
 
     suspend fun setTheme(theme: AppTheme) {
         store().edit { prefs ->

@@ -1249,8 +1249,15 @@ private fun ModernCarouselCard(
         collectionFocusedState?.value == true -> payload.focusGifUrl
         else -> null
     }
+    // Nachos: collection artwork fills the card when its shape is close to the card's (a slightly
+    // different picture no longer looks smaller than the others); a very different one is shown whole.
+    var nachosCoverAspect by remember(imageUrl) { mutableStateOf<Float?>(null) }
     val imageContentScale = when (item.payload) {
-        is ModernPayload.CollectionFolder -> ContentScale.Fit
+        is ModernPayload.CollectionFolder -> {
+            val cardAspect = if (cardHeight.value > 0f) cardWidth.value / cardHeight.value else 16f / 9f
+            val a = nachosCoverAspect
+            if (a == null || kotlin.math.abs(a - cardAspect) / cardAspect <= 0.22f) ContentScale.Crop else ContentScale.Fit
+        }
         else -> ContentScale.Crop
     }
     val maxRequestCardWidth = if (focusedPosterBackdropExpandEnabled) {
@@ -1463,8 +1470,12 @@ private fun ModernCarouselCard(
                     error = backgroundPainter,
                     fallback = backgroundPainter,
                     contentScale = imageContentScale,
-                    onSuccess = loadedCover?.let { cover ->
-                        { success: AsyncImagePainter.State.Success -> cover.value = success.result.image }
+                    onSuccess = { success: AsyncImagePainter.State.Success ->
+                        loadedCover?.value = success.result.image
+                        if (isCollectionFolder) {
+                            val img = success.result.image
+                            if (img.height > 0) nachosCoverAspect = img.width.toFloat() / img.height
+                        }
                     },
                     onError = {
                         if (!item.metaPreview?.landscapePoster.isNullOrBlank() || !item.metaPreview?.rawPosterUrl.isNullOrBlank()) {

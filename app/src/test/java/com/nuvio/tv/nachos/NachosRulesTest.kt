@@ -14,9 +14,10 @@ class NachosRulesTest {
         assertNull(nachosRank(key, 10))
     }
 
-    @Test fun topHundredHomeRowsAreNumbered() {
-        assertEquals(37, nachosRank("nachos.home|nachos-home://tmdb|movie|top100_movies", 36))
-        assertEquals(100, nachosRank("nachos.home|nachos-home://tmdb|series|top100_series", 99))
+    @Test fun topHundredHomeRowsHaveNoNumbers() {
+        assertNull(nachosRank("nachos.home|nachos-home://tmdb|movie|top100_movies", 0))
+        assertNull(nachosRank("nachos.home|nachos-home://tmdb|series|top100_series", 5))
+        assertNull(nachosRank("tmdb|tmdb_discover_movie_x_top100", 0))
     }
 
     @Test fun otherRowsHaveNoNumbers() {

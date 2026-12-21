@@ -159,8 +159,6 @@ class NachosHomeCatalog @Inject constructor(
         Row("on_the_air", R.string.nachos_row_on_the_air, true, "tv/on_the_air"),
         Row("latest_digital", R.string.nachos_row_latest_digital, false, "discover/movie",
             mapOf("with_release_type" to "4", "sort_by" to "primary_release_date.desc", "vote_count.gte" to "10")),
-        Row("israeli_series", R.string.nachos_row_israeli, true, "discover/tv",
-            mapOf("with_origin_country" to "IL", "sort_by" to "popularity.desc")),
         Row("top_movies", R.string.nachos_row_top_movies, false, "movie/top_rated"),
         Row("top_series", R.string.nachos_row_top_series, true, "tv/top_rated"),
         Row("hidden_gems", R.string.nachos_row_hidden_gems, false, "discover/movie",

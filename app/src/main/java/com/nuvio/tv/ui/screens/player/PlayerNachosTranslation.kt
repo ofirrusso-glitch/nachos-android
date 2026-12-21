@@ -49,7 +49,7 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
     nachosTranslationKey = source.id
     val displayTitle = state.contentName ?: title
     nachosTranslationJob = scope.launch {
-        _uiState.update { it.copy(nachosTranslationProgress = 0f) }
+        _uiState.update { it.copy(nachosTranslationProgress = 0.02f) }
         val translated = try {
             val text = if (source.id.startsWith(NachosSubtitles.ID_PREFIX)) null
             else downloadSubtitleBody(source.url, source.lang, source.headers)
@@ -65,7 +65,10 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
         }
         _uiState.update { it.copy(nachosTranslationProgress = null) }
         if (translated == null) {
-            showNachosToast(com.nuvio.tv.R.string.nachos_translation_failed)
+            showNachosToast(
+                if (nachos.lastError == "translation_not_configured") com.nuvio.tv.R.string.nachos_translation_not_configured
+                else com.nuvio.tv.R.string.nachos_translation_failed
+            )
             return@launch
         }
         // Still the same title, and still nothing Hebrew? Then offer (and pick) the translation.

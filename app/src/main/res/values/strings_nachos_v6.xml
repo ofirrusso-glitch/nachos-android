@@ -74,4 +74,5 @@
     <string name="nachos_row_in_theaters">In theaters</string>
     <string name="nachos_row_on_the_air">On the air</string>
     <string name="nachos_row_latest_digital">Latest digital releases</string>
+    <string name="nachos_translation_not_configured">Hebrew translation is not set up on the server (GEMINI_API_KEY).</string>
 </resources>
