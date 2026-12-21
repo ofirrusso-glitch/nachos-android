@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.livetv.mui
 
+import com.nuvio.tv.livetv.ui.nachosMirror
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.R
@@ -184,6 +185,7 @@ internal fun MuiGuide(
     /** Hold OK on a playlist heading in the group list: that playlist's menu. */
     onPlaylistMenu: (String) -> Unit = {},
 ) {
+    val guideRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val settings by vm.settings.collectAsState()
     val okChannel: (LiveChannel) -> Unit = onChannelOk ?: onWatch
     val replayUnavailable = stringResource(R.string.mui_guide_replay_unavailable)
@@ -847,11 +849,14 @@ internal fun MuiGuide(
             // The rows run all the way to the bottom of the screen, like the group list beside them (the last row may
             // be partly shown). Stopping at a whole number of rows left an empty gap up to a row tall under the list.
             Modifier.weight(1f).fillMaxWidth().guideEdgeFade(listState, right = true).onFocusChanged { rowsFocused = it.hasFocus }.onPreviewKeyEvent { e ->
+                val nachosGuideRtl = guideRtl
                 val up = e.key == Key.DirectionUp
                 val down = e.key == Key.DirectionDown
                 if (!up && !down && e.type == KeyEventType.KeyDown) steps.cancel()
-                val left = e.key == Key.DirectionLeft
-                if (left || up || down || e.key == Key.DirectionRight) {
+                // Nachos: in Hebrew the guide is mirrored (later shows to the left), so Left and Right swap.
+                val hKey = e.key.nachosMirror(nachosGuideRtl)
+                val left = hKey == Key.DirectionLeft
+                if (left || up || down || hKey == Key.DirectionRight) {
                     val event = e.nativeKeyEvent
                     if (e.type == KeyEventType.KeyDown) {
                         titlePace.press(event.keyCode, event.eventTime, event.repeatCount > 0)

@@ -156,6 +156,36 @@ class NachosRecommendations @Inject constructor(
         list
     }
 
+    /** The title this profile liked or finished most recently, and TMDB's picks like it. */
+    suspend fun becauseYouWatched(language: String): Pair<String, List<MetaPreview>>? = withContext(Dispatchers.IO) {
+        val profile = profileId()
+        pull(profile)
+        val data = local(profile)
+        val marks = data.keys().asSequence().mapNotNull { k -> data.optJSONObject(k)?.let { Triple(k, it.optInt("s"), it.optLong("t")) } }.toList()
+        val latest = marks.filter { it.second > 0 }.maxByOrNull { it.third } ?: return@withContext null
+        val parts = latest.first.split(':')
+        val kind = parts[0]
+        val base = (if (kind == "series") "tv" else "movie") + "/" + parts.getOrElse(2) { return@withContext null }
+        val name = runCatching {
+            val c = java.net.URL("https://api.themoviedb.org/3/$base?api_key=${java.net.URLEncoder.encode(NachosKeys.tmdb, "UTF-8")}&language=$language")
+                .openConnection() as java.net.HttpURLConnection
+            try {
+                c.connectTimeout = 6_000; c.readTimeout = 8_000
+                if (c.responseCode != 200) null
+                else org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() }).let { j ->
+                    (j.optString("title").ifBlank { j.optString("name") }).takeIf { it.isNotBlank() }
+                }
+            } finally { c.disconnect() }
+        }.getOrNull() ?: return@withContext null
+        val known = marks.mapTo(HashSet()) { it.first }
+        val items = runCatching {
+            tmdbApi.nachosList("$base/recommendations", mapOf("api_key" to NachosKeys.tmdb, "language" to language, "page" to "1")).body()?.results
+        }.getOrNull().orEmpty()
+            .filter { "$kind:tmdb:${it.id}" !in known }
+            .mapNotNull { it.toPreview(kind) }
+        if (items.isEmpty()) null else name to items
+    }
+
     private fun TmdbDiscoverResult.toPreview(kind: String): MetaPreview? {
         val title = (title ?: name ?: originalTitle ?: originalName)?.takeIf { it.isNotBlank() } ?: return null
         val series = kind == "series"

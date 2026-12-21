@@ -319,7 +319,7 @@ private fun FolderCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(shape),
-                    contentScale = ContentScale.FillBounds,
+                    contentScale = ContentScale.Crop,
                     onSuccess = { loadedCover.value = it.result.image }
                 )
             } else if (folder.textCardTint != null) {
@@ -363,7 +363,7 @@ private fun FolderCard(
                         .fillMaxSize()
                         .clip(shape)
                         .graphicsLayer { alpha = gifAlpha },
-                    contentScale = ContentScale.FillBounds,
+                    contentScale = ContentScale.Crop,
                     onSuccess = { gifLoaded = true }
                 )
             }

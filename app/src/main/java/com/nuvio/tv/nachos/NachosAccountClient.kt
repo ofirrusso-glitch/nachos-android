@@ -114,6 +114,16 @@ class NachosAccountClient @Inject constructor() {
         return json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(NachosTaste.serializer()), result)
     }
 
+    /** The owner's collections (a Nuvio collections export), as JSON text. */
+    suspend fun collections(session: NachosSession): String =
+        rpc(session, "nachos_collections", buildJsonObject { }).toString()
+
+    /** Public address of a picture in the backend's storage. */
+    fun publicFile(bucket: String, path: String): String =
+        "$baseUrl/storage/v1/object/public/$bucket/" + path.split('/').joinToString("/") {
+            java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+        }
+
     suspend fun refresh(current: NachosSession): NachosSession {
         val body = buildJsonObject { put("refresh_token", current.refreshToken) }
         val result = try {

@@ -119,7 +119,9 @@ fun NachosTopNavScaffold(
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(top = if (showBar) NachosTopBarSpace else 0.dp)
+                // Home's picture runs up behind the bar (it floats on its own soft shade); the other
+                // pages start below it.
+                .padding(top = if (showBar && currentRoute != com.nuvio.tv.ui.navigation.Screen.Home.route) NachosTopBarSpace else 0.dp)
         ) {
             CompositionLocalProvider(
                 LocalSidebarExpanded provides barHasFocus,
@@ -268,4 +270,53 @@ private fun TopBarClock(modifier: Modifier) {
         fontWeight = FontWeight.Medium,
         modifier = modifier
     )
+}
+
+/**
+ * A small glass switch (Movies / Shows) at the top of a collection folder. Moving onto an option
+ * shows it, as on the top bar.
+ */
+@Composable
+fun NachosTypeSwitch(options: List<Pair<String, String>>, selected: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.07f))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.06f))), RoundedCornerShape(50))
+            .padding(horizontal = 5.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        options.forEach { (key, label) ->
+            var focused by remember { mutableStateOf(false) }
+            val isSelected = key == selected
+            val bg by animateColorAsState(
+                when {
+                    focused -> Color.White
+                    isSelected -> Color.White.copy(alpha = 0.22f)
+                    else -> Color.Transparent
+                }, tween(140), label = "typeSwitchBg"
+            )
+            Box(
+                modifier = Modifier
+                    .onFocusChanged {
+                        focused = it.isFocused
+                        if (it.isFocused) onSelect(key)
+                    }
+                    .clip(RoundedCornerShape(50))
+                    .background(bg)
+                    .focusable()
+                    .padding(horizontal = 20.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label,
+                    color = if (focused) Color.Black else if (isSelected) Color.White else Color.White.copy(alpha = 0.75f),
+                    fontSize = 16.sp,
+                    fontWeight = if (isSelected || focused) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1
+                )
+            }
+        }
+    }
 }

@@ -54,4 +54,24 @@
     <string name="nachos_genre_adventure">הרפתקאות</string>
     <string name="nachos_genre_history">היסטוריה</string>
     <string name="nachos_genre_reality">ריאליטי</string>
+    <string name="nachos_default_on">פתיחה בפרופיל הזה: פועל</string>
+    <string name="nachos_default_off">פתיחה בפרופיל הזה: כבוי</string>
+    <string name="nachos_collection_studios">אולפנים</string>
+    <string name="nachos_collection_themes">נושאים</string>
+    <string name="nachos_row_top10_movies">10 הסרטים המובילים</string>
+    <string name="nachos_row_top10_shows">10 הסדרות המובילות</string>
+    <string name="nachos_row_kids_top10_movies">10 סרטי הילדים המובילים</string>
+    <string name="nachos_row_kids_top10_shows">10 סדרות הילדים המובילות</string>
+    <string name="nachos_row_latest_movies">סרטים חדשים</string>
+    <string name="nachos_row_latest_shows">סדרות חדשות</string>
+    <string name="nachos_row_toprated_movies">הסרטים המדורגים ביותר</string>
+    <string name="nachos_row_toprated_shows">הסדרות המדורגות ביותר</string>
+    <string name="nachos_row_originals">הפקות מקור</string>
+    <string name="nachos_row_because_short">כי צפית ב…</string>
+    <string name="nachos_row_because">כי צפית ב%1$s</string>
+    <string name="nachos_row_top100_movies">100 הסרטים המובילים היום</string>
+    <string name="nachos_row_top100_series">100 הסדרות המובילות היום</string>
+    <string name="nachos_row_in_theaters">עכשיו בקולנוע</string>
+    <string name="nachos_row_on_the_air">משודרות עכשיו</string>
+    <string name="nachos_row_latest_digital">חדשים בדיגיטל</string>
 </resources>

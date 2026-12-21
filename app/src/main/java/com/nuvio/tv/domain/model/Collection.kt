@@ -30,7 +30,11 @@ data class TmdbCollectionSource(
     val sortBy: String = TmdbCollectionSort.POPULAR_DESC.value,
     val filters: TmdbCollectionFilters = TmdbCollectionFilters(),
     /** Nachos: show only this many titles (a "Top 10"). */
-    val limit: Int? = null
+    val limit: Int? = null,
+    /** Nachos: an official chart shown first ("netflix": Netflix's weekly Top 10). */
+    val top: String? = null,
+    /** Nachos: titles from this public MDBList list instead of TMDB (the media type picks movies or shows). */
+    val mdbList: Long? = null
 ) : CollectionSource
 
 @Immutable

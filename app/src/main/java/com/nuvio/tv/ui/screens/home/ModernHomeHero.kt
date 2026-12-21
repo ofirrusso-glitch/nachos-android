@@ -1017,8 +1017,8 @@ private fun HeroMetaDivider(
 }
 
 // Nachos: a large title logo, like the Apple TV app's hero.
-private val NachosHeroLogoMaxWidth = 400.dp
-private val NachosHeroLogoHeight = 140.dp
+private val NachosHeroLogoMaxWidth = 340.dp
+private val NachosHeroLogoHeight = 100.dp
 
 internal const val HOME_HERO_TRAILER_OWNER = "home_hero"
 private const val HERO_TRAILER_HOLD_MS = 700L

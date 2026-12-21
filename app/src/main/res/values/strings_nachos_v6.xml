@@ -54,4 +54,24 @@
     <string name="nachos_genre_adventure">Adventure</string>
     <string name="nachos_genre_history">History</string>
     <string name="nachos_genre_reality">Reality</string>
+    <string name="nachos_default_on">Opens with this profile: On</string>
+    <string name="nachos_default_off">Opens with this profile: Off</string>
+    <string name="nachos_collection_studios">Studios</string>
+    <string name="nachos_collection_themes">Themes</string>
+    <string name="nachos_row_top10_movies">Top 10 movies</string>
+    <string name="nachos_row_top10_shows">Top 10 shows</string>
+    <string name="nachos_row_kids_top10_movies">Kids Top 10 movies</string>
+    <string name="nachos_row_kids_top10_shows">Kids Top 10 shows</string>
+    <string name="nachos_row_latest_movies">Latest movies</string>
+    <string name="nachos_row_latest_shows">Latest shows</string>
+    <string name="nachos_row_toprated_movies">Top rated movies</string>
+    <string name="nachos_row_toprated_shows">Top rated shows</string>
+    <string name="nachos_row_originals">Originals</string>
+    <string name="nachos_row_because_short">Because you watched</string>
+    <string name="nachos_row_because">Because you watched %1$s</string>
+    <string name="nachos_row_top100_movies">Top 100 movies today</string>
+    <string name="nachos_row_top100_series">Top 100 shows today</string>
+    <string name="nachos_row_in_theaters">In theaters</string>
+    <string name="nachos_row_on_the_air">On the air</string>
+    <string name="nachos_row_latest_digital">Latest digital releases</string>
 </resources>

@@ -1929,6 +1929,16 @@ internal fun EditProfileOverlay(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                val nachosContext = androidx.compose.ui.platform.LocalContext.current
+                var isDefault by remember(profile.id) { mutableStateOf(com.nuvio.tv.nachos.NachosDefaultProfile.get(nachosContext) == profile.id) }
+                OverlayButton(
+                    text = stringResource(if (isDefault) R.string.nachos_default_on else R.string.nachos_default_off),
+                    isPrimary = false,
+                    onClick = {
+                        isDefault = !isDefault
+                        com.nuvio.tv.nachos.NachosDefaultProfile.set(nachosContext, if (isDefault) profile.id else null)
+                    }
+                )
                 if (!profile.isPrimary) {
                     OverlayButton(
                         text = stringResource(if (kidsProfile) R.string.nachos_kids_on else R.string.nachos_kids_off),

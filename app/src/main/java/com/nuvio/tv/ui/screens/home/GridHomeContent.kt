@@ -1121,7 +1121,7 @@ private fun GridCollectionFolderCard(
                     model = coverRequest,
                     contentDescription = folder.title,
                     modifier = Modifier.fillMaxSize().clip(cardShape),
-                    contentScale = ContentScale.FillBounds,
+                    contentScale = ContentScale.Crop,
                     onSuccess = { loadedCover.value = it.result.image }
                 )
             } else if (folder.textCardTint != null) {
@@ -1156,7 +1156,7 @@ private fun GridCollectionFolderCard(
                         .fillMaxSize()
                         .clip(cardShape)
                         .graphicsLayer { alpha = gifAlpha },
-                    contentScale = ContentScale.FillBounds,
+                    contentScale = ContentScale.Crop,
                     onSuccess = { gifLoaded = true }
                 )
             }

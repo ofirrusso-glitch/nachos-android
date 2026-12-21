@@ -92,8 +92,16 @@ data class FolderDetailUiState(
     val selectedTabIndex: Int = 0,
     val isLoading: Boolean = true,
     val followLayoutHomeState: HomeUiState? = null,
-    val movieWatchedStatus: Map<String, Boolean> = emptyMap()
+    val movieWatchedStatus: Map<String, Boolean> = emptyMap(),
+    /** Nachos: "movie" and "series" when the folder has both (a Movies / Shows switch at the top). */
+    val nachosTypes: List<String> = emptyList(),
+    /** Nachos: the kind shown now (null: everything). */
+    val nachosType: String? = null
 )
+
+/** Nachos: movies vs shows, for the switch at the top of a folder. */
+internal fun nachosKindOf(rawType: String): String =
+    if (rawType.equals("series", true) || rawType.equals("tv", true)) "series" else "movie"
 
 data class FolderTab(
     val label: String,
@@ -141,6 +149,9 @@ class FolderDetailViewModel @Inject constructor(
 
     private val collectionId: String = savedStateHandle["collectionId"] ?: ""
     private val folderId: String = savedStateHandle["folderId"] ?: ""
+
+    private var nachosTabOffset = 0
+    private val nachosLoaded = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
 
     private val _uiState = MutableStateFlow(FolderDetailUiState())
     val uiState: StateFlow<FolderDetailUiState> = _uiState.asStateFlow()
@@ -393,11 +404,24 @@ class FolderDetailViewModel @Inject constructor(
             // The offset for source tab indices when "All" tab is present
             val tabOffset = if (showAll) 1 else 0
 
+            // Nachos: a folder with both movies and shows opens on one kind and loads only that
+            // kind's rows; the other loads when it's chosen.
+            val kinds = sourceTabs.map { nachosKindOf(it.rawType) }.distinct()
+            val typed = com.nuvio.tv.NachosFeatures.FOLDER_TYPE_TABS && viewMode == FolderViewMode.FOLLOW_LAYOUT && kinds.size > 1 &&
+                homeLayout != HomeLayout.GRID
+            if (typed) {
+                _uiState.update { it.copy(nachosTypes = listOf("movie", "series"), nachosType = kinds.first()) }
+            }
+
             // Immediately build shimmer placeholders for FOLLOW_LAYOUT mode
             rebuildFollowLayoutState()
 
+            nachosTabOffset = tabOffset
             folder.sources.forEachIndexed { index, source ->
-                loadSourceForTab(index + tabOffset, source)
+                if (!typed || nachosKindOf(sourceTabs[index].rawType) == kinds.first()) {
+                    nachosLoaded += index
+                    loadSourceForTab(index + tabOffset, source)
+                }
             }
         }
     }
@@ -457,10 +481,24 @@ class FolderDetailViewModel @Inject constructor(
         }
     }
 
+    /** Nachos: shows the folder's movies or its shows (loading that kind's rows the first time). */
+    fun selectNachosType(kind: String) {
+        val state = _uiState.value
+        if (state.nachosType == kind || kind !in state.nachosTypes) return
+        _uiState.update { it.copy(nachosType = kind) }
+        _followLayoutFocusState.value = com.nuvio.tv.ui.screens.home.HomeScreenFocusState()
+        state.folder?.sources?.forEachIndexed { index, source ->
+            val tab = state.tabs.getOrNull(index + nachosTabOffset) ?: return@forEachIndexed
+            if (nachosKindOf(tab.rawType) == kind && nachosLoaded.add(index)) loadSourceForTab(index + nachosTabOffset, source)
+        }
+        rebuildFollowLayoutState()
+    }
+
     private fun rebuildFollowLayoutState() {
         val state = _uiState.value
         if (state.viewMode != FolderViewMode.FOLLOW_LAYOUT) return
         val sourceTabs = state.tabs.filter { !it.isAllTab }
+            .filter { state.nachosType == null || nachosKindOf(it.rawType) == state.nachosType }
         val loadedRows = sourceTabs.mapNotNull { it.catalogRow }
         val useShimmer = state.homeLayout == HomeLayout.MODERN || state.homeLayout == HomeLayout.CLASSIC
 
@@ -1225,6 +1263,10 @@ class FolderDetailViewModel @Inject constructor(
                 append("_")
                 append(source.filters.hashCode().toUInt().toString(16))
             }
+            // Nachos: rows that differ only by their Top 10 size, chart or MDBList list.
+            source.limit?.let { append("_top").append(it) }
+            source.top?.let { append("_chart_").append(it) }
+            source.mdbList?.let { append("_mdb").append(it) }
         }
     }
 

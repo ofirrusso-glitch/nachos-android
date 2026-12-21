@@ -36,8 +36,25 @@ data class NachosConfig(
 @Serializable
 data class NachosAppSettings(
     val tmdbKey: String = "",
+    /** The owner's MDBList key (curated lists); empty: none. */
+    val mdblistKey: String = "",
     /** Web address of the QR sign-in page (link.html). */
-    val linkPage: String = ""
+    val linkPage: String = "",
+    /** Poster address with {imdb_id}/{tmdb_id} (PostersPlus…); empty = BetterPosters. */
+    val posterPattern: String = "",
+    /** Fingerprint of the owner's collections (fetched separately when it changes); empty = built-in. */
+    val collectionsVersion: String = "",
+    /** Profile pictures the owner uploaded; empty = the app's own. */
+    val avatars: List<NachosAvatarRef> = emptyList()
+)
+
+/** A profile picture in the backend's "nachos-avatars" storage bucket. */
+@kotlinx.serialization.Serializable
+data class NachosAvatarRef(
+    val id: String = "",
+    val name: String = "",
+    val category: String = "",
+    val path: String = ""
 )
 
 /** One of the account's profiles, as kept on the backend (the same on every TV). */

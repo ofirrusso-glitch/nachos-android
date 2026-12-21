@@ -88,7 +88,12 @@ class AvatarRepository @Inject constructor(
     private var lastStandardRefreshAtMs = 0L
     private var lastMemberRefreshAtMs = 0L
 
-    suspend fun getAvatarCatalog(hasMemberAccess: Boolean = false): List<AvatarCatalogItem> {
+    suspend fun getAvatarCatalog(hasMemberAccess: Boolean = false): List<AvatarCatalogItem> =
+        // Nachos: its own avatars (part of the app), and nothing that depends on another service.
+        if (com.nuvio.tv.NachosFeatures.NACHOS_AVATARS) com.nuvio.tv.nachos.NachosAvatars.catalog(context)
+        else nuvioAvatarCatalog(hasMemberAccess)
+
+    private suspend fun nuvioAvatarCatalog(hasMemberAccess: Boolean): List<AvatarCatalogItem> {
         val hadStandardCache = cachedStandardCatalog != null
         val standardCatalog = getStandardAvatarCatalog()
         if (hadStandardCache) refreshStandardCatalogInBackground()

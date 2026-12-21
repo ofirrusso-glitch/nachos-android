@@ -789,7 +789,9 @@ class SearchViewModel @Inject constructor(
                         type = catalog.apiType,
                         catalogId = catalog.id
                     )
-                    catalogsMap[key] = result.data
+                    val shown = nachosKidsOnly(result.data)
+                    if (!isCurrentSearch(generation, query)) return@collect
+                    catalogsMap[key] = shown
                     pendingCatalogResponses = (pendingCatalogResponses - 1).coerceAtLeast(0)
                     scheduleCatalogRowsUpdate()
                 }
@@ -861,7 +863,7 @@ class SearchViewModel @Inject constructor(
                     is NetworkResult.Success -> {
                         if (!isCurrentSearch(generation, query)) return@collect
                         val latestRow = catalogsMap[key] ?: return@collect
-                        catalogsMap[key] = latestRow.mergeCatalogPage(result.data)
+                        catalogsMap[key] = latestRow.mergeCatalogPage(nachosKidsOnly(result.data))
                         scheduleCatalogRowsUpdate()
                     }
                     is NetworkResult.Error -> {
@@ -900,6 +902,15 @@ class SearchViewModel @Inject constructor(
             kotlinx.coroutines.delay(debounceMs)
             updateCatalogRowsNow()
         }
+    }
+
+    /** Nachos: a kids profile's search shows only titles rated for children. */
+    private suspend fun nachosKidsOnly(row: com.nuvio.tv.domain.model.CatalogRow): com.nuvio.tv.domain.model.CatalogRow {
+        val kids = runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java).nachosKids()
+        }.getOrNull() ?: return row
+        if (!kids.active.value) return row
+        return row.copy(items = kids.filterForKids(row.items))
     }
 
     private fun updateCatalogRowsNow() {

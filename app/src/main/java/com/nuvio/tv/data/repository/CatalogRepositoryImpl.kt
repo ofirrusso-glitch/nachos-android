@@ -234,7 +234,12 @@ class CatalogRepositoryImpl(
             val row = try {
                 dagger.hilt.android.EntryPointAccessors.fromApplication(
                     context.applicationContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java
-                ).nachosHomeCatalog().catalog(catalogId, catalogName, skip)
+                ).nachosHomeCatalog().catalog(catalogId, catalogName, skip).let { row ->
+                    // Nachos: the owner's poster style (BetterPosters, PostersPlus…) on Home's own rows too.
+                    val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
+                    val screens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
+                    row.copy(items = row.items.withCustomPosterUrls(com.nuvio.tv.core.poster.patternForScreen(pattern, posterScreen, screens)))
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

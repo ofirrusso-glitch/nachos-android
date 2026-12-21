@@ -61,4 +61,13 @@ object NachosFeatures {
 
     /** Live TV opens straight on the guide, without the Guide / Channels tabs. */
     const val LIVE_GUIDE_ONLY = true
+
+    /** The TV calendar (menu page, the bell and "next episode" line on a title). */
+    const val CALENDAR = false
+
+    /** Profile pictures from the app's own set (Nachos avatars) instead of Nuvio's online catalog. */
+    const val NACHOS_AVATARS = true
+
+    /** A folder with movies and shows opens with a Movies / Shows switch, one kind at a time. */
+    const val FOLDER_TYPE_TABS = true
 }

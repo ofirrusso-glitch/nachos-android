@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
 
@@ -38,23 +39,91 @@ class NachosHomeCatalog @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val kids: NachosKids,
     private val availability: NachosAvailability,
-    private val recommendations: NachosRecommendations,
-    private val tmdbService: com.nuvio.tv.core.tmdb.TmdbService
+    private val recommendations: NachosRecommendations
 ) {
+    private val extras = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
+    private val extrasFile by lazy { java.io.File(context.filesDir, "nachos_home_extras.json") }
+    @Volatile private var extrasLoaded = false
+    private var extrasSave: kotlinx.coroutines.Job? = null
+    private val extrasScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /** IMDb ids and descriptions found before are kept on disk: Home opens without asking TMDB again. */
+    private fun loadExtras() {
+        if (extrasLoaded) return
+        synchronized(extras) {
+            if (extrasLoaded) return
+            runCatching {
+                if (extrasFile.exists()) {
+                    val json = org.json.JSONObject(extrasFile.readText())
+                    json.keys().forEach { k ->
+                        val a = json.getJSONArray(k)
+                        extras[k] = a.optString(0).ifEmpty { null } to a.optString(1).ifEmpty { null }
+                    }
+                }
+            }
+            extrasLoaded = true
+        }
+    }
+
+    private fun saveExtrasSoon() {
+        extrasSave?.cancel()
+        extrasSave = extrasScope.launch {
+            kotlinx.coroutines.delay(4_000L)
+            val json = org.json.JSONObject()
+            extras.entries.toList().takeLast(4000).forEach { (k, v) -> json.put(k, org.json.JSONArray().put(v.first.orEmpty()).put(v.second.orEmpty())) }
+            runCatching {
+                val tmp = java.io.File(extrasFile.path + ".tmp")
+                tmp.writeText(json.toString())
+                tmp.renameTo(extrasFile)
+            }
+        }
+    }
+
     /**
-     * Titles by their IMDb id where TMDB knows it: BetterPosters, the media server and the other
-     * sources all work by IMDb id. (Looked up only for what's left after the server check.)
+     * Titles by their IMDb id where TMDB knows it (BetterPosters / PostersPlus, the media server and
+     * the other sources all work by IMDb id), and an English description when TMDB has no Hebrew
+     * one, so the top of Home always has text. One small request per title left after the server
+     * check, remembered for the rest of the app run.
      */
     private suspend fun withImdbIds(items: List<MetaPreview>): List<MetaPreview> = kotlinx.coroutines.coroutineScope {
+        loadExtras()
         val gate = kotlinx.coroutines.sync.Semaphore(8)
         items.map { item ->
             async {
                 val tmdb = item.id.removePrefix("tmdb:").toIntOrNull() ?: return@async item
-                val imdb = runCatching { gate.withPermit { tmdbService.tmdbToImdb(tmdb, item.rawType) } }.getOrNull()
-                if (imdb != null && imdb.startsWith("tt")) item.copy(id = imdb, imdbId = imdb) else item
+                val kind = if (item.rawType == "series") "tv" else "movie"
+                val key = "$kind:$tmdb"
+                val (imdb, overview) = extras[key] ?: gate.withPermit { fetchExtras(kind, tmdb) }.also {
+                    // Only what was found is kept (a failed lookup is tried again next time).
+                    if (it.first != null || it.second != null) {
+                        extras[key] = it
+                        saveExtrasSoon()
+                    }
+                }
+                item.copy(
+                    id = imdb ?: item.id,
+                    imdbId = imdb ?: item.imdbId,
+                    description = item.description?.takeIf { it.isNotBlank() } ?: overview
+                )
             }
         }.awaitAll()
     }
+
+    private fun fetchExtras(kind: String, tmdb: Int): Pair<String?, String?> = runCatching {
+        val url = java.net.URL("https://api.themoviedb.org/3/$kind/$tmdb?api_key=${java.net.URLEncoder.encode(NachosKeys.tmdb, "UTF-8")}&language=en-US&append_to_response=external_ids")
+        val c = url.openConnection() as java.net.HttpURLConnection
+        try {
+            c.connectTimeout = 6_000
+            c.readTimeout = 8_000
+            if (c.responseCode != 200) return@runCatching null to null
+            val json = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            val imdb = (json.optString("imdb_id").takeIf { it.startsWith("tt") }
+                ?: json.optJSONObject("external_ids")?.optString("imdb_id")?.takeIf { it.startsWith("tt") })
+            imdb to json.optString("overview").takeIf { it.isNotBlank() }
+        } finally {
+            c.disconnect()
+        }
+    }.getOrElse { null to null }
 
     private data class Row(
         val id: String,
@@ -62,7 +131,9 @@ class NachosHomeCatalog @Inject constructor(
         val series: Boolean,
         val path: String,
         val params: Map<String, String> = emptyMap(),
-        val kids: Boolean = false
+        val kids: Boolean = false,
+        /** At most this many TMDB pages (Top 100 = 5 pages of 20). */
+        val maxPages: Int = MAX_PAGE
     )
 
     private val today get() = LocalDate.now().toString()
@@ -79,20 +150,21 @@ class NachosHomeCatalog @Inject constructor(
             mapOf("with_genres" to "10751", "without_genres" to "80,18,10768", "sort_by" to "popularity.desc"), true)
     ) else listOf(
         Row(FOR_YOU, R.string.nachos_row_for_you, false, ""),
-        Row("trending_movies", R.string.nachos_row_trending_movies, false, "trending/movie/day"),
-        Row("trending_series", R.string.nachos_row_trending_series, true, "trending/tv/day"),
-        Row("popular_movies", R.string.nachos_row_popular_movies, false, "movie/popular"),
-        Row("popular_series", R.string.nachos_row_popular_series, true, "tv/popular"),
-        Row("new_movies", R.string.nachos_row_new_movies, false, "discover/movie",
-            mapOf("sort_by" to "primary_release_date.desc", "vote_count.gte" to "40")),
-        Row("top_movies", R.string.nachos_row_top_movies, false, "movie/top_rated"),
-        Row("top_series", R.string.nachos_row_top_series, true, "tv/top_rated"),
+        Row(BECAUSE, R.string.nachos_row_because_short, false, ""),
+        Row("top100_movies", R.string.nachos_row_top100_movies, false, "trending/movie/day", maxPages = 5),
+        Row("top100_series", R.string.nachos_row_top100_series, true, "trending/tv/day", maxPages = 5),
+        Row("trending_movies", R.string.nachos_row_trending_movies, false, "trending/movie/week"),
+        Row("trending_series", R.string.nachos_row_trending_series, true, "trending/tv/week"),
+        Row("in_theaters", R.string.nachos_row_in_theaters, false, "movie/now_playing"),
+        Row("on_the_air", R.string.nachos_row_on_the_air, true, "tv/on_the_air"),
+        Row("latest_digital", R.string.nachos_row_latest_digital, false, "discover/movie",
+            mapOf("with_release_type" to "4", "sort_by" to "primary_release_date.desc", "vote_count.gte" to "10")),
         Row("israeli_series", R.string.nachos_row_israeli, true, "discover/tv",
             mapOf("with_origin_country" to "IL", "sort_by" to "popularity.desc")),
+        Row("top_movies", R.string.nachos_row_top_movies, false, "movie/top_rated"),
+        Row("top_series", R.string.nachos_row_top_series, true, "tv/top_rated"),
         Row("hidden_gems", R.string.nachos_row_hidden_gems, false, "discover/movie",
-            mapOf("vote_average.gte" to "7.3", "vote_count.gte" to "250", "vote_count.lte" to "2500", "sort_by" to "vote_average.desc")),
-        Row("family_movies", R.string.nachos_row_family, false, "discover/movie",
-            mapOf("with_genres" to "10751", "sort_by" to "popularity.desc"))
+            mapOf("vote_average.gte" to "7.3", "vote_count.gte" to "250", "vote_count.lte" to "2500", "sort_by" to "vote_average.desc"))
     )
 
     /** The built-in source (none without a TMDB key); changes when a kids profile comes or goes. */
@@ -127,6 +199,11 @@ class NachosHomeCatalog @Inject constructor(
         val kidsProfile = kids.active.value
         val language = nachosAppLanguage()
         val row = rows(kidsProfile).firstOrNull { it.id == catalogId } ?: rows(!kidsProfile).first { it.id == catalogId }
+        if (row.id == BECAUSE) {
+            val found = if (skip > 0) null else recommendations.becauseYouWatched(language)
+            val name = found?.first?.let { nachosLocalized(context).getString(R.string.nachos_row_because, it) } ?: catalogName
+            return@withContext result(row, name, withImdbIds(availability.filterItems(found?.second.orEmpty())), skip, hasMore = false)
+        }
         if (row.id == FOR_YOU) {
             val items = if (skip > 0) emptyList() else recommendations.forYou(kidsProfile, language)
             return@withContext result(row, catalogName, withImdbIds(availability.filterItems(items)), skip, hasMore = false)
@@ -141,10 +218,10 @@ class NachosHomeCatalog @Inject constructor(
             params["language"] = language
             params["page"] = page.toString()
             params["include_adult"] = "false"
-            if (row.id == "new_movies") params["primary_release_date.lte"] = today
+            if (row.params["sort_by"] == "primary_release_date.desc") params["primary_release_date.lte"] = today
             if (row.kids && row.series) params["include_null_first_air_dates"] = "false"
             val response = tmdbApi.nachosList(row.path, params).body() ?: break
-            totalPages = (response.totalPages ?: page).coerceAtMost(MAX_PAGE)
+            totalPages = (response.totalPages ?: page).coerceAtMost(row.maxPages)
             response.results.orEmpty().mapNotNullTo(items) { it.toPreview(row.series) }
             if (page >= totalPages) break
         }
@@ -195,6 +272,7 @@ class NachosHomeCatalog @Inject constructor(
         const val ADDON_ID = "nachos.home"
         const val BASE_URL = "nachos-home://tmdb"
         const val FOR_YOU = "for_you"
+        const val BECAUSE = "because_you_watched"
         private const val PAGES_PER_LOAD = 2
         private const val MAX_PAGE = 500
         fun isAddon(baseUrl: String?): Boolean = baseUrl == BASE_URL

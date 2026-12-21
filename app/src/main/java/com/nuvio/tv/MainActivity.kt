@@ -635,7 +635,15 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             }
 
             var profileSwitchedManually by remember { mutableStateOf(false) }
-            val shouldAutoSelectProfile = rememberLastProfileEnabled &&
+            // Nachos: a default profile opens by itself (set in its Edit profile screen).
+            val nachosDefaultProfile = remember(profiles) { com.nuvio.tv.nachos.NachosDefaultProfile.get(this@MainActivity)?.takeIf { id -> profiles.any { it.id == id } } }
+            LaunchedEffect(nachosDefaultProfile) {
+                if (nachosDefaultProfile != null && !hasSelectedProfileThisSession && !profileSwitchedManually &&
+                    profileManager.activeProfileId.value != nachosDefaultProfile) {
+                    profileManager.setActiveProfile(nachosDefaultProfile)
+                }
+            }
+            val shouldAutoSelectProfile = (rememberLastProfileEnabled || (nachosDefaultProfile != null && activeProfileId == nachosDefaultProfile)) &&
                 hasEverSelectedProfile && !activeProfileHasPin &&
                 !hasSelectedProfileThisSession && !profileSwitchedManually
             if (shouldAutoSelectProfile && !splashTriggered) {
@@ -1425,7 +1433,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                             } else null
                             pages.SEARCH -> if (id !in hiddenPages) DrawerItem(route = Screen.Search.route, label = strNavSearch, iconRes = R.raw.sidebar_search) else null
                             pages.LIBRARY -> if (id !in hiddenPages) DrawerItem(route = Screen.Library.route, label = strNavLibrary, iconRes = R.raw.sidebar_library) else null
-                            pages.CALENDAR -> if (calendarInSidebar && id !in hiddenPages) DrawerItem(route = Screen.Calendar.route, label = strNavCalendar, icon = Icons.Default.CalendarMonth) else null
+                            pages.CALENDAR -> if (NachosFeatures.CALENDAR && calendarInSidebar && id !in hiddenPages) DrawerItem(route = Screen.Calendar.route, label = strNavCalendar, icon = Icons.Default.CalendarMonth) else null
                             // Live TV's dot: something is recording (Recordings opens from the guide).
                             pages.LIVE_TV -> if (liveTvInSidebar) DrawerItem(route = Screen.LiveTv.route, label = strNavLiveTv, icon = Icons.Default.LiveTv, badge = recordingNow && !recordingsInSidebar) else null
                             pages.RECORDINGS -> if (NachosFeatures.RECORDINGS && recordingsInSidebar) DrawerItem(route = Screen.Recordings.route, label = strNavRecordings, icon = Icons.Default.RadioButtonChecked, badge = recordingNow) else null

@@ -188,12 +188,17 @@ class StreamRepositoryImpl @Inject constructor(
     private fun nachosBridgeSources(type: String, videoId: String, addons: List<Addon>): List<ServerStreamSource> {
         if (!(videoId.startsWith("tt") || videoId.startsWith("tmdb:"))) return emptyList()
         val apiType = if (type == "tv") "series" else type
-        return com.nuvio.tv.nachos.NachosIsraelBridge.candidates(addons, apiType).map { (addon, catalogId) ->
+        return com.nuvio.tv.nachos.NachosIsraelBridge.candidates(addons, apiType).map { (addon, catalogIds) ->
             ServerStreamSource(addon.displayName, false) {
                 val parts = videoId.split(':')
                 val parent = if (parts[0] == "tmdb") "tmdb:" + parts.getOrElse(1) { "" } else parts[0]
                 val tmdb = runCatching { tmdbService.ensureTmdbId(parent, apiType) }.getOrNull()
-                val own = com.nuvio.tv.nachos.NachosIsraelBridge.resolve(addon, catalogId, apiType, videoId, tmdb)
+                // Israel TV answers matched shows by IMDb / TMDB id itself (the regular add-on
+                // search does that); the name lookup is only for the shows it didn't match.
+                if (addon.id == com.nuvio.tv.nachos.NachosIsraelBridge.ISRAEL_TV_ID &&
+                    (getStreamsFromAddon(addon, apiType, videoId) as? NetworkResult.Success)?.data.orEmpty().isNotEmpty()
+                ) return@ServerStreamSource emptyList()
+                val own = com.nuvio.tv.nachos.NachosIsraelBridge.resolve(addon, catalogIds, apiType, videoId, tmdb)
                 if (own == null) emptyList()
                 else (getStreamsFromAddon(addon, apiType, own) as? NetworkResult.Success)?.data.orEmpty()
             }

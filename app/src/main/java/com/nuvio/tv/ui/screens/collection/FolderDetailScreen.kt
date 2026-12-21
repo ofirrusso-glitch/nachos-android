@@ -196,6 +196,7 @@ private fun FolderDetailContent(
     }
 
     if (uiState.viewMode == FolderViewMode.FOLLOW_LAYOUT) {
+      Box(Modifier.fillMaxSize()) {
         FollowLayoutContent(
             uiState = uiState,
             focusState = followLayoutFocusState,
@@ -229,6 +230,20 @@ private fun FolderDetailContent(
             onFocusedRowKeyChanged = viewModel::onFocusedRowChanged,
             scrollToTopTrigger = scrollToTopTrigger
         )
+        // Nachos: Movies / Shows at the top when the folder has both.
+        if (uiState.nachosTypes.size > 1) {
+            val labels = mapOf(
+                "movie" to stringResource(R.string.nachos_tab_movies),
+                "series" to stringResource(R.string.nachos_tab_shows)
+            )
+            com.nuvio.tv.nachos.NachosTypeSwitch(
+                options = uiState.nachosTypes.map { it to labels.getValue(it) },
+                selected = uiState.nachosType,
+                onSelect = viewModel::selectNachosType,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)
+            )
+        }
+      }
     } else {
         Column(
             modifier = Modifier
@@ -686,6 +701,8 @@ private fun RowsContent(
 ) {
     val sourceTabs = uiState.tabs.filter { tab ->
         if (tab.isAllTab) return@filter false
+        // Nachos: only the kind chosen in the Movies / Shows switch.
+        if (uiState.nachosType != null && nachosKindOf(tab.rawType) != uiState.nachosType) return@filter false
         // Hide sources that returned zero results after loading completed
         if (!tab.isLoading && tab.error == null &&
             tab.catalogRow != null && tab.catalogRow.items.isEmpty()

@@ -65,7 +65,8 @@ class NachosAccountManager @Inject constructor(
     private val liveTvPrefs: LiveTvPreferences,
     private val playerSettings: com.nuvio.tv.data.local.PlayerSettingsDataStore,
     private val tmdbSettings: com.nuvio.tv.data.local.TmdbSettingsDataStore,
-    private val profileManager: dagger.Lazy<com.nuvio.tv.core.profile.ProfileManager>
+    private val profileManager: dagger.Lazy<com.nuvio.tv.core.profile.ProfileManager>,
+    private val layoutPrefs: dagger.Lazy<com.nuvio.tv.data.local.LayoutPreferenceDataStore>
 ) {
     private val prefs = context.getSharedPreferences("nachos_backend_account", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -281,7 +282,7 @@ class NachosAccountManager @Inject constructor(
         val statuses = mutableListOf<NachosSourceStatus>()
         runCatching { applyLanguage(config) }.onFailure { Log.w(TAG, "Language not applied: ${it.javaClass.simpleName}") }
         runCatching { applyPlayerPreferences(config) }.onFailure { Log.w(TAG, "Preferences not applied: ${it.javaClass.simpleName}") }
-        runCatching { applyApp(config) }.onFailure { Log.w(TAG, "App settings not applied: ${it.javaClass.simpleName}") }
+        runCatching { applyApp(session, config) }.onFailure { Log.w(TAG, "App settings not applied: ${it.javaClass.simpleName}") }
         runCatching { applyProfiles(session, config) }.onFailure { Log.w(TAG, "Profiles not applied: ${it.javaClass.simpleName}") }
         applyServers(session, config, statuses)
         applyAddons(config, statuses)
@@ -293,10 +294,36 @@ class NachosAccountManager @Inject constructor(
      * The owner's app settings: the movie-database key (titles, descriptions, cast photos and
      * posters in the app's language) and the QR sign-in page.
      */
-    private suspend fun applyApp(config: NachosConfig) {
+    private suspend fun applyApp(session: NachosSession, config: NachosConfig) {
         val app = config.app ?: return
         prefs.edit().putString(KEY_LINK_PAGE, app.linkPage.trim()).apply()
         if (app.tmdbKey.isNotBlank() && app.tmdbKey != NachosKeys.tmdb) NachosKeys.setTmdb(context, app.tmdbKey)
+        // The owner's poster style, on the profile in use (each profile keeps its own setting).
+        runCatching {
+            val profile = profileManager.get().activeProfileId.value
+            val wanted = app.posterPattern.trim()
+            val key = "poster_applied_p$profile"
+            if (prefs.getString(key, null) != wanted) {
+                layoutPrefs.get().setCustomPosterUrlPattern(
+                    wanted.ifEmpty { "https://btttr.cc/poster-n/imdb/poster-default/{imdb_id}.jpg?fallback=true" }
+                )
+                prefs.edit().putString(key, wanted).apply()
+            }
+        }
+        // The owner's profile pictures (public addresses in the backend's storage).
+        runCatching {
+            NachosAvatars.save(context, app.avatars.filter { it.id.isNotBlank() && it.path.isNotBlank() }.mapIndexed { i, a ->
+                com.nuvio.tv.data.remote.supabase.AvatarCatalogItem(
+                    id = a.id, displayName = a.name, imageUrl = client.publicFile("nachos-avatars", a.path),
+                    category = a.category, sortOrder = i
+                )
+            })
+        }.onFailure { Log.w(TAG, "Pictures not applied: ${it.javaClass.simpleName}") }
+        // The MDBList key adds curated lists to the built-in collections, so they are rebuilt when it changes.
+        val listsChanged = NachosKeys.setMdbList(context, app.mdblistKey)
+        // The owner's collections, fetched only when they changed.
+        runCatching { applyCollections(session, app.collectionsVersion, listsChanged) }
+            .onFailure { Log.w(TAG, "Collections not applied: ${it.javaClass.simpleName}") }
         if (NachosKeys.tmdb.isBlank()) return
         // Everything from TMDB, always in the app's own language.
         val language = nachosAppLanguage()
@@ -308,6 +335,19 @@ class NachosAccountManager @Inject constructor(
         if (!current.useDetails) tmdbSettings.setUseDetails(true)
         if (!current.useEpisodes) tmdbSettings.setUseEpisodes(true)
         if (current.language != language) tmdbSettings.setLanguage(language)
+    }
+
+    private suspend fun applyCollections(session: NachosSession, version: String, listsChanged: Boolean) {
+        val collections = dagger.hilt.android.EntryPointAccessors.fromApplication(
+            context.applicationContext, NachosKidsEntryPoint::class.java
+        ).nachosCollections()
+        if (version == collections.ownerVersion()) {
+            if (listsChanged) collections.ensure(profileManager.get().activeProfileId.value)
+            return
+        }
+        val text = if (version.isEmpty()) null else client.collections(session)
+        collections.setOwner(version, text)
+        collections.ensure(profileManager.get().activeProfileId.value)
     }
 
     /**
@@ -551,12 +591,14 @@ class NachosAccountManager @Inject constructor(
         }
         // Nachos: a clean guide like the Apple TV app: logos and names, no numbers, quality
         // badges or playlist name (once per install; still changeable in Live TV settings).
-        if (wanted.isNotEmpty() && !prefs.getBoolean(KEY_CLEAN_GUIDE, false)) {
+        if (wanted.isNotEmpty() && !prefs.getBoolean(KEY_CLEAN_GUIDE_2, false)) {
             runCatching {
                 liveTvPrefs.updateSettings {
-                    it.copy(showChannelNumbers = false, showQualityBadges = false, showFrameRate = false, showPlaylistInInfo = false)
+                    // 24-hour times, as in Israel ("21:30", not "PM 9:30").
+                    it.copy(showChannelNumbers = false, showQualityBadges = false, showFrameRate = false, showPlaylistInInfo = false,
+                        use24HourClock = true)
                 }
-                prefs.edit().putBoolean(KEY_CLEAN_GUIDE, true).apply()
+                prefs.edit().putBoolean(KEY_CLEAN_GUIDE_2, true).apply()
             }
         }
 
@@ -710,7 +752,7 @@ class NachosAccountManager @Inject constructor(
         const val KEY_APPLIED_LANGUAGE = "applied_language"
         const val KEY_APPLIED_PLAYER = "applied_player_preferences"
         const val KEY_WEEK_GUIDE = "week_guide_set"
-        const val KEY_CLEAN_GUIDE = "clean_guide_set"
+        const val KEY_CLEAN_GUIDE_2 = "clean_guide_set_2"
         const val KEY_LINK_PAGE = "link_page"
         const val KEY_PROFILES_PULLED = "profiles_pulled"
         const val KEY_PROFILES_SYNCED = "profiles_synced"

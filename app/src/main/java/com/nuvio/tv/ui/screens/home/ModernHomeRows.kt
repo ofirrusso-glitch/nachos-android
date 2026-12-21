@@ -1248,7 +1248,7 @@ private fun ModernCarouselCard(
         else -> null
     }
     val imageContentScale = when (item.payload) {
-        is ModernPayload.CollectionFolder -> ContentScale.FillBounds
+        is ModernPayload.CollectionFolder -> ContentScale.Crop
         else -> ContentScale.Crop
     }
     val maxRequestCardWidth = if (focusedPosterBackdropExpandEnabled) {

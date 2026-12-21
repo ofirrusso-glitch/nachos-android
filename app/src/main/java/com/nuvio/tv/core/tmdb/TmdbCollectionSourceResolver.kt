@@ -50,6 +50,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
         val result = runCatching {
             withContext(Dispatchers.IO) {
                 val language = tmdbSettingsDataStore.settings.first().language
+                if (source.mdbList != null) return@withContext resolveMdbList(source, page)
                 when (source.sourceType) {
                     TmdbCollectionSourceType.LIST -> resolveList(source, language, page)
                     TmdbCollectionSourceType.COLLECTION -> resolveCollection(source, language)
@@ -61,8 +62,18 @@ class TmdbCollectionSourceResolver @Inject constructor(
                 }
             }
         }
+        // Nachos: Netflix's official weekly Top 10 first (page 1), then the rest without repeats.
+        val charted = result.map { row ->
+            if (page != 1 || source.top != "netflix") row
+            else runCatching {
+                val language = tmdbSettingsDataStore.settings.first().language
+                val chart = com.nuvio.tv.nachos.NachosTop10.netflix(source.mediaType == TmdbCollectionMediaType.TV, language)
+                val ids = chart.mapTo(HashSet()) { it.id }
+                row.copy(items = chart + row.items.filter { it.id !in ids })
+            }.getOrDefault(row)
+        }
         // Nachos: collection cards show only what's on the media server, so everything plays.
-        val narrowed = result.map { row ->
+        val narrowed = charted.map { row ->
             runCatching { nachosAvailability?.get()?.filterToServer(row) ?: row }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 .getOrDefault(row).let { narrowed ->
@@ -74,6 +85,14 @@ class TmdbCollectionSourceResolver @Inject constructor(
             onSuccess = { emit(NetworkResult.Success(it)) },
             onFailure = { emit(NetworkResult.Error(it.message ?: string(R.string.tmdb_error_load_source))) }
         )
+    }
+
+    /** Nachos: a public MDBList list, 20 titles a page, in the list's own order. */
+    private suspend fun resolveMdbList(source: TmdbCollectionSource, page: Int): CatalogRow {
+        val kind = if (source.mediaType == TmdbCollectionMediaType.TV) "show" else "movie"
+        val all = com.nuvio.tv.nachos.NachosMdbList.items(appContext, source.mdbList ?: 0L, kind)
+        val items = all.drop((page - 1) * 20).take(20)
+        return row(source = source, page = page, hasMore = page * 20 < all.size, items = items)
     }
 
     suspend fun searchCompanies(query: String): List<TmdbCompanySearchResult> = withContext(Dispatchers.IO) {
@@ -497,6 +516,8 @@ class TmdbCollectionSourceResolver @Inject constructor(
                 append(it.toUInt().toString(16))
             }
             limit?.let { append("_top").append(it) }
+            top?.let { append("_chart_").append(it) }
+            mdbList?.let { append("_mdb").append(it) }
         }
     }
 

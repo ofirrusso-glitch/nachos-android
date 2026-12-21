@@ -375,7 +375,7 @@ fun HeroContentSection(
                         }
 
                         // Live TV fork: the bell puts it on your Calendar (new episodes on Home).
-                        com.nuvio.tv.livetv.calendar.rememberCalendarBell(meta)?.let { bell ->
+                        com.nuvio.tv.livetv.calendar.rememberCalendarBell(meta)?.takeIf { com.nuvio.tv.NachosFeatures.CALENDAR }?.let { bell ->
                             ActionIconButton(
                                 icon = if (bell.on) Icons.Default.NotificationsActive
                                 else Icons.Default.NotificationsNone,
@@ -443,7 +443,7 @@ fun HeroContentSection(
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
 
                     // Live TV fork: when the next episode airs (and Record, when it's in your guide).
-                    com.nuvio.tv.livetv.calendar.CalendarNextLine(meta = meta, onFocused = onHeroActionFocused)
+                    if (com.nuvio.tv.NachosFeatures.CALENDAR) com.nuvio.tv.livetv.calendar.CalendarNextLine(meta = meta, onFocused = onHeroActionFocused)
 
                     // Nachos: the director is listed with the cast below, not over the description.
                     if (mdbListRatings?.isEmpty() == false) {

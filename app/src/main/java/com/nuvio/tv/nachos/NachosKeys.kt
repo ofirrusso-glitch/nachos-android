@@ -12,14 +12,31 @@ import com.nuvio.tv.BuildConfig
 object NachosKeys {
     private const val FILE = "nachos_keys"
     private const val TMDB = "tmdb"
+    private const val MDBLIST = "mdblist"
 
     @Volatile
     var tmdb: String = BuildConfig.TMDB_API_KEY
         private set
 
+    /** The owner's MDBList key (curated lists); empty: none. */
+    @Volatile
+    var mdbList: String = ""
+        private set
+
     fun load(context: Context) {
-        val saved = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(TMDB, null)
+        val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val saved = prefs.getString(TMDB, null)
         if (!saved.isNullOrBlank()) tmdb = saved
+        mdbList = prefs.getString(MDBLIST, "").orEmpty()
+    }
+
+    /** Saves the dashboard's MDBList key. Returns true when it changed. */
+    fun setMdbList(context: Context, key: String?): Boolean {
+        val clean = key?.trim().orEmpty()
+        if (clean == mdbList) return false
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(MDBLIST, clean).apply()
+        mdbList = clean
+        return true
     }
 
     /** Saves the dashboard's key; blank keeps the key the app was built with. */
