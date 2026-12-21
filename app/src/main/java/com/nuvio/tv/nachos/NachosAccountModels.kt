@@ -45,7 +45,12 @@ data class NachosAppSettings(
     /** Fingerprint of the owner's collections (fetched separately when it changes); empty = built-in. */
     val collectionsVersion: String = "",
     /** Profile pictures the owner uploaded; empty = the app's own. */
-    val avatars: List<NachosAvatarRef> = emptyList()
+    val avatars: List<NachosAvatarRef> = emptyList(),
+    /** Telegram app id and hash (my.telegram.org) for signing in to Telegram on the TV; empty: off. */
+    val telegramApiId: String = "",
+    val telegramApiHash: String = "",
+    /** Public Telegram channels (usernames, comma or space separated) searched for subtitles. */
+    val telegramSubChannels: String = ""
 )
 
 /** A profile picture in the backend's "nachos-avatars" storage bucket. */

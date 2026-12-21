@@ -173,3 +173,7 @@
 
 # Nachos: account, sync and subtitle code (JSON models and Hilt entry points) kept as written.
 -keep class com.nuvio.tv.nachos.** { *; }
+
+# Nachos: TDLib (Telegram) — its native code finds these classes and fields by name.
+-keep class org.drinkless.tdlib.** { *; }
+-dontwarn org.drinkless.tdlib.**

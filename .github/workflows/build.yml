@@ -20,7 +20,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # The first build also builds TDLib (Telegram) from source, about an hour; later builds reuse it.
+    timeout-minutes: 240
+    env:
+      # TDLib 1.8.72, Telegram's official client library (github.com/tdlib/td), at a fixed commit.
+      TDLIB_COMMIT: ba53e6aefe05047ca11c476bfad519c5d580e7d5
     steps:
       - name: Make room (disk and memory)
         run: |
@@ -50,6 +54,41 @@ jobs:
           if [ ! -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]; then
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmake;3.22.1"
           fi
+
+      # Telegram subtitles on the TV: TDLib built from Telegram's own source (no prebuilt binaries
+      # from third parties: it holds the person's Telegram sign-in). Kept between runs.
+      - name: TDLib from the cache
+        id: tdlib-cache
+        uses: actions/cache@v4
+        with:
+          path: tdlib-out
+          key: tdlib-${{ env.TDLIB_COMMIT }}-arm-java-v1
+
+      - name: Build TDLib from source (only when not cached)
+        if: steps.tdlib-cache.outputs.cache-hit != 'true'
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: "3"
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq gperf php-cli
+          git clone -q https://github.com/tdlib/td.git "$RUNNER_TEMP/td"
+          cd "$RUNNER_TEMP/td"
+          git checkout -q "$TDLIB_COMMIT"
+          cd example/android
+          ./fetch-sdk.sh SDK 23.2.8568313
+          ./build-openssl.sh SDK 23.2.8568313 openssl
+          ./build-tdlib.sh SDK 23.2.8568313 openssl c++_static Java 24 "arm64-v8a armeabi-v7a"
+          mkdir -p "$GITHUB_WORKSPACE/tdlib-out"
+          cp -r tdlib/java tdlib/libs "$GITHUB_WORKSPACE/tdlib-out/"
+          rm -rf "$RUNNER_TEMP/td"
+
+      - name: Add TDLib to the app
+        run: |
+          test -f tdlib-out/java/org/drinkless/tdlib/TdApi.java || { echo "::error::TDLib was not built"; exit 1; }
+          mkdir -p app/src/main/java/org/drinkless/tdlib app/src/main/jniLibs
+          cp tdlib-out/java/org/drinkless/tdlib/*.java app/src/main/java/org/drinkless/tdlib/
+          cp -r tdlib-out/libs/* app/src/main/jniLibs/
+          find app/src/main/jniLibs -name "*.so" -exec ls -la {} +
 
       - name: Write app keys
         env:

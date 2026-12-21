@@ -75,4 +75,19 @@
     <string name="nachos_row_on_the_air">משודרות עכשיו</string>
     <string name="nachos_row_latest_digital">חדשים בדיגיטל</string>
     <string name="nachos_translation_not_configured">תרגום הכתוביות לעברית לא עובד בשרת. אפשר לבדוק בלוח הניהול (הגדרות ← בדיקת תרגום).</string>
+    <string name="nachos_telegram_title">כתוביות מטלגרם</string>
+    <string name="nachos_telegram_subtitle">התחברו עם חשבון הטלגרם שלכם כדי להוסיף כתוביות מערוצי טלגרם. ההתחברות נשמרת רק בטלוויזיה הזו.</string>
+    <string name="nachos_telegram_sign_in">התחברות לטלגרם</string>
+    <string name="nachos_telegram_sign_in_hint">מציג קוד QR לסריקה באפליקציית טלגרם בטלפון</string>
+    <string name="nachos_telegram_qr_body">בטלגרם בטלפון: הגדרות ← מכשירים ← קישור מכשיר שולחני, וסרקו את הקוד.</string>
+    <string name="nachos_telegram_cancel">ביטול</string>
+    <string name="nachos_telegram_password">לחשבון יש סיסמת ענן. רמז: %1$s</string>
+    <string name="nachos_telegram_password_wrong">סיסמה שגויה. רמז: %1$s</string>
+    <string name="nachos_telegram_password_field">סיסמת הענן של טלגרם</string>
+    <string name="nachos_telegram_password_send">המשך</string>
+    <string name="nachos_telegram_signed_in">מחובר בתור %1$s</string>
+    <string name="nachos_telegram_sign_out_hint">לחצו פעמיים כדי לנתק את הטלוויזיה מטלגרם</string>
+    <string name="nachos_telegram_unsupported">החשבון הזה יכול להתחבר רק עם קוד בטלפון. התחברו קודם לטלגרם בטלפון ואז סרקו שוב.</string>
+    <string name="nachos_telegram_unavailable">טלגרם לא זמין בגרסה הזו של האפליקציה.</string>
+    <string name="nachos_telegram_failed">לא הצלחנו להתחבר לטלגרם. נסו שוב.</string>
 </resources>

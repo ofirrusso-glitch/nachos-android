@@ -65,13 +65,17 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(available: 
         }
         _uiState.update { it.copy(nachosTranslationProgress = null) }
         if (translated == null) {
-            showNachosToast(
-                when (nachos.lastError) {
-                    "translation_not_configured", "translation_key_invalid", "translation_model_unavailable" ->
-                        com.nuvio.tv.R.string.nachos_translation_not_configured
-                    else -> com.nuvio.tv.R.string.nachos_translation_failed
+            when (nachos.lastError) {
+                "translation_not_configured", "translation_key_invalid", "translation_model_unavailable" ->
+                    showNachosToast(com.nuvio.tv.R.string.nachos_translation_not_configured)
+                // The reason in short (e.g. "translation_busy", "source_unusable", "network"), so a
+                // failure on the TV can be told apart from what the dashboard's test shows.
+                else -> runCatching {
+                    val reason = nachos.lastError ?: "unknown"
+                    val text = com.nuvio.tv.nachos.nachosLocalized(context).getString(com.nuvio.tv.R.string.nachos_translation_failed_reason, reason)
+                    android.widget.Toast.makeText(context.applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
                 }
-            )
+            }
             return@launch
         }
         // Still the same title, and still nothing Hebrew? Then offer (and pick) the translation.

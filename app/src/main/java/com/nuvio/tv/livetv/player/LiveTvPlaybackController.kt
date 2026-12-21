@@ -1684,10 +1684,22 @@ class LiveTvPlaybackController @Inject constructor(
             return
         }
         if (frozenSince == 0L) { frozenSince = now; return }
-        if (now - frozenSince < FROZEN_PICTURE_MS || frozenRestarts >= 3) return
+        if (now - frozenSince < FROZEN_PICTURE_MS || frozenRestarts >= 4) return
         frozenSince = 0L
         frozenRestarts++
-        Log.w(TAG, "Picture frozen while the sound plays; restarting the stream")
+        // Nachos: a picture that freezes again after a restart is the TV's video decoder giving up
+        // on this channel's video (e.g. interlaced broadcasts): the channel then plays with the
+        // software decoder, as after a decoder error.
+        val ch = currentChannel
+        val mime = p.videoFormat?.sampleMimeType
+        if (frozenRestarts >= 2 && ch != null && !decoderFallback.usesSoftware(ch.key, mime) &&
+            decoderFallback.fallBack(ch.key, mime, transientFailure = false)
+        ) {
+            Log.w(TAG, "Picture keeps freezing; switching this channel to the software video decoder")
+            com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Picture froze on ${ch.name}; using the software video decoder")
+        } else {
+            Log.w(TAG, "Picture frozen while the sound plays; restarting the stream")
+        }
         restartOnNewScreen(p)
     }
 

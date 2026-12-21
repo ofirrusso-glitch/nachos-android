@@ -31,7 +31,7 @@ internal sealed interface SubtitleRequestTarget {
  * than sent with the stream's headers. Everything else, including non-HTTP subtitles, goes to media.
  */
 internal fun subtitleRequestTarget(uri: String, routes: Map<String, SubtitleRoute>): SubtitleRequestTarget {
-    routes[uri]?.takeIf { it.url.toHttpUrlOrNull() != null }?.let { return SubtitleRequestTarget.Routed(it) }
+    routes[uri]?.takeIf { it.url.toHttpUrlOrNull() != null || it.url.startsWith("file:") }?.let { return SubtitleRequestTarget.Routed(it) }
     val isHttp = uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)
     val isMarked = SUBTITLE_URI_MARKER in uri.substringBefore('#').substringAfter('?', "").split('&')
     return if (isHttp && isMarked) SubtitleRequestTarget.Refused else SubtitleRequestTarget.Media
@@ -62,6 +62,8 @@ internal class SubtitleRoutingDataSourceFactory(
     private val routes: Map<String, SubtitleRoute>
 ) : DataSource.Factory {
     override fun createDataSource(): DataSource = SubtitleRoutingDataSource(media, routes) { route, dataSpec ->
+        // Nachos: a subtitle already on this TV (from Telegram) is read from its file.
+        nachosLocalSubtitle(route.url)?.let { return@SubtitleRoutingDataSource it }
         executeSubtitleRequest(subtitleRouteRequest(route, streamUrl, streamHeaders)).use { response ->
             if (!response.isSuccessful) {
                 throw HttpDataSource.InvalidResponseCodeException(
@@ -113,4 +115,15 @@ private class SubtitleRoutingDataSource(
             delegate = null
         }
     }
+}
+
+/** The bytes of a subtitle saved in the app's own cache ("file://…/telegram-subs/…"), or null. */
+internal fun nachosLocalSubtitle(url: String): ByteArray? {
+    if (!url.startsWith("file:")) return null
+    val file = runCatching { java.io.File(java.net.URI(url.substringBefore('?'))) }.getOrNull() ?: return null
+    // Only the app's own subtitle folder, never any other file on the device.
+    if (file.parentFile?.name != "telegram-subs" || !file.isFile || file.length() > 8L * 1024 * 1024) {
+        throw java.io.IOException("Subtitle file not available")
+    }
+    return file.readBytes()
 }

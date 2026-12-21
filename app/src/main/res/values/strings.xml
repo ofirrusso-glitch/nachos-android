@@ -3773,4 +3773,5 @@
     <string name="nachos_subtitle_fix">Out of sync? Fix it</string>
     <string name="nachos_translating">Translating subtitles to Hebrew…</string>
     <string name="nachos_translation_failed">Couldn\'t translate the subtitles right now.</string>
+    <string name="nachos_translation_failed_reason">Couldn\'t translate the subtitles right now (%1$s).</string>
 </resources>

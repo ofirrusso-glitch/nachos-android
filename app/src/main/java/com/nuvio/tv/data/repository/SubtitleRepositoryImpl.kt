@@ -29,7 +29,8 @@ class SubtitleRepositoryImpl @Inject constructor(
     private val api: AddonApi,
     private val addonRepository: AddonRepositoryImpl,
     private val serverCatalog: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerCatalog>,
-    private val nachosSubtitles: dagger.Lazy<com.nuvio.tv.nachos.NachosSubtitles>
+    private val nachosSubtitles: dagger.Lazy<com.nuvio.tv.nachos.NachosSubtitles>,
+    private val nachosTelegram: dagger.Lazy<com.nuvio.tv.nachos.NachosTelegram>
 ) : SubtitleRepository {
 
     companion object {
@@ -79,7 +80,27 @@ class SubtitleRepositoryImpl @Inject constructor(
     ): List<Subtitle> = coroutineScope {
         val builtIn = java.util.concurrent.atomic.AtomicReference<List<Subtitle>>(emptyList())
         val fromAddons = java.util.concurrent.atomic.AtomicReference<List<Subtitle>>(emptyList())
+        val fromTelegram = java.util.concurrent.atomic.AtomicReference<List<Subtitle>>(emptyList())
         val lookup = com.nuvio.tv.nachos.NachosSubtitles.Lookup.from(id, videoId, filename)
+        // Nachos: subtitles from the person's own Telegram account (when signed in on this TV).
+        val telegramJob = async {
+            if (lookup == null) return@async emptyList<Subtitle>()
+            val found = try {
+                kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                    nachosTelegram.get().searchSubtitles(lookup.imdbId, lookup.season, lookup.episode, filename)
+                }.orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Telegram subtitles failed: ${e.javaClass.simpleName}")
+                emptyList()
+            }
+            fromTelegram.set(found)
+            if (found.isNotEmpty() && onSubtitlesEmitted != null) {
+                withContext(Dispatchers.Main.immediate) { onSubtitlesEmitted.invoke(builtIn.get() + found + fromAddons.get()) }
+            }
+            found
+        }
         val builtInJob = async {
             if (lookup == null) return@async emptyList<Subtitle>()
             val found = try {
@@ -92,15 +113,15 @@ class SubtitleRepositoryImpl @Inject constructor(
             }
             builtIn.set(found)
             if (found.isNotEmpty() && onSubtitlesEmitted != null) {
-                withContext(Dispatchers.Main.immediate) { onSubtitlesEmitted.invoke(found + fromAddons.get()) }
+                withContext(Dispatchers.Main.immediate) { onSubtitlesEmitted.invoke(found + fromTelegram.get() + fromAddons.get()) }
             }
             found
         }
         val addonResults = fetchFromAddons(type, id, videoId, videoHash, videoSize, filename, onProgress) { list ->
             fromAddons.set(list)
-            onSubtitlesEmitted?.invoke(builtIn.get() + list)
+            onSubtitlesEmitted?.invoke(builtIn.get() + fromTelegram.get() + list)
         }
-        builtInJob.await() + addonResults
+        builtInJob.await() + telegramJob.await() + addonResults
     }
 
     /** (IMDb id, IMDb video id) for a media-server title: "tt123" / "tt123:1:2" for an episode. */

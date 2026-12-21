@@ -3687,4 +3687,5 @@
     <string name="nachos_subtitle_fix">לא מסונכרן? לתיקון</string>
     <string name="nachos_translating">מתרגם כתוביות לעברית…</string>
     <string name="nachos_translation_failed">לא הצלחנו לתרגם את הכתוביות כרגע.</string>
+    <string name="nachos_translation_failed_reason">לא הצלחנו לתרגם את הכתוביות כרגע (%1$s).</string>
 </resources>

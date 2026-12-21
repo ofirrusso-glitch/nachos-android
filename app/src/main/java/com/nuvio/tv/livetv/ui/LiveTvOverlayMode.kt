@@ -132,6 +132,8 @@ private fun OverlayModeContent(
     onFindInNuvio: (EpgProgram, LiveChannel) -> Unit,
     autoClose: Boolean
 ) {
+    // Nachos: mirrored in Hebrew (the list on the right), so Left and Right swap.
+    val overlayRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val programs by viewModel.programs.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -446,7 +448,7 @@ private fun OverlayModeContent(
                         e.key == Key.DirectionDown -> chIndex = (chIndex + 1).let { if (it > channels.lastIndex) 0 else it }
                         e.key == Key.PageUp || e.key == Key.ChannelUp -> chIndex = (chIndex - 8).coerceAtLeast(0)
                         e.key == Key.PageDown || e.key == Key.ChannelDown -> chIndex = (chIndex + 8).coerceAtMost((channels.size - 1).coerceAtLeast(0))
-                        e.key == Key.DirectionLeft -> {
+                        e.key.nachosMirror(overlayRtl) == Key.DirectionLeft -> {
                             groupIndex = groups.indexOfFirst { it.id == ui.selectedGroupId }.coerceAtLeast(0)
                             headingAt = null
                             // The group showing is in a folded playlist: unfold it, so it can be seen.
@@ -456,14 +458,14 @@ private fun OverlayModeContent(
                             level = OverlayLevel.GROUPS
                         }
                         // Modern: Right goes to the details card's buttons (Down from there: the schedule).
-                        e.key == Key.DirectionRight -> if (modern && focusedChannel != null) { actionIndex = 0; level = OverlayLevel.ACTIONS }
+                        e.key.nachosMirror(overlayRtl) == Key.DirectionRight -> if (modern && focusedChannel != null) { actionIndex = 0; level = OverlayLevel.ACTIONS }
                             else focusedChannel?.let { scheduleFromActions = false; openSchedule(it) }
                         isOk -> if (e.nativeKeyEvent.repeatCount == 0) armOk()
                         e.key == Key.Back -> onClose()
                     }
                     OverlayLevel.ACTIONS -> when {
-                        e.key == Key.DirectionLeft -> if (actionIndex > 0) actionIndex-- else level = OverlayLevel.CHANNELS
-                        e.key == Key.DirectionRight -> if (actionIndex < actions.lastIndex) actionIndex++
+                        e.key.nachosMirror(overlayRtl) == Key.DirectionLeft -> if (actionIndex > 0) actionIndex-- else level = OverlayLevel.CHANNELS
+                        e.key.nachosMirror(overlayRtl) == Key.DirectionRight -> if (actionIndex < actions.lastIndex) actionIndex++
                         e.key == Key.DirectionDown -> focusedChannel?.let { scheduleFromActions = true; openSchedule(it) }
                         e.key == Key.DirectionUp || e.key == Key.Back -> level = OverlayLevel.CHANNELS
                         isOk -> if (e.nativeKeyEvent.repeatCount == 0) armOk()
@@ -473,24 +475,24 @@ private fun OverlayModeContent(
                         e.key == Key.DirectionDown -> moveGroup(1)
                         // OK on a playlist heading: fold or unfold it (the highlight stays on it).
                         isOk && headingAt != null -> headingAt?.let { viewModel.togglePlaylistCollapsed(it) }
-                        e.key == Key.DirectionRight || isOk || e.key == Key.Back -> { applyPendingGroup(); headingAt = null; level = OverlayLevel.CHANNELS }
+                        e.key.nachosMirror(overlayRtl) == Key.DirectionRight || isOk || e.key == Key.Back -> { applyPendingGroup(); headingAt = null; level = OverlayLevel.CHANNELS }
                         // Left: straight back to the top of the group list.
-                        e.key == Key.DirectionLeft -> if (e.nativeKeyEvent.repeatCount == 0) moveGroup(-groupRows.size)
+                        e.key.nachosMirror(overlayRtl) == Key.DirectionLeft -> if (e.nativeKeyEvent.repeatCount == 0) moveGroup(-groupRows.size)
                     }
                     OverlayLevel.SCHEDULE -> when {
                         e.key == Key.DirectionUp -> moveShow(-1)
                         e.key == Key.DirectionDown -> moveShow(1)
                         e.key == Key.PageUp || e.key == Key.ChannelUp -> moveShow(-8)
                         e.key == Key.PageDown || e.key == Key.ChannelDown -> moveShow(8)
-                        e.key == Key.DirectionRight -> if (days.isNotEmpty()) level = OverlayLevel.DATES
-                        e.key == Key.DirectionLeft || e.key == Key.Back -> level = if (modern && scheduleFromActions) OverlayLevel.ACTIONS else OverlayLevel.CHANNELS
+                        e.key.nachosMirror(overlayRtl) == Key.DirectionRight -> if (days.isNotEmpty()) level = OverlayLevel.DATES
+                        e.key.nachosMirror(overlayRtl) == Key.DirectionLeft || e.key == Key.Back -> level = if (modern && scheduleFromActions) OverlayLevel.ACTIONS else OverlayLevel.CHANNELS
                         isOk -> if (e.nativeKeyEvent.repeatCount == 0) armOk()
                     }
                     OverlayLevel.DATES -> when {
                         e.key == Key.DirectionUp -> jumpToDate((dateIndex - 1).coerceAtLeast(0))
                         e.key == Key.DirectionDown -> jumpToDate((dateIndex + 1).coerceAtMost(days.lastIndex))
-                        e.key == Key.DirectionLeft || isOk || e.key == Key.Back -> level = OverlayLevel.SCHEDULE
-                        e.key == Key.DirectionRight -> Unit
+                        e.key.nachosMirror(overlayRtl) == Key.DirectionLeft || isOk || e.key == Key.Back -> level = OverlayLevel.SCHEDULE
+                        e.key.nachosMirror(overlayRtl) == Key.DirectionRight -> Unit
                     }
                 }
                 true
@@ -1541,6 +1543,8 @@ private fun BackupFlyoutContent(
     gameGuide: (LiveChannel, EpgProgram?) -> com.nuvio.tv.livetv.sports.GuideLine?,
     onEditOrder: (() -> Unit)?
 ) {
+    // Nachos: mirrored in Hebrew (the list on the right), so Left and Right swap.
+    val overlayRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val modern = ModernLook.on
     val editable = modern && onEditOrder != null
     val programs by viewModel.programs.collectAsStateWithLifecycle()
@@ -1640,7 +1644,7 @@ private fun BackupFlyoutContent(
                         okHoldJob?.cancel()
                         openMenu()
                     }
-                    e.key == Key.DirectionLeft || e.key == Key.Back -> onClose()
+                    e.key.nachosMirror(overlayRtl) == Key.DirectionLeft || e.key == Key.Back -> onClose()
                 }
                 true
             }

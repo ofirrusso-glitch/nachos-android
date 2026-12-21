@@ -71,3 +71,8 @@ nachos-release.jks
 
 # Nachos: the QR sign-in page is published with GitHub Pages from docs/
 !docs/link.html
+
+# TDLib (Telegram) is built and added by the cloud build, not kept in the repository.
+app/src/main/java/org/drinkless/
+app/src/main/jniLibs/
+tdlib-out/

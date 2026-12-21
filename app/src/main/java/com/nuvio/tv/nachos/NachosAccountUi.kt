@@ -313,6 +313,8 @@ fun NachosAccountSettingsContent(initialFocusRequester: FocusRequester?) {
                 color = NuvioTheme.colors.Warning
             )
         }
+        // Subtitles from the person's own Telegram account (when the owner turned it on).
+        NachosTelegramSettings()
         SettingsGroupCard {
             SettingsActionRow(
                 title = stringResource(R.string.nachos_account_refresh),

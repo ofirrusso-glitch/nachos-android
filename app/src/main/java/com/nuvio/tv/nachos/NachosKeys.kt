@@ -29,12 +29,46 @@ object NachosKeys {
     var mdbList: String = ""
         private set
 
+    /** Telegram (subtitles from the person's own Telegram account): app id/hash and channels. */
+    @Volatile var telegramApiId: Int = 0
+        private set
+    @Volatile var telegramApiHash: String = ""
+        private set
+    @Volatile var telegramChannels: List<String> = emptyList()
+        private set
+
     fun load(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val saved = prefs.getString(TMDB, null)
         if (!saved.isNullOrBlank()) tmdb = saved
         mdbList = prefs.getString(MDBLIST, "").orEmpty()
+        telegramApiId = prefs.getInt(TG_ID, 0)
+        telegramApiHash = prefs.getString(TG_HASH, "").orEmpty()
+        telegramChannels = parseChannels(prefs.getString(TG_CHANNELS, "").orEmpty())
     }
+
+    /** Saves the dashboard's Telegram settings. */
+    fun setTelegram(context: Context, apiId: String?, apiHash: String?, channels: String?) {
+        val id = apiId?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 0
+        val hash = apiHash?.trim().orEmpty().takeIf { Regex("^[0-9a-fA-F]{16,64}$").matches(it) }.orEmpty()
+        val list = channels.orEmpty()
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putInt(TG_ID, id).putString(TG_HASH, hash).putString(TG_CHANNELS, list).apply()
+        telegramApiId = id
+        telegramApiHash = hash
+        telegramChannels = parseChannels(list)
+    }
+
+    /** "@subs_he, https://t.me/other  third" → ["subs_he", "other", "third"]. */
+    fun parseChannels(text: String): List<String> = text.split(Regex("[\\s,;]+"))
+        .map { it.trim().removePrefix("https://").removePrefix("http://").removePrefix("t.me/").removePrefix("@").substringBefore('/') }
+        .filter { Regex("^[A-Za-z][A-Za-z0-9_]{3,31}$").matches(it) }
+        .distinct()
+        .take(20)
+
+    private const val TG_ID = "telegram_api_id"
+    private const val TG_HASH = "telegram_api_hash"
+    private const val TG_CHANNELS = "telegram_channels"
 
     /** Saves the dashboard's MDBList key. Returns true when it changed. */
     fun setMdbList(context: Context, key: String?): Boolean {

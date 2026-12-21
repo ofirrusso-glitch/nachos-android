@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FilterNone
@@ -188,6 +189,8 @@ internal fun panelControls(mode: PanelMode, paused: Boolean, canSkip: Boolean, b
     if (transport && canSkip) add(PanelControl.BACK)
     add(PanelControl.PLAY)
     if (transport && canSkip) add(PanelControl.FORWARD)
+    // Nachos: back to live while watching an earlier show or behind live (after the timeline).
+    if (mode != PanelMode.LIVE && !recording) add(PanelControl.LIVE)
     // Sports: the game panel over the video (live table, events, stats), only while a live game is on.
     if (game) add(PanelControl.GAME)
     // Sports: pin the live game's score to the corner.
@@ -480,6 +483,14 @@ internal fun LiveTvPlayerPanel(
                             }
                             if (full) {
                                 Spacer(Modifier.width(10.dp))
+                                if (PanelControl.LIVE in controls) {
+                                    PillButton(
+                                        Icons.Default.FiberManualRecord,
+                                        stringResource(if (mode == PanelMode.CATCHUP) R.string.iptv_player_back_to_live else R.string.iptv_player_go_live),
+                                        focused = focused == PanelControl.LIVE && !inRow
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
                                 if (PanelControl.GAME in controls) {
                                     PillButton(Icons.Default.Leaderboard, stringResource(R.string.iptv_panel_game), focused = focused == PanelControl.GAME && !inRow)
                                     Spacer(Modifier.width(8.dp))

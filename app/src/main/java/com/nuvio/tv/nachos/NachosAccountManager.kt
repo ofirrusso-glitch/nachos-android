@@ -386,6 +386,8 @@ class NachosAccountManager @Inject constructor(
         }.onFailure { Log.w(TAG, "Pictures not applied: ${it.javaClass.simpleName}") }
         // The MDBList key adds curated lists to the built-in collections, so they are rebuilt when it changes.
         val listsChanged = NachosKeys.setMdbList(context, app.mdblistKey)
+        // Telegram subtitles: the owner's Telegram app id and the channels to search.
+        runCatching { NachosKeys.setTelegram(context, app.telegramApiId, app.telegramApiHash, app.telegramSubChannels) }
         // The owner's collections, fetched only when they changed.
         runCatching { applyCollections(session, app.collectionsVersion, listsChanged) }
             .onFailure { Log.w(TAG, "Collections not applied: ${it.javaClass.simpleName}") }

@@ -29,6 +29,13 @@ internal object AutoSyncSubtitleHttp {
         languageHint: String? = null,
         episode: SubtitleEpisode? = null,
     ): AutoSyncRawHttpResponse {
+        // Nachos: a subtitle saved on this TV (from Telegram) is read from its file.
+        if (url.startsWith("file:")) {
+            val bytes = runCatching { com.nuvio.tv.ui.screens.player.nachosLocalSubtitle(url) }.getOrNull()
+            return if (bytes != null && bytes.size <= maxResponseBodyBytes) {
+                AutoSyncRawHttpResponse(200, "OK", url, String(bytes, Charsets.UTF_8), emptyMap())
+            } else AutoSyncRawHttpResponse(404, "Not Found", url, "", emptyMap())
+        }
         val requestBuilder = Request.Builder()
             .url(url)
             .get()

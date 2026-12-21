@@ -233,6 +233,8 @@ internal suspend fun PlayerRuntimeController.downloadSubtitleBody(
     headers: Map<String, String>? = null
 ): String =
     withContext(Dispatchers.IO) {
+        // Nachos: a subtitle saved on this TV (from Telegram) is read from its file.
+        nachosLocalSubtitle(url)?.let { return@withContext String(it, Charsets.UTF_8) }
         var lastError: Exception? = null
         repeat(SUBTITLE_DOWNLOAD_MAX_ATTEMPTS) { attempt ->
             try {

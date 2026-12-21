@@ -1239,8 +1239,13 @@ fun LiveTvPlayerScreen(
                                 !archive && !playingRecording && !shifting && settings.overlayMode -> {
                                 closeFull(); channelOverlay = ChannelOverlay.BROWSER
                             }
-                            // OK: the full panel (timeline, buttons, options), on Play/Pause.
-                            current != null -> { panelFull = true; controlFocus = PanelControl.PLAY; showBanner() }
+                            // OK: the full panel (timeline, buttons, options), on Play/Pause; on an
+                            // earlier show or after moving back (not paused), on "Back to live".
+                            current != null -> {
+                                panelFull = true
+                                controlFocus = if (!ModernLook.on && !playingRecording && (archive || ((shiftStartedAt != null || (ownTimeline && viewModel.playback.shiftIsBehind())) && !playback.userPaused))) PanelControl.LIVE else PanelControl.PLAY
+                                showBanner()
+                            }
                             else -> showBanner()
                         }
                         return@onPreviewKeyEvent true
