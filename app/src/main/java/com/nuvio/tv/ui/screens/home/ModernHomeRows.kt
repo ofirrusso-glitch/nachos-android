@@ -3,6 +3,7 @@
 package com.nuvio.tv.ui.screens.home
 
 import androidx.compose.foundation.layout.Row
+import com.nuvio.tv.nachos.nachosPoster
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -415,6 +416,7 @@ private fun ModernCatalogRowItem(
 
     ModernCarouselCard(
         rank = remember(ranked, itemIndex) { com.nuvio.tv.nachos.nachosRank(ranked, itemIndex) },
+        numbered = ranked,
         item = item,
         useLandscapeOverlayTreatment = useLandscapePosters,
         alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
@@ -741,6 +743,9 @@ internal fun ModernRowSection(
                 ).roundToPx()
             }
             val cwHeightPx = with(density) { continueWatchingCardHeight.roundToPx() }
+            // Loaded ahead the way its card shows it, or the card would load it a second time.
+            fun posterLookOf(item: ModernCarouselItem) = if (useLandscapePosters || item.payload !is ModernPayload.Catalog) null
+                else com.nuvio.tv.nachos.nachosPosterLook(item.metaPreview, item.imageUrl, row.ranked)
             fun imageUrlAndKey(item: ModernCarouselItem): Pair<String, MemoryCache.Key>? {
                 return when (val payload = item.payload) {
                     is ModernPayload.Catalog -> {
@@ -756,7 +761,7 @@ internal fun ModernRowSection(
                         val heightPx = with(density) { metrics.height.roundToPx() }
                         val landscapeCustomPoster = useLandscapePosters && !alwaysShowLandscapeClearlogo &&
                             !item.metaPreview?.landscapePoster.isNullOrBlank()
-                        url to cardImageMemoryCacheKey(url, widthPx, heightPx, item.cardImageFallbackUrl(landscapeCustomPoster))
+                        url to cardImageMemoryCacheKey(url, widthPx, heightPx, item.cardImageFallbackUrl(landscapeCustomPoster), look = posterLookOf(item)?.key.orEmpty())
                     }
                     is ModernPayload.CollectionFolder -> {
                         val url = item.imageUrl ?: return null
@@ -803,6 +808,7 @@ internal fun ModernRowSection(
                         .memoryCacheKey(cacheKey)
                         .size(width = widthPx, height = heightPx)
                         .scale(coil3.size.Scale.FILL)
+                        .nachosPoster(posterLookOf(item))
                         .apply {
                             if (blur) transformations(com.nuvio.tv.ui.util.BlurTransformation())
                             if (payload is ModernPayload.CollectionFolder) collectionCover()
@@ -1135,7 +1141,8 @@ private fun ModernCarouselCard(
     onBackdropInteraction: () -> Unit,
     onTrailerEnded: () -> Unit,
     modifier: Modifier = Modifier,
-    rank: Int? = null
+    rank: Int? = null,
+    numbered: Boolean = false
 ) {
     val cardShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
     val cardDepthStyle = LocalCardDepthStyle.current
@@ -1281,19 +1288,23 @@ private fun ModernCarouselCard(
 
     val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
     var customPosterLoadFailed by remember(imageUrl) { mutableStateOf(false) }
-    val imageModel = remember(context, imageUrl, requestWidthPx, requestHeightPx, revalidationKey, isCollectionFolder) {
+    val posterLook = com.nuvio.tv.nachos.rememberNachosPoster(
+        item.metaPreview, imageUrl.takeIf { !isCollectionFolder && !useLandscapeOverlayTreatment && !isBackdropExpanded && cardHeight > cardWidth }, numbered
+    )
+    val imageModel = remember(context, imageUrl, requestWidthPx, requestHeightPx, revalidationKey, isCollectionFolder, posterLook) {
         imageUrl?.let {
             val isLandscapeCustomPoster = useLandscapeOverlayTreatment && !effectiveIgnoreLandscapePoster && !item.metaPreview?.landscapePoster.isNullOrBlank()
             val fallbackUrl = item.cardImageFallbackUrl(isLandscapeCustomPoster)
             val builder = ImageRequest.Builder(context)
                 .data(it)
                 .crossfade(true)
-                .memoryCacheKey(cardImageMemoryCacheKey(it, requestWidthPx, requestHeightPx, fallbackUrl, revalidationKey))
+                .memoryCacheKey(cardImageMemoryCacheKey(it, requestWidthPx, requestHeightPx, fallbackUrl, revalidationKey, posterLook?.key.orEmpty()))
                 .size(width = requestWidthPx, height = requestHeightPx)
+                .nachosPoster(posterLook)
             if (isCollectionFolder) builder.collectionCover()
             if (revalidationKey > 0) {
                 builder.placeholderMemoryCacheKey(
-                    cardImageMemoryCacheKey(it, requestWidthPx, requestHeightPx, fallbackUrl, revalidationKey - 1)
+                    cardImageMemoryCacheKey(it, requestWidthPx, requestHeightPx, fallbackUrl, revalidationKey - 1, posterLook?.key.orEmpty())
                 )
             }
             builder.build()
@@ -1601,7 +1612,7 @@ private fun ModernCarouselCard(
                 com.nuvio.tv.nachos.NachosRankNumber(
                     rank = rank,
                     height = cardHeight,
-                    modifier = Modifier.align(Alignment.BottomStart).zIndex(3f)
+                    modifier = Modifier.align(Alignment.TopStart).zIndex(3f)
                 )
             }
         }

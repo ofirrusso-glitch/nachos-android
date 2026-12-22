@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.livetv.ondemand
 
+import com.nuvio.tv.nachos.nachosPage
 import com.nuvio.tv.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
@@ -122,7 +123,7 @@ internal fun OnDemandSeeAll(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioTheme.colors.Background)
+            .nachosPage()
             .padding(vertical = NuvioTheme.spacing.xl)
     ) {
         androidx.compose.foundation.layout.Row(

@@ -2199,7 +2199,7 @@
     <string name="search_error_no_catalogs">אף אחד מהתוספים המותקנים לא תומך בחיפוש.</string>
 
     <string name="library_syncing">מסנכרן ספריית Trakt…</string>
-    <string name="library_title">ספרייה</string>
+    <string name="library_title">הNachos שלי</string>
     <string name="calendar_title">לוח שנה</string>
     <string name="calendar_today">היום</string>
     <string name="calendar_tomorrow">מחר</string>
@@ -2599,7 +2599,7 @@
     <string name="nav_home">בית</string>
     <string name="nav_discover">גילוי</string>
     <string name="nav_search">חיפוש</string>
-    <string name="nav_library">ספרייה</string>
+    <string name="nav_library">הNachos שלי</string>
     <string name="nav_calendar">לוח שנה</string>
     <string name="nav_addons">תוספים</string>
     <string name="nav_movies">סרטים</string>

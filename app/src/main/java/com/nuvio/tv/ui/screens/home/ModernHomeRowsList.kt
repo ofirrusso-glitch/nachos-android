@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.nachos.nachosPoster
 import com.nuvio.tv.domain.model.catalogRowLegacyKey
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -216,13 +217,16 @@ internal fun ModernHomeRowsList(
                             if (wPx <= 0 || hPx <= 0) continue
                             val landscapeCustomPoster = useLandscapePosters && !alwaysShowLandscapeClearlogo &&
                                 !item.metaPreview?.landscapePoster.isNullOrBlank()
-                            val cacheKey = cardImageMemoryCacheKey(url, wPx, hPx, item.cardImageFallbackUrl(landscapeCustomPoster))
+                            val look = if (useLandscapePosters || item.payload !is ModernPayload.Catalog) null
+                                else com.nuvio.tv.nachos.nachosPosterLook(item.metaPreview, url, row.ranked)
+                            val cacheKey = cardImageMemoryCacheKey(url, wPx, hPx, item.cardImageFallbackUrl(landscapeCustomPoster), look = look?.key.orEmpty())
                             if (verticalPrefetchImageLoader.memoryCache?.get(cacheKey) != null) continue
                             val request = ImageRequest.Builder(context)
                                     .data(url)
                                     .memoryCacheKey(cacheKey)
                                     .size(width = wPx, height = hPx)
                                     .scale(coil3.size.Scale.FILL)
+                                    .nachosPoster(look)
                                     .build()
                             if (constrained) {
                                 BackgroundWork.prefetchArtworkWhenIdle { verticalPrefetchImageLoader.execute(request) }

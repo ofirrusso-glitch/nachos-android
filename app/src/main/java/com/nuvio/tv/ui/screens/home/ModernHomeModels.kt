@@ -328,9 +328,11 @@ internal fun cardImageMemoryCacheKey(
     widthPx: Int,
     heightPx: Int,
     fallbackUrl: String?,
-    revalidationKey: Int = 0
+    revalidationKey: Int = 0,
+    /** What the poster design draws on it (its look's key), or nothing. */
+    look: String = ""
 ): MemoryCache.Key {
-    val key = "${url}_${widthPx}x${heightPx}_v$revalidationKey"
+    val key = "${url}_${widthPx}x${heightPx}_v$revalidationKey$look"
     return if (!fallbackUrl.isNullOrBlank() && fallbackUrl != url) {
         MemoryCache.Key(key, mapOf(CustomPosterFallbackInterceptor.FALLBACK_URL_KEY to fallbackUrl))
     } else {

@@ -235,7 +235,7 @@ class ServerMatcherTest {
     }
 
     @Test
-    fun aMissGivesTheOriginalTitleToTheSearchAndNeverBuildsTheIndex() = runBlocking {
+    fun aMissGivesTheOriginalTitleToTheSearch() = runBlocking {
         every { metaRepository.getCachedMeta("movie", "tmdb:77338") } returns
             meta("tmdb:77338", ServerMediaKind.MOVIE, "The Intouchables").copy(releaseInfo = "2011")
         val provider = FakeServerProvider().apply { titleLookup = { _, _ -> emptyList() } }
@@ -248,7 +248,6 @@ class ServerMatcherTest {
         assertTrue(matcher.match(connection, request, forceRefresh = false).isEmpty())
         assertEquals("The Intouchables", provider.titleQueries.single().name)
         assertEquals("Intouchables", provider.titleQueries.single().originalName)
-        assertEquals(0, provider.indexRequests)
     }
 
     @Test
@@ -262,7 +261,6 @@ class ServerMatcherTest {
         val request = matcher.request("movie", "tt1160419", null, null)!!
 
         assertTrue(matcher.match(connection, request, forceRefresh = false).isEmpty())
-        assertEquals(0, provider.indexRequests)
     }
 
     @Test

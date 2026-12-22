@@ -95,20 +95,20 @@ class LibraryPreferences @Inject constructor(
 
     fun isInLibrary(itemId: String, itemType: String): Flow<Boolean> {
         return libraryItems.map { items ->
-            items.any { item ->
-                item.id == itemId && item.type.equals(itemType, ignoreCase = true)
-            }
+            items.any { item -> item.isTitle(itemId, itemType) }
         }
     }
+
+    /** Nachos: the same title by any of its ids (it may have been saved on another device by another one). */
+    private fun SavedLibraryItem.isTitle(itemId: String, itemType: String): Boolean =
+        type.equals(itemType, ignoreCase = true) && com.nuvio.tv.nachos.NachosIds.same(itemId, id, type)
 
     suspend fun containsItem(
         itemId: String,
         itemType: String,
         profileId: Int = profileManager.activeProfileId.value
     ): Boolean {
-        return getSyncState(profileId).items.any { item ->
-            item.id == itemId && item.type.equals(itemType, ignoreCase = true)
-        }
+        return getSyncState(profileId).items.any { item -> item.isTitle(itemId, itemType) }
     }
 
     suspend fun addItem(
@@ -134,9 +134,7 @@ class LibraryPreferences @Inject constructor(
         var changed = false
         store(profileId).edit { preferences ->
             val state = preferences.toLibrarySyncState()
-            val existing = state.items.firstOrNull { item ->
-                item.id == itemId && item.type.equals(itemType, ignoreCase = true)
-            } ?: return@edit
+            val existing = state.items.firstOrNull { item -> item.isTitle(itemId, itemType) } ?: return@edit
             val updated = LibrarySyncReducer.setStatusLocal(
                 state = state,
                 contentId = existing.id,
@@ -182,9 +180,7 @@ class LibraryPreferences @Inject constructor(
         itemType: String,
         profileId: Int = profileManager.activeProfileId.value
     ): SavedLibraryItem? {
-        return getSyncState(profileId).items.firstOrNull { item ->
-            item.id == itemId && item.type.equals(itemType, ignoreCase = true)
-        }
+        return getSyncState(profileId).items.firstOrNull { item -> item.isTitle(itemId, itemType) }
     }
 
     suspend fun removeItem(
@@ -193,11 +189,10 @@ class LibraryPreferences @Inject constructor(
         profileId: Int = profileManager.activeProfileId.value
     ) {
         store(profileId).edit { preferences ->
-            val updated = LibrarySyncReducer.deleteLocal(
-                state = preferences.toLibrarySyncState(),
-                contentId = itemId,
-                contentType = itemType
-            )
+            val state = preferences.toLibrarySyncState()
+            val updated = state.items.filter { it.isTitle(itemId, itemType) }.fold(state) { left, item ->
+                LibrarySyncReducer.deleteLocal(state = left, contentId = item.id, contentType = item.type)
+            }
             preferences.writeLibrarySyncState(updated)
         }
     }
@@ -224,6 +219,21 @@ class LibraryPreferences @Inject constructor(
                 }
             }
             preferences.writeLibrarySyncState(state.copy(items = updatedItems))
+        }
+    }
+
+    /** Nachos: what is shown of a title that came from another device without it; nothing else changes. */
+    suspend fun fillDisplay(item: SavedLibraryItem, profileId: Int) {
+        store(profileId).edit { preferences ->
+            val state = preferences.toLibrarySyncState()
+            preferences.writeLibrarySyncState(state.copy(items = state.items.map { old ->
+                if (old.id != item.id || !old.type.equals(item.type, ignoreCase = true)) old
+                else old.copy(
+                    name = old.name.ifBlank { item.name }, poster = old.poster ?: item.poster, background = old.background ?: item.background,
+                    logo = old.logo ?: item.logo, description = old.description ?: item.description, releaseInfo = old.releaseInfo ?: item.releaseInfo,
+                    imdbRating = old.imdbRating ?: item.imdbRating, genres = old.genres.ifEmpty { item.genres }
+                )
+            }))
         }
     }
 

@@ -588,6 +588,24 @@ class WatchProgressPreferences @Inject constructor(
         return preservedLocalItems
     }
 
+    /** Nachos: names and pictures for entries that came from another device without them; positions don't change. */
+    suspend fun fillDisplay(entries: Map<String, WatchProgress>, profileId: Int) {
+        if (entries.isEmpty()) return
+        storageMutex.withLock {
+            ensureStorageLocked(profileId)
+            val current = readBucketsLocked(profileId)
+            val local = mergeWatchProgressBuckets(current.recent, current.archive)
+            entries.forEach { (key, filled) ->
+                val old = local[key] ?: return@forEach
+                local[key] = old.copy(
+                    name = old.name.ifBlank { filled.name }, poster = old.poster ?: filled.poster,
+                    backdrop = old.backdrop ?: filled.backdrop, logo = old.logo ?: filled.logo
+                )
+            }
+            writeBucketsLocked(profileId, current, splitWatchProgressEntries(local))
+        }
+    }
+
     suspend fun replaceWithRemoteEntries(
         remoteEntries: Map<String, WatchProgress>,
         pendingUpsertKeys: Set<String> = emptySet(),

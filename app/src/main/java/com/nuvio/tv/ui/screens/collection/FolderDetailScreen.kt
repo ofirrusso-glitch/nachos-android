@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.collection
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
+import com.nuvio.tv.nachos.nachosPosterCard
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.livetv.home.HomePreviewSurface
 import com.nuvio.tv.livetv.home.rememberHomePreview
@@ -486,7 +487,7 @@ private fun TabbedGridContent(
                 width = uiState.posterCardWidthDp.dp,
                 height = (uiState.posterCardWidthDp * 1.5f).dp,
                 cornerRadius = uiState.posterCardCornerRadiusDp.dp
-            )
+            ).nachosPosterCard()
             val itemFocusRequesters = remember(uiState.selectedTabIndex) { mutableMapOf<String, FocusRequester>() }
             var lastFocusedItemKey by remember(
                 uiState.selectedTabIndex,
@@ -605,6 +606,7 @@ private fun TabbedGridContent(
                     val rank = com.nuvio.tv.nachos.nachosRank(currentTab.ranked, index)
                     Box {
                         GridContentCard(
+                            numbered = currentTab.ranked,
                             item = item,
                             posterCardStyle = posterCardStyle,
                             focusRequester = focusReq,
@@ -625,7 +627,7 @@ private fun TabbedGridContent(
                             }
                         )
                         if (rank != null) Box(Modifier.height(posterCardStyle.height)) {
-                            com.nuvio.tv.nachos.NachosRankNumber(rank, posterCardStyle.height, Modifier.align(Alignment.BottomStart))
+                            com.nuvio.tv.nachos.NachosRankNumber(rank, posterCardStyle.height, Modifier.align(Alignment.TopStart))
                         }
                     }
                 }
@@ -1079,7 +1081,7 @@ private fun FollowLayoutContent(
             width = homeState.posterCardWidthDp.dp,
             height = homeState.posterCardHeightDp.dp,
             cornerRadius = homeState.posterCardCornerRadiusDp.dp
-        )
+        ).nachosPosterCard()
     }
     val noOpCwClick: (ContinueWatchingItem) -> Unit = remember { { } }
     val noOpRemoveCw: (String, Int?, Int?, Boolean) -> Unit = remember { { _, _, _, _ -> } }

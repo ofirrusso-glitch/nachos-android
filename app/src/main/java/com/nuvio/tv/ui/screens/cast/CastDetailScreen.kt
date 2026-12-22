@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.cast
 
+import com.nuvio.tv.nachos.nachosPage
 import com.nuvio.tv.ui.util.isRtlLayout
 import androidx.compose.ui.graphics.graphicsLayer
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -130,7 +131,7 @@ fun CastDetailScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioTheme.colors.Background)
+            .nachosPage()
     ) {
         Crossfade(
             targetState = uiState,
@@ -258,7 +259,7 @@ private fun CastDetailContent(
         }
     }
 
-        Box(modifier = Modifier.fillMaxSize().background(backgroundColor)) {
+        Box(modifier = Modifier.fillMaxSize().nachosPage()) {
         // Left accent gradient overlay
         val accentGradient = remember(accentColor, backgroundColor) {
             Brush.horizontalGradient(
@@ -753,7 +754,7 @@ private fun CastDetailSkeleton(personName: String) {
     val accentColor = NuvioTheme.colors.Secondary
     val shimmerBrush = rememberShimmerBrush()
 
-    Box(modifier = Modifier.fillMaxSize().background(backgroundColor)) {
+    Box(modifier = Modifier.fillMaxSize().nachosPage()) {
         val accentGradient = remember(accentColor, backgroundColor) {
             Brush.horizontalGradient(
                 colorStops = arrayOf(
@@ -891,7 +892,7 @@ private fun CastDetailError(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioTheme.colors.Background),
+            .nachosPage(),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

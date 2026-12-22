@@ -196,6 +196,15 @@ class NachosAccountClient @Inject constructor() {
         return json.decodeFromJsonElement(NachosMediaToken.serializer(), post("/functions/v1/nachos", body, session.accessToken))
     }
 
+    /** The titles people watch today, by TMDB number, in order. */
+    suspend fun today(session: NachosSession): String =
+        post("/functions/v1/nachos", buildJsonObject { put("action", "today") }, session.accessToken).toString()
+
+    /** Throws when the owner doesn't let this person download (or this device isn't theirs any more). */
+    suspend fun downloadAllowed(session: NachosSession, deviceId: String) {
+        rpc(session, "nachos_download_allowed", buildJsonObject { put("p_device_id", deviceId) })
+    }
+
     suspend fun reportError(session: NachosSession, deviceId: String, code: String, message: String) {
         runCatching {
             rpc(session, "nachos_report_error", buildJsonObject {

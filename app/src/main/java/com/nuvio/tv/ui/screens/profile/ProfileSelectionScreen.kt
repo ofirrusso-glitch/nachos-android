@@ -173,7 +173,7 @@ private object ProfileSelectionSpacing {
     val PinSupportMaxWidth = 720.dp
 }
 
-private sealed interface ProfileBackgroundArtwork {
+internal sealed interface ProfileBackgroundArtwork {
     data class Catalog(val background: ProfileBackgroundCatalogItem) : ProfileBackgroundArtwork
     data class Custom(val url: String) : ProfileBackgroundArtwork
 }
@@ -871,7 +871,7 @@ fun ProfileSelectionScreen(
 }
 
 @Composable
-private fun ProfileSelectionBackground(
+internal fun ProfileSelectionBackground(
     focusedAvatarColor: Color,
     profileBackground: ProfileBackgroundArtwork?
 ) {
@@ -882,8 +882,8 @@ private fun ProfileSelectionBackground(
     )
     // Use fixed dark colors so the gradient is consistent.
     // Otherwise, profile selector and splash screen needs to know about user template
-    val baseBg = Color(0xFF121212)
-    val baseBgElevated = NuvioPrimitives.neutral875
+    val baseBg = Color(0xFF0A101C)
+    val baseBgElevated = Color(0xFF16233A)
     val gradientTop = lerp(baseBgElevated, animatedAvatarColor, 0.3f)
     val gradientMid = lerp(baseBg, animatedAvatarColor, 0.14f)
     val halfFadeStrong = animatedAvatarColor.copy(alpha = 0.26f)
@@ -946,7 +946,7 @@ private fun ProfileSelectionBackground(
 }
 
 @Composable
-private fun ProfileSelectionMainContent(
+internal fun ProfileSelectionMainContent(
     screenTitle: String,
     screenSubtitle: String,
     screenHint: String,

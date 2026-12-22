@@ -41,7 +41,7 @@ internal suspend fun nachosPickedTitles(picked: List<Pair<Boolean, Int>>, langua
                                 released = date.ifBlank { null },
                                 imdbRating = j.optDouble("vote_average").takeIf { !it.isNaN() }?.toFloat(),
                                 voteCount = j.optInt("vote_count"),
-                                genres = emptyList()
+                                genres = NachosGenres.names(j.optJSONArray("genres")?.let { g -> (0 until g.length()).map { g.getJSONObject(it).optInt("id") } }, language == "he")
                             )
                         } finally {
                             c.disconnect()

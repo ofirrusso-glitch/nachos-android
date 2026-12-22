@@ -107,4 +107,12 @@
     <string name="nachos_translation_slow">התרגום נמשך יותר מדי זמן. הוא ממשיך בשרת, אפשר לנסות שוב בעוד כמה דקות.</string>
     <string name="nachos_translation_failed">התרגום לעברית לא הצליח הפעם. אפשר לבחור כתוביות אחרות בהגדרות הכתוביות.</string>
     <string name="nachos_translation_no_connection">התרגום נעצר: אין חיבור לשרת.</string>
+    <string name="nachos_downloads_off">ההורדות לא זמינות כרגע לחשבון הזה.</string>
+    <string name="nachos_my_saved">שמורים</string>
+    <string name="nachos_my_liked">אהבתי</string>
+    <string name="nachos_my_history">היסטוריית צפייה</string>
+    <string name="nachos_my_taste">הטעם שלך</string>
+    <string name="nachos_my_for_you">נבחרו בשבילך</string>
+    <string name="nachos_my_empty_title">עדיין אין כאן כלום</string>
+    <string name="nachos_my_empty_text">מה שתצפו, תשמרו ותאהבו בפרופיל הזה יופיע כאן.</string>
 </resources>

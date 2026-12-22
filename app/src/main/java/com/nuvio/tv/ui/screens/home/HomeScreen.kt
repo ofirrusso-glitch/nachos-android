@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.nachos.nachosPosterCard
 import com.nuvio.tv.core.tracking.providerId
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -266,7 +267,7 @@ fun HomeScreen(
         }
     }
 
-    val posterCardStyle = remember(
+    val posterCardStyle = remember(com.nuvio.tv.nachos.NachosPosters.style, 
         uiState.posterCardWidthDp,
         uiState.posterCardCornerRadiusDp
     ) {
@@ -277,7 +278,7 @@ fun HomeScreen(
             cornerRadius = uiState.posterCardCornerRadiusDp.dp,
             focusedBorderWidth = PosterCardDefaults.Style.focusedBorderWidth,
             focusedScale = PosterCardDefaults.Style.focusedScale
-        )
+        ).nachosPosterCard()
     }
 
     val noAddonsError = stringResource(R.string.home_empty_no_sources_title)

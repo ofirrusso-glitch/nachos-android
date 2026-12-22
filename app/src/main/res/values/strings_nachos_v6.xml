@@ -107,4 +107,12 @@
     <string name="nachos_translation_slow">The translation is taking too long. It continues on the server; try again in a few minutes.</string>
     <string name="nachos_translation_failed">The Hebrew translation didn\'t work this time. You can choose other subtitles in the subtitle settings.</string>
     <string name="nachos_translation_no_connection">The translation stopped: no connection to the server.</string>
+    <string name="nachos_downloads_off">Downloading isn\'t available for this account right now.</string>
+    <string name="nachos_my_saved">Saved</string>
+    <string name="nachos_my_liked">Liked</string>
+    <string name="nachos_my_history">Watch history</string>
+    <string name="nachos_my_taste">Your taste</string>
+    <string name="nachos_my_for_you">Picked for you</string>
+    <string name="nachos_my_empty_title">Nothing here yet</string>
+    <string name="nachos_my_empty_text">What you watch, save and like on this profile shows up here.</string>
 </resources>

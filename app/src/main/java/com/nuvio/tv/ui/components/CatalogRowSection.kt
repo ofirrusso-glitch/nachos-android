@@ -449,6 +449,7 @@ fun CatalogRowSection(
                 val rank = if (isNonFirstPlaceholder) null else com.nuvio.tv.nachos.nachosRank(catalogRow.ranked, index)
                 Box {
                     ContentCard(
+                        numbered = catalogRow.ranked,
                         item = item,
                         posterCardStyle = posterCardStyle,
                         showLabels = showPosterLabels,
@@ -479,7 +480,7 @@ fun CatalogRowSection(
                         focusRequester = cardFocusRequester
                     )
                     if (rank != null) Box(Modifier.height(posterCardStyle.height)) {
-                        com.nuvio.tv.nachos.NachosRankNumber(rank, posterCardStyle.height, Modifier.align(Alignment.BottomStart))
+                        com.nuvio.tv.nachos.NachosRankNumber(rank, posterCardStyle.height, Modifier.align(Alignment.TopStart))
                     }
                 }
             }

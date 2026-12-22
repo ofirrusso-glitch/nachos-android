@@ -124,6 +124,7 @@ class VodDownloads @Inject constructor(
     @Volatile private var loaded = false
     private val transferLock = Mutex()
     private val activeCalls = ConcurrentHashMap<String, Call>()
+    init { io.launch { com.nuvio.tv.nachos.NachosDownloads.allowed.collect { if (!it) interruptTransfers() } } }
     private val visibleLists = ConcurrentHashMap<Int, StateFlow<List<VodDownload>>>()
     private val calls by lazy {
         VpnHttpClient.wrap(ForkHttp.builder().dns(ForkDns.provider)
@@ -132,8 +133,8 @@ class VodDownloads @Inject constructor(
     }
 
     fun entries(profileId: Int): StateFlow<List<VodDownload>> = visibleLists.getOrPut(profileId) {
-        combine(store.entries(), prefs.userState, prefs.settings, profiles.activeProfileId) { items, user, settings, active ->
-            if (active == profileId) items.filter { visible(it.playlist, it.category, user, ParentalControls.enabled(settings)) }
+        combine(store.entries(), prefs.userState, prefs.settings, profiles.activeProfileId, com.nuvio.tv.nachos.NachosDownloads.allowed) { items, user, settings, active, allowed ->
+            if (allowed && active == profileId) items.filter { visible(it.playlist, it.category, user, ParentalControls.enabled(settings)) }
             else emptyList()
         }.stateIn(io, SharingStarted.WhileSubscribed(5_000L, 0L), emptyList())
     }.also { load(profileId) }
@@ -344,6 +345,7 @@ class VodDownloads @Inject constructor(
     suspend fun enqueue(profileId: Int, item: VodItem, episode: VodEpisode? = null): String? = withContext(Dispatchers.IO) {
         try {
             if (!current(profileId) || !canSave(item)) return@withContext text(R.string.iptv_od_dl_unavailable)
+            if (!com.nuvio.tv.nachos.NachosDownloads.mayStart()) return@withContext text(R.string.nachos_downloads_off)
             if ((item.kind == VodKind.SERIES) != (episode != null)) return@withContext text(R.string.iptv_od_err_choose_episode)
             if (episode != null && episode.playlistId.isNotEmpty() && episode.playlistId != item.playlistId)
                 return@withContext text(R.string.iptv_od_err_episode_playlist)
@@ -365,6 +367,7 @@ class VodDownloads @Inject constructor(
     internal suspend fun enqueue(profileId: Int, pick: CatalogDownloadPick): String? = withContext(Dispatchers.IO) {
         try {
             if (!current(profileId) || pick.videoId.isBlank()) return@withContext text(R.string.iptv_od_dl_unavailable)
+            if (!com.nuvio.tv.nachos.NachosDownloads.mayStart()) return@withContext text(R.string.nachos_downloads_off)
             val source = catalogDownloadSource(pick.stream) ?: return@withContext text(R.string.iptv_od_err_direct_only)
             if (source is CatalogDownloadSource.Resolved && !directDebrid.shouldResolveToPlayableStream(source.stream()))
                 return@withContext text(R.string.iptv_od_err_debrid_unavailable)
@@ -401,7 +404,7 @@ class VodDownloads @Inject constructor(
         playlist !in user.hiddenPlaylists && category !in user.vodHiddenCategories &&
             !(pinEnabled && "vod:$category" in user.lockedGroups)
 
-    internal suspend fun canSave(item: VodItem) =
+    internal suspend fun canSave(item: VodItem) = com.nuvio.tv.nachos.NachosDownloads.allowed.value &&
         visible(item.playlistId, category(item), prefs.userState.first(), ParentalControls.enabled(prefs.settings.first())) &&
             !repository.isAdult(item)
 
@@ -509,6 +512,7 @@ class VodDownloads @Inject constructor(
 
     suspend fun retry(profileId: Int, id: String): String? = withContext(Dispatchers.IO) {
         if (!current(profileId)) return@withContext text(R.string.iptv_od_err_switch_profile)
+        if (!com.nuvio.tv.nachos.NachosDownloads.mayStart()) return@withContext text(R.string.nachos_downloads_off)
         try {
             val lib = store.edit { it.replace(id) { row ->
                 if (row.view.status == VodDownloadStatus.FAILED) row.queued() else row
@@ -543,6 +547,7 @@ class VodDownloads @Inject constructor(
     }
 
     private suspend fun playbackOf(profileId: Int, row: SavedVod): VodDownloadPlay? {
+        if (!com.nuvio.tv.nachos.NachosDownloads.allowed.value) return null
         if (!visible(row.view.playlist, row.view.category, prefs.userState.first(), ParentalControls.enabled(prefs.settings.first())))
             return null
         val uri = runCatching {
@@ -803,6 +808,13 @@ class VodDownloads @Inject constructor(
             while (true) {
                 currentCoroutineContext().ensureActive()
                 val row = store.read().items.firstOrNull { it.view.status in pending } ?: break
+                // Taken away meanwhile, or a download left over from before: it waits (and is refused) here.
+                if (!com.nuvio.tv.nachos.NachosDownloads.mayStart()) {
+                    store.edit { lib -> lib.replace(row.view.id) {
+                        if (it.view.status in pending) it.failed(text(R.string.nachos_downloads_off)) else it
+                    } }
+                    continue
+                }
                 try {
                     fileLocks.getOrPut(row.view.id) { Mutex() }.withLock {
                         val job = currentCoroutineContext()

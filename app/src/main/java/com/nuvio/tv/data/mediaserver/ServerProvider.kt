@@ -78,6 +78,15 @@ interface ServerProvider {
 
     suspend fun setPlayed(session: ServerSession, itemId: String, played: Boolean): Unit = unsupported()
 
+    /** Nachos: these items, to show in a row. */
+    suspend fun titles(session: ServerSession, itemIds: List<String>): List<ServerTitle> =
+        itemIds.mapNotNull { id -> runCatching { details(session, id) }.getOrNull()?.let { ServerTitle(it.meta.run {
+            com.nuvio.tv.domain.model.MetaPreview(
+                id = this.id, type = type, rawType = rawType, name = name, poster = poster, posterShape = posterShape, background = background, logo = logo,
+                description = description, releaseInfo = releaseInfo, imdbRating = imdbRating, genres = genres, released = released, ageRating = ageRating, imdbId = imdbId
+            )
+        }, it.externalIds) } }
+
     suspend fun externalIdIndex(
         session: ServerSession,
         library: ServerLibrary,
@@ -105,7 +114,9 @@ data class ServerIndexEntry(
     val ids: TrackingExternalIds,
     val year: Int? = null,
     /** Nachos: the names the server has for it, for searching. */
-    val names: List<String> = emptyList()
+    val names: List<String> = emptyList(),
+    /** Nachos: a movie or a show; null when the library holds only one of them. */
+    val kind: ServerMediaKind? = null
 )
 
 data class ServerTitleQuery(

@@ -41,15 +41,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.tv.material3.Border
-import androidx.tv.material3.Glow
 import com.nuvio.tv.nachos.rememberNachosArtColors
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -135,7 +133,6 @@ fun PauseOverlay(
                     type = type,
                     description = description,
                     cast = cast,
-                    accent = colors.accent,
                     onCastSelected = { selectedCastMember = it }
                 )
             }
@@ -180,7 +177,6 @@ private fun PauseMetadataView(
     type: String?,
     description: String?,
     cast: List<MetaCastMember>,
-    accent: Color,
     onCastSelected: (MetaCastMember) -> Unit
 ) {
     Column(
@@ -287,10 +283,12 @@ private fun PauseMetadataView(
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
 
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    // (Room for the one in focus.)
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 5.dp),
                     content = {
-                        itemsIndexed(mergePauseCast(cast).take(10)) { index, member ->
-                            CastPortrait(member = member, index = index, accent = accent, onClick = { onCastSelected(member) })
+                        items(mergePauseCast(cast).take(10)) { member ->
+                            CastPortrait(member = member, onClick = { onCastSelected(member) })
                         }
                     }
                 )
@@ -329,37 +327,28 @@ private fun PauseArtwork(backdrop: String?, deep: Color) {
     }
 }
 
-/** Bright, different grounds for the portraits, one after the other. */
-private val PortraitGrounds = listOf(
-    Color(0xFF6E8BFF), Color(0xFFF2A33C), Color(0xFF8D5BF0), Color(0xFFEFC93A), Color(0xFF3F9BF0),
-    Color(0xFFEE4B4B), Color(0xFF4CC46A), Color(0xFFB347E6), Color(0xFFF07E3C), Color(0xFF2FB9B3)
-)
+private val PortraitGround = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.05f)))
 
+/** One actor: the photo as it is, in a quiet frame. The one in focus gets a white edge and comes a little closer. */
 @Composable
 private fun CastPortrait(
     member: MetaCastMember,
-    index: Int,
-    accent: Color,
     onClick: () -> Unit
 ) {
-    val ground = PortraitGrounds[index % PortraitGrounds.size]
-    val shape = RoundedCornerShape(18.dp)
-    Column(modifier = Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(modifier = Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Card(
             onClick = onClick,
-            colors = CardDefaults.colors(containerColor = ground, focusedContainerColor = ground),
+            colors = CardDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
             shape = CardDefaults.shape(shape = shape),
             border = CardDefaults.border(
-                border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)), shape = shape),
-                focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = shape)
+                border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), shape = shape),
+                focusedBorder = Border(BorderStroke(2.dp, Color.White.copy(alpha = 0.95f)), shape = shape)
             ),
-            glow = CardDefaults.glow(focusedGlow = Glow(accent, 18.dp)),
-            modifier = Modifier.size(104.dp)
+            scale = CardDefaults.scale(focusedScale = 1.06f),
+            modifier = Modifier.size(width = 86.dp, height = 110.dp)
         ) {
-            Box(
-                Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(ground, lerp(ground, Color.Black, 0.45f)))),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(Modifier.fillMaxSize().background(PortraitGround), contentAlignment = Alignment.Center) {
                 var failed by remember(member.photo) { mutableStateOf(false) }
                 if (!member.photo.isNullOrBlank() && !failed) {
                     AsyncImage(
@@ -371,15 +360,13 @@ private fun CastPortrait(
                         onError = { failed = true },
                         modifier = Modifier.fillMaxSize()
                     )
-                    // A breath of the ground's colour ties the photos, all different, into one row.
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to ground.copy(alpha = 0.42f))))
                 } else {
                     Text(
                         text = member.name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.let { w -> listOfNotNull(w.firstOrNull(), w.drop(1).lastOrNull()) }
                             .joinToString("") { it.take(1) }.uppercase(),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.92f)
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.72f)
                     )
                 }
             }

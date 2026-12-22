@@ -179,7 +179,7 @@ class LibraryRepositoryImpl @Inject constructor(
             val provider = mode.providerId?.let(trackingProviders::provider)
             provider?.observeMembershipLookup()
                 ?: libraryPreferences.libraryItems.map { items ->
-                    val keys = items.mapTo(HashSet()) { item -> item.type.lowercase() to item.id }
+                    val keys = items.flatMapTo(HashSet()) { item -> com.nuvio.tv.nachos.NachosIds.allNames(item.type, item.id).map { item.type.lowercase() to it } }
                     LibraryMembershipLookup { itemId, itemType -> (itemType.lowercase() to itemId) in keys }
                 }
         }

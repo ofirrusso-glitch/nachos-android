@@ -26,6 +26,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import com.nuvio.tv.data.mapper.isNachosLiveCatalog
@@ -134,6 +135,10 @@ internal fun HomeViewModel.observeCollectionsPipeline() {
         combine(profileManager.activeProfileId, com.nuvio.tv.LocaleCache.changes) { id, _ -> id }.collectLatest { id ->
             runCatching { nachos.nachosCollections().ensure(id) }
         }
+    }
+    // Something was added to the media server (or taken off) since the list this TV had kept.
+    viewModelScope.launch {
+        nachos.serverMatcher().libraryChanges.drop(1).debounce(1_500).collect { refreshVisibleCatalogsPipeline() }
     }
     viewModelScope.launch {
         var emittedInitial = false
@@ -674,7 +679,10 @@ internal fun HomeViewModel.loadCatalogPipeline(
             }
         }
         try {
-            catalogLoadSemaphore.withPermit {
+            // Nachos: its own rows start from what this TV kept, so they don't wait in line behind add-ons.
+            val nachosRow = com.nuvio.tv.nachos.NachosHomeCatalog.isAddon(addon.baseUrl)
+            var shownBefore = false
+            (if (nachosRow) nachosRowSemaphore else catalogLoadSemaphore).withPermit {
                 if (generation != catalogLoadGeneration) return@withPermit
                 val supportsSkip = catalog.supportsExtra("skip")
                 val skipStep = catalog.skipStep()
@@ -698,11 +706,13 @@ internal fun HomeViewModel.loadCatalogPipeline(
                     when (result) {
                         is NetworkResult.Success -> {
                             val pageData = nachosServerFiltered(addon.baseUrl, result.data)
-                            val previousRow = if (isRefresh) readCatalogRow(key) else null
-                            if (!isRefresh || !mergeRefreshedCatalogRow(key, pageData, requestedByUser, forceReplace)) {
+                            val merges = isRefresh || shownBefore
+                            shownBefore = nachosRow
+                            val previousRow = if (merges) readCatalogRow(key) else null
+                            if (!merges || !(nachosRow && nachosExtendRow(key, pageData)) && !mergeRefreshedCatalogRow(key, pageData, requestedByUser, forceReplace)) {
                                 replaceCatalogRow(key, pageData)
                             }
-                            val rowChanged = !isRefresh || readCatalogRow(key) !== previousRow
+                            val rowChanged = !merges || readCatalogRow(key) !== previousRow
                             openingCatalogLoad?.let { load ->
                                 if (key in load.keys) {
                                     load.completed.add(key)
@@ -1604,6 +1614,20 @@ internal suspend fun HomeViewModel.nachosServerFiltered(
         .getOrDefault(row)
 }
 
+/** Nachos: the same cards with more known about them, or more of them after the ones on screen: nobody loses their place. */
+private fun HomeViewModel.nachosExtendRow(key: String, fresh: CatalogRow): Boolean {
+    val current = readCatalogRow(key) ?: return false
+    fun same(a: com.nuvio.tv.domain.model.MetaPreview, b: com.nuvio.tv.domain.model.MetaPreview) = a.id == b.id && a.apiType == b.apiType
+    if (current.items.isEmpty() || fresh.items.isEmpty()) return false
+    if (!current.items.zip(fresh.items).all { (a, b) -> same(a, b) }) return false
+    if (fresh.items.size >= current.items.size) { if (fresh != current) replaceCatalogRow(key, fresh) }
+    else {
+        val items = fresh.items + current.items.drop(fresh.items.size)
+        if (items != current.items) replaceCatalogRow(key, current.copy(items = items, catalogName = fresh.catalogName, ranked = fresh.ranked))
+    }
+    return true
+}
+
 /** Nachos Home order: see [com.nuvio.tv.nachos.NachosHomeArrange]. */
 internal fun nachosArrangeHomeRows(
     rows: List<HomeRow>,
@@ -1627,7 +1651,7 @@ internal fun nachosArrangeHomeRows(
                     if (row.row.isLoading) com.nuvio.tv.nachos.NachosHomeArrange.Kind.Fixed
                     else com.nuvio.tv.nachos.NachosHomeArrange.Kind.Content(
                         ids = row.row.items.map { it.id },
-                        ranked = row.row.catalogId.contains("top10") && !row.row.catalogId.contains("top100")
+                        ranked = row.row.ranked
                     )
                 else -> com.nuvio.tv.nachos.NachosHomeArrange.Kind.Fixed
             }

@@ -231,22 +231,26 @@ class CatalogRepositoryImpl(
         emit(NetworkResult.Loading)
 
         if (com.nuvio.tv.nachos.NachosHomeCatalog.isAddon(addonBaseUrl)) {
-            val row = try {
+            // Nachos: the owner's poster style (BetterPosters, PostersPlus…) on Home's own rows too.
+            val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
+            val screens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
+            try {
                 dagger.hilt.android.EntryPointAccessors.fromApplication(
                     context.applicationContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java
-                ).nachosHomeCatalog().catalog(catalogId, catalogName, skip).let { row ->
-                    // Nachos: the owner's poster style (BetterPosters, PostersPlus…) on Home's own rows too.
-                    val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
-                    val screens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
-                    row.copy(items = row.items.withCustomPosterUrls(com.nuvio.tv.core.poster.patternForScreen(pattern, posterScreen, screens)))
+                ).nachosHomeCatalog().load(catalogId, catalogName, skip).collect { row ->
+                    emit(NetworkResult.Success(row.copy(items = row.items.withCustomPosterUrls(com.nuvio.tv.core.poster.patternForScreen(pattern, posterScreen, screens)))))
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 emit(NetworkResult.Error(error.message ?: "TMDB"))
-                return@flow
             }
-            emit(NetworkResult.Success(row))
+            return@flow
+        }
+
+        if (com.nuvio.tv.nachos.NachosServerSearch.isAddon(addonBaseUrl)) {
+            // Nachos: what is known first, and again as more of the answer arrives.
+            serverCatalog.nachosSearch.get().rows(type, catalogId, catalogName, extraArgs["search"].orEmpty()).collect { emit(NetworkResult.Success(it)) }
             return@flow
         }
 

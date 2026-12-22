@@ -42,11 +42,41 @@ class LibraryIndex(val entries: List<ServerIndexEntry>) {
         .groupBy({ it.first }, { it.second })
         .mapValues { it.value.toSet() }
 
-    fun lookup(ids: TrackingExternalIds): List<String> =
+    private val kinds: Map<String, ServerMediaKind?> = entries.associate { it.itemId to it.kind }
+
+    /** [kind]: only movies or only shows (their TMDB numbers are counted apart, and a library can hold both). */
+    fun lookup(ids: TrackingExternalIds, kind: ServerMediaKind? = null): List<String> =
         ids.keys()
             .flatMap { itemsByKey[it].orEmpty() }
             .distinct()
             .filterNot { itemId -> idsByItem[itemId]?.conflictsWith(ids) == true }
+            .filter { itemId -> kind == null || kinds[itemId] == null || kinds[itemId] == kind }
+
+    /** Nachos: titles the server has neither a TMDB nor an IMDb id for, by the words of their names. */
+    private val byName: Map<List<String>, List<ServerIndexEntry>> by lazy {
+        entries.filter { it.ids.tmdb == null && it.ids.imdb == null }
+            .flatMap { entry -> entry.names.map { com.nuvio.tv.nachos.NachosTitleWords.words(it) }.distinct().filter { it.isNotEmpty() }.map { it to entry } }
+            .groupBy({ it.first }, { it.second })
+    }
+
+    fun lookupByName(names: List<String>, year: Int?, kind: ServerMediaKind): List<String> =
+        names.flatMap { byName[com.nuvio.tv.nachos.NachosTitleWords.words(it)].orEmpty() }
+            .filter { (it.kind == null || it.kind == kind) && yearsClose(year, it.year) }
+            .map { it.itemId }.distinct()
+
+    /** The IMDb id the server has for a TMDB title. */
+    private val imdbs: Map<Pair<ServerMediaKind?, Long>, String> by lazy {
+        entries.mapNotNull { e -> e.ids.tmdb?.let { t -> e.ids.imdb?.let { (e.kind to t) to it } } }.toMap()
+    }
+
+    fun imdbOf(tmdb: Long, kind: ServerMediaKind): String? = imdbs[kind to tmdb] ?: imdbs[null to tmdb]
+}
+
+/** Nachos: the libraries' lists between two runs of the app. */
+interface LibraryIndexStore {
+    /** The list, and when it was made. */
+    fun read(key: String): Pair<List<ServerIndexEntry>, Long>?
+    fun write(key: String, entries: List<ServerIndexEntry>, madeAt: Long)
 }
 
 /** Items among [entries] whose provider ids are [query]'s; the year only guards matches that do not rest on the IMDb id. */
@@ -63,6 +93,7 @@ class ServerMatcher internal constructor(
     private val repository: ServerRepository,
     private val tmdbService: TmdbService,
     private val metaRepository: MetaRepository,
+    private val store: LibraryIndexStore? = null,
     private val originalTitle: (tmdbId: Long, kind: ServerMediaKind) -> String? = { _, _ -> null }
 ) {
     @Inject
@@ -70,19 +101,26 @@ class ServerMatcher internal constructor(
         repository: ServerRepository,
         tmdbService: TmdbService,
         metaRepository: MetaRepository,
-        tmdbMetadata: TmdbMetadataService
+        tmdbMetadata: TmdbMetadataService,
+        store: com.nuvio.tv.nachos.NachosLibraryIndexStore
     ) : this(
         repository = repository,
         tmdbService = tmdbService,
         metaRepository = metaRepository,
         originalTitle = { tmdbId, kind ->
             tmdbMetadata.cachedOriginalTitle(tmdbId.toString(), ContentType.fromString(kind.contentType))
-        }
+        },
+        store = store
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
     private val indexes = mutableMapOf<String, IndexBuild>()
+    private val refreshing = mutableSetOf<String>()
+    private val changed = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Nachos: goes up when a library turned out to hold something else than its last list. */
+    val libraryChanges: kotlinx.coroutines.flow.StateFlow<Int> = changed
     private val lookups = object : LinkedHashMap<LookupKey, TitleLookup>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LookupKey, TitleLookup>): Boolean =
             size > LOOKUP_CACHE_SIZE
@@ -144,7 +182,7 @@ class ServerMatcher internal constructor(
      * library (built once, kept for minutes) instead of several calls per title. Null when the
      * title has no usable id or the index couldn't be built (then the per-title lookup is used).
      */
-    suspend fun inLibraryIndex(connection: ServerConnection, type: String, videoId: String, imdbId: String?): Boolean? {
+    suspend fun inLibraryIndex(connection: ServerConnection, type: String, videoId: String, imdbId: String?, names: List<String> = emptyList(), year: Int? = null): Boolean? {
         if (ServerItemRef.isServerId(videoId)) return null
         val kind = ServerMediaKind.fromContentType(type) ?: return null
         val parentId = videoId.split(':').take(parentSize(videoId)).joinToString(":")
@@ -154,7 +192,10 @@ class ServerMatcher internal constructor(
         val libraries = connection.selectedLibraries(kind)
         if (libraries.isEmpty()) return false
         return try {
-            libraries.any { library -> index(connection, library, forceRefresh = false).lookup(ids).isNotEmpty() }
+            libraries.any { library -> 
+                val index = index(connection, library, forceRefresh = false)
+                index.lookup(ids, kind).isNotEmpty() || index.lookupByName(names, year, kind).isNotEmpty()
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -162,11 +203,15 @@ class ServerMatcher internal constructor(
         }
     }
 
+    /** Nachos: IMDb ids by TMDB number from the server's own list, when it's loaded already. */
+    fun knownImdb(kind: ServerMediaKind, tmdb: Long): String? = synchronized(lock) { indexes.values.toList() }
+        .firstNotNullOfOrNull { build -> build.ready?.imdbOf(tmdb, kind) }
+
     /** Nachos: everything of [kind] in [connection]'s libraries that [wanted] accepts, for the search. */
     suspend fun titlesWhere(connection: ServerConnection, kind: ServerMediaKind, wanted: (ServerIndexEntry) -> Boolean): List<ServerIndexEntry> =
         connection.selectedLibraries(kind).flatMap { library ->
             try {
-                index(connection, library, forceRefresh = false).entries.filter(wanted)
+                index(connection, library, forceRefresh = false).entries.filter { (it.kind == null || it.kind == kind) && wanted(it) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -185,6 +230,26 @@ class ServerMatcher internal constructor(
     }
 
     private suspend fun titleItemIds(connection: ServerConnection, request: MatchRequest, forceRefresh: Boolean): List<String> {
+        val found = titleItemIdsById(connection, request, forceRefresh)
+        if (found.isNotEmpty()) return found
+        // Nachos: a title the server has no TMDB or IMDb id for (Israeli shows often have only a TVDB one).
+        val names = listOfNotNull(request.name, request.ids.tmdb?.let { originalTitle(it, request.kind) })
+            .ifEmpty { listOfNotNull(synchronized(lock) { titleNames["${request.kind.contentType}:${request.parentId}"] }?.name) }
+        if (names.isEmpty()) return found
+        return connection.selectedLibraries(request.kind).flatMap { library ->
+            try {
+                // (A first list of a large library goes on being made; playing doesn't wait for all of it.)
+                kotlinx.coroutines.withTimeoutOrNull(NAME_WAIT_MS) { index(connection, library, forceRefresh = false) }
+                    ?.lookupByName(names, request.year, request.kind).orEmpty()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                emptyList()
+            }
+        }.distinct()
+    }
+
+    private suspend fun titleItemIdsById(connection: ServerConnection, request: MatchRequest, forceRefresh: Boolean): List<String> {
         val ids = withConvertedIds(request)
         val libraries = connection.selectedLibraries(request.kind)
         val original = ids.tmdb?.let { originalTitle(it, request.kind) }?.takeIf { it.isNotBlank() }
@@ -197,7 +262,7 @@ class ServerMatcher internal constructor(
             }
         }
         return libraries
-            .flatMap { library -> index(connection, library, forceRefresh).lookup(ids) }
+            .flatMap { library -> index(connection, library, forceRefresh).lookup(ids, request.kind) }
             .distinct()
     }
 
@@ -267,26 +332,56 @@ class ServerMatcher internal constructor(
         val key = "${connection.id}:${library.id}"
         val revision = repository.uiState.value.revision
         val now = System.currentTimeMillis()
+        // Nachos: a list that is a little old answers at once, and is read again meanwhile. Only
+        // the first time ever does anyone wait for a whole library.
+        var kept: IndexBuild? = null
         val build = synchronized(lock) {
-            indexes[key]?.takeIf { existing ->
-                !forceRefresh && !existing.failed && existing.revision == revision && now - existing.startedAtMs < INDEX_TTL_MS
-            }?.let { return it }
+            val existing = indexes[key]?.takeIf { !it.failed && it.revision == revision }
+            if (existing != null && !forceRefresh) {
+                if (now - existing.startedAtMs < INDEX_TTL_MS || refreshing.contains(key)) return existing
+                if (existing.ready != null) kept = existing
+            }
             indexes.values.removeAll { it.revision != revision }
-            IndexBuild(revision, now).also { indexes[key] = it }
+            IndexBuild(revision, now).also { if (kept == null) indexes[key] = it else refreshing += key }
         }
         scope.launch {
+            if (kept == null && !forceRefresh) store?.read(key)?.let { (entries, madeAt) ->
+                build.ready = LibraryIndex(entries)
+                build.result.complete(build.ready!!)
+                if (now - madeAt < INDEX_TTL_MS) return@launch
+            }
             try {
                 val entries = fetchEntries(connection, library)
                 Log.i(TAG, "Indexed ${entries.size} items in ${connection.providerId} library ${library.name} in ${System.currentTimeMillis() - now}ms")
-                build.result.complete(LibraryIndex(entries))
+                val index = LibraryIndex(entries)
+                val before = (kept ?: build).ready
+                build.ready = index
+                build.result.complete(index)
+                synchronized(lock) {
+                    refreshing -= key
+                    if (repository.uiState.value.revision == revision) indexes[key] = IndexBuild(revision, now).also { it.ready = index; it.result.complete(index) }
+                }
+                if (before != null && before.entries != entries) changed.value += 1
+                store?.write(key, entries, System.currentTimeMillis())
             } catch (error: Throwable) {
+                synchronized(lock) { refreshing -= key }
+                val last = kept?.ready ?: build.ready
+                if (last != null) {
+                    // (Not asked again for a while: every row would start another try.)
+                    synchronized(lock) {
+                        if (repository.uiState.value.revision == revision) indexes[key] = IndexBuild(revision, System.currentTimeMillis()).also { it.ready = last; it.result.complete(last) }
+                    }
+                    if (error is CancellationException) throw error
+                    Log.w(TAG, "Reading ${connection.providerId} library again failed; the last list stays")
+                    return@launch
+                }
                 build.failed = true
                 build.result.completeExceptionally(error)
                 if (error is CancellationException) throw error
                 Log.w(TAG, "Indexing ${connection.providerId} library ${library.name} failed", error)
             }
         }
-        return build
+        return kept ?: build
     }
 
     private suspend fun fetchEntries(connection: ServerConnection, library: ServerLibrary): List<ServerIndexEntry> {
@@ -337,6 +432,9 @@ class ServerMatcher internal constructor(
         val result = CompletableDeferred<LibraryIndex>()
 
         @Volatile
+        var ready: LibraryIndex? = null
+
+        @Volatile
         var failed = false
     }
 
@@ -360,6 +458,7 @@ class ServerMatcher internal constructor(
     private companion object {
         const val TAG = "ServerMatcher"
         const val INDEX_PAGE_SIZE = 500
+        private const val NAME_WAIT_MS = 4_000L
         const val INDEX_TTL_MS = 10 * 60_000L
         const val INDEX_WAIT_MS = 12_000L
         const val LOOKUP_TTL_MS = 10 * 60_000L

@@ -295,7 +295,7 @@ internal fun NachosSignInContent(
     }
 
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(NuvioTheme.colors.Background),
+        modifier = Modifier.fillMaxSize().nachosPage(),
         contentAlignment = Alignment.Center
     ) {
         SignInBackdrop()

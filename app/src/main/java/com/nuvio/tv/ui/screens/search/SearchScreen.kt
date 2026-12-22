@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.nachos.nachosPage
+import com.nuvio.tv.nachos.nachosPosterCard
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
@@ -326,12 +328,12 @@ fun SearchScreen(
         }
     }
 
-    val posterCardStyle = remember(uiState.posterCardCornerRadiusDp) {
+    val posterCardStyle = remember(com.nuvio.tv.nachos.NachosPosters.style, uiState.posterCardCornerRadiusDp) {
         PosterCardStyle(
             cornerRadius = uiState.posterCardCornerRadiusDp.dp,
             focusedBorderWidth = PosterCardDefaults.Style.focusedBorderWidth,
             focusedScale = PosterCardDefaults.Style.focusedScale
-        )
+        ).nachosPosterCard()
     }
 
     val trimmedQuery = remember(uiState.query) { uiState.query.trim() }
@@ -689,7 +691,7 @@ fun SearchScreen(
                 }
                 false
             }
-            .background(NuvioTheme.colors.Background),
+            .nachosPage(),
         contentAlignment = Alignment.TopCenter
     ) {
         // Live TV fork: a channel picked in the results plays behind them (TiviMate style).

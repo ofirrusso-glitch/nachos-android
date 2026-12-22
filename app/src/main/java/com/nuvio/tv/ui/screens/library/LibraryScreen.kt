@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.library
 
+import com.nuvio.tv.nachos.nachosPage
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -88,6 +89,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.nuvio.tv.nachos.nachosPosterCard
 import com.nuvio.tv.core.cloud.CloudLibraryFile
 import com.nuvio.tv.core.cloud.CloudLibraryItem
 import com.nuvio.tv.core.cloud.CloudLibraryItemType
@@ -136,6 +138,8 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
     serversViewModel: LibraryServersViewModel = hiltViewModel(),
     showBuiltInHeader: Boolean = true,
+    /** Opened from "My Nachos": only the saved titles, without the servers and where they come from. */
+    savedOnly: Boolean = false,
     onOpenDownloads: () -> Unit,
     onNavigateToDetail: (String, String, String?) -> Unit,
     onNavigateToCatalogSeeAll: (String, String, String) -> Unit = { _, _, _ -> },
@@ -147,13 +151,14 @@ fun LibraryScreen(
     val activityContext = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
+    val downloadsAllowed by com.nuvio.tv.nachos.NachosDownloads.allowed.collectAsState()
     var expandedPicker by remember { mutableStateOf<String?>(null) }
     var selectedViewMode by rememberSaveable { mutableStateOf(LibraryViewMode.Saved) }
     val servers by serversViewModel.servers.collectAsState()
     val serverShelves by serversViewModel.shelves.collectAsState()
     val hasServers = servers.enabledConnections.isNotEmpty()
     val viewModes = LibraryViewMode.entries.filter {
-        (it != LibraryViewMode.Servers || hasServers) &&
+        (!savedOnly || it == LibraryViewMode.Saved) && (it != LibraryViewMode.Servers || hasServers) &&
             // Nachos: the cloud view lists debrid libraries, which this build does not offer.
             (it != LibraryViewMode.Cloud || com.nuvio.tv.NachosFeatures.DEBRID)
     }
@@ -191,7 +196,7 @@ fun LibraryScreen(
         width = uiState.posterCardWidthDp.dp,
         height = (uiState.posterCardWidthDp * 3 / 2).dp,
         cornerRadius = uiState.posterCardCornerRadiusDp.dp
-    )
+    ).nachosPosterCard()
 
     val routeCloudPlayback: (CloudLibraryPlaybackInfo) -> Unit = { info ->
         scope.launch {
@@ -315,7 +320,7 @@ fun LibraryScreen(
         state = gridState,
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioTheme.colors.Background)
+            .nachosPage()
             .focusRestorer {
                 val lastKey = lastFocusedPosterKey
                 (if (lastKey != null && lastKey in posterFocusRequesters) {
@@ -346,13 +351,13 @@ fun LibraryScreen(
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.library_title),
+                    text = stringResource(if (savedOnly) R.string.nachos_my_saved else R.string.library_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent,
+                    color = if (showBuiltInHeader || savedOnly) NuvioTheme.colors.TextPrimary else Color.Transparent,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.5.sp
                 )
-                Text(
+                if (!savedOnly) Text(
                     text = when {
                         viewMode == LibraryViewMode.Cloud -> stringResource(R.string.library_source_cloud).uppercase()
                         viewMode == LibraryViewMode.Servers -> stringResource(R.string.library_source_servers).uppercase()
@@ -370,7 +375,7 @@ fun LibraryScreen(
             }
         }
 
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        if (!savedOnly) item(span = { GridItemSpan(maxLineSpan) }) {
             LibraryViewModeRow(
                 modes = viewModes,
                 selectedMode = viewMode,
@@ -401,7 +406,7 @@ fun LibraryScreen(
                             )
                         }
                     }
-                    Button(
+                    if (com.nuvio.tv.NachosFeatures.DOWNLOADS && downloadsAllowed) Button(
                         onClick = onOpenDownloads,
                         colors = ButtonDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundCard,
@@ -429,8 +434,8 @@ fun LibraryScreen(
                     selectedGenre = uiState.selectedGenre,
                     selectedYear = uiState.selectedYear,
                     selectedWatchedFilter = uiState.selectedWatchedFilter,
-                    primaryFocusRequester = selectorFocusRequester,
-                    upFocusRequester = primaryFocusRequester,
+                    primaryFocusRequester = if (savedOnly) primaryFocusRequester else selectorFocusRequester,
+                    upFocusRequester = if (savedOnly) FocusRequester.Default else primaryFocusRequester,
                     expandedPicker = expandedPicker,
                     onExpandedChange = { picker, shouldExpand ->
                         expandedPicker = if (shouldExpand) picker else null

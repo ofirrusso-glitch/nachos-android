@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import androidx.compose.foundation.focusable
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.content.Intent
@@ -129,7 +130,11 @@ fun AboutSettingsContent(
                                 text = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = NuvioTheme.colors.TextSecondary,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                // Without the update choice this page has no button: the remote still needs a place to stand.
+                                modifier = if (AppFeaturePolicy.inAppUpdatesEnabled) Modifier else firstRowModifier
+                                    .then(if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester) else Modifier)
+                                    .focusable()
                             )
 
                             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
@@ -137,23 +142,6 @@ fun AboutSettingsContent(
                             if (AppFeaturePolicy.inAppUpdatesEnabled) {
                                 UpdateChannelSettings(initialFocusRequester, modifier = firstRowModifier)
                             }
-
-                            // Nachos: no Nuvio privacy page or supporters list; the open-source
-                            // licences stay (the GPL and TMDB ask for them).
-                            SettingsActionRow(
-                                title = stringResource(R.string.about_licenses_attributions),
-                                subtitle = stringResource(R.string.about_licenses_attributions_subtitle),
-                                trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                modifier = if (!AppFeaturePolicy.inAppUpdatesEnabled) {
-                                    firstRowModifier.then(
-                                        if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester)
-                                        else Modifier
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                                onClick = onNavigateToLicensesAttributions
-                            )
                         }
                     }
                 }

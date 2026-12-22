@@ -71,6 +71,7 @@ import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.nachos.nachosPoster
 import com.nuvio.tv.ui.theme.NuvioTheme
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -112,6 +113,8 @@ fun ContentCard(
     expandedDownFocusRequester: FocusRequester? = null,
     expandedUpFocusRequester: FocusRequester? = null,
     onLongPress: (() -> Unit)? = null,
+    /** In a row with numbers. */
+    numbered: Boolean = false,
     onClick: () -> Unit = {}
 ) {
     val cardShape = remember(posterCardStyle.cornerRadius) { RoundedCornerShape(posterCardStyle.cornerRadius) }
@@ -277,14 +280,16 @@ fun ContentCard(
             item.poster
         }
         val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
-        val imageModel = remember(imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
+        val posterLook = com.nuvio.tv.nachos.rememberNachosPoster(item, imageUrl.takeIf { effectivePosterShape == PosterShape.POSTER && !isBackdropExpanded }, numbered)
+        val imageModel = remember(imageUrl, requestWidthPx, requestHeightPx, revalidationKey, posterLook) {
             val builder = ImageRequest.Builder(context)
                 .data(imageUrl)
                 .crossfade(true)
-                .memoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v$revalidationKey")
+                .memoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v$revalidationKey${posterLook?.key.orEmpty()}")
                 .size(width = requestWidthPx, height = requestHeightPx)
+                .nachosPoster(posterLook)
             if (revalidationKey > 0) {
-                builder.placeholderMemoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v${revalidationKey - 1}")
+                builder.placeholderMemoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v${revalidationKey - 1}${posterLook?.key.orEmpty()}")
             }
             val fallbackUrl = item.rawPosterUrl
             if (!fallbackUrl.isNullOrBlank() && fallbackUrl != imageUrl) {

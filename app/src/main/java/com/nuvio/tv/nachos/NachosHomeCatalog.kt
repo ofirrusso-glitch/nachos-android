@@ -2,6 +2,7 @@ package com.nuvio.tv.nachos
 
 import android.content.Context
 import com.nuvio.tv.R
+import com.nuvio.tv.data.mediaserver.ServerMediaKind
 import com.nuvio.tv.data.remote.api.TmdbApi
 import com.nuvio.tv.data.remote.api.TmdbDiscoverResult
 import com.nuvio.tv.domain.model.Addon
@@ -19,7 +20,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
@@ -40,9 +41,13 @@ class NachosHomeCatalog @Inject constructor(
     private val kids: NachosKids,
     private val availability: NachosAvailability,
     private val recommendations: NachosRecommendations,
+    private val matcher: com.nuvio.tv.data.mediaserver.ServerMatcher,
+    private val profiles: com.nuvio.tv.core.profile.ProfileManager,
     private val serverRepository: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerRepository>,
     private val serverCatalog: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerCatalog>
 ) {
+    private val store = NachosRowStore(java.io.File(context.filesDir, "nachos_rows"))
+    private val extrasGate = kotlinx.coroutines.sync.Semaphore(8)
     private val extras = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
     private val extrasFile by lazy { java.io.File(context.filesDir, "nachos_home_extras.json") }
     @Volatile private var extrasLoaded = false
@@ -82,31 +87,39 @@ class NachosHomeCatalog @Inject constructor(
     }
 
     /**
-     * Titles by their IMDb id where TMDB knows it (BetterPosters / PostersPlus, the media server and
-     * the other sources all work by IMDb id), and an English description when TMDB has no Hebrew
-     * one, so the top of Home always has text. One small request per title left after the server
-     * check, remembered for the rest of the app run.
+     * Titles by their IMDb id where it's known already (the media server's list has it, or it was looked
+     * up before): BetterPosters, the media server and the other sources all work by it.
      */
-    private suspend fun withImdbIds(items: List<MetaPreview>): List<MetaPreview> = kotlinx.coroutines.coroutineScope {
+    private fun withKnownIds(items: List<MetaPreview>): List<MetaPreview> {
         loadExtras()
-        val gate = kotlinx.coroutines.sync.Semaphore(8)
+        return items.map { item ->
+            val tmdb = item.id.removePrefix("tmdb:").toIntOrNull() ?: return@map item
+            val series = item.rawType == "series"
+            val found = extras[(if (series) "tv" else "movie") + ":$tmdb"]
+            val imdb = found?.first ?: matcher.knownImdb(if (series) ServerMediaKind.SERIES else ServerMediaKind.MOVIE, tmdb.toLong())
+            if (imdb != null) NachosIds.learn(if (series) "series" else "movie", imdb, tmdb)
+            item.copy(id = imdb ?: item.id, imdbId = imdb ?: item.imdbId, description = item.description?.takeIf { it.isNotBlank() } ?: found?.second)
+        }
+    }
+
+    /**
+     * What TMDB's list didn't have: an English description where there's no Hebrew one (the top of Home
+     * always has text), and the IMDb id. One small request per title, once; the row is on screen meanwhile,
+     * and its cards keep the names they were shown with.
+     */
+    private suspend fun completed(items: List<MetaPreview>): List<MetaPreview> = kotlinx.coroutines.coroutineScope {
         items.map { item ->
+            val number = item.id.removePrefix("tmdb:").toIntOrNull() ?: item.imdbId?.let { NachosIds.title(item.rawType, it)?.substringAfterLast(':')?.toIntOrNull() }
+            if (number == null || item.imdbId != null && !item.description.isNullOrBlank()) return@map async { item }
             async {
-                val tmdb = item.id.removePrefix("tmdb:").toIntOrNull() ?: return@async item
                 val kind = if (item.rawType == "series") "tv" else "movie"
-                val key = "$kind:$tmdb"
-                val (imdb, overview) = extras[key] ?: gate.withPermit { fetchExtras(kind, tmdb) }.also {
+                val key = "$kind:$number"
+                val (imdb, overview) = extras[key] ?: extrasGate.withPermit { extras[key] ?: fetchExtras(kind, number) }.also {
                     // Only what was found is kept (a failed lookup is tried again next time).
-                    if (it.first != null || it.second != null) {
-                        extras[key] = it
-                        saveExtrasSoon()
-                    }
+                    if (it.first != null || it.second != null) { extras[key] = it; saveExtrasSoon() }
                 }
-                item.copy(
-                    id = imdb ?: item.id,
-                    imdbId = imdb ?: item.imdbId,
-                    description = item.description?.takeIf { it.isNotBlank() } ?: overview
-                )
+                if (imdb != null) NachosIds.learn(item.rawType, imdb, number)
+                item.copy(imdbId = imdb ?: item.imdbId, description = item.description?.takeIf { it.isNotBlank() } ?: overview)
             }
         }.awaitAll()
     }
@@ -221,27 +234,63 @@ class NachosHomeCatalog @Inject constructor(
         )
     }
 
-    /** One load of a row: [PAGES_PER_LOAD] TMDB pages, already narrowed to what's on the server. */
-    suspend fun catalog(catalogId: String, catalogName: String, skip: Int): CatalogRow = withContext(Dispatchers.IO) {
+    /**
+     * One load of a row, already narrowed to what's on the server: first as it was last time (nothing is
+     * asked for), then as it is now, and again when missing descriptions were found. Nothing is sent
+     * twice when it didn't change, and a row younger than [FRESH_MS] isn't asked for again.
+     */
+    fun load(catalogId: String, catalogName: String, skip: Int): Flow<CatalogRow> = kotlinx.coroutines.flow.flow {
         val kidsProfile = kids.active.value
-        val language = nachosAppLanguage()
         val row = rows(kidsProfile).firstOrNull { it.id == catalogId } ?: rows(!kidsProfile).firstOrNull { it.id == catalogId }
             ?: builtInRows(false).firstOrNull { it.id == catalogId }
-            ?: return@withContext result(Row(catalogId, R.string.nachos_row_for_you, false, ""), catalogName, emptyList(), skip, hasMore = false)
-        if (row.recent) return@withContext recentRow(row, catalogName, skip)
-        row.picked?.let { picked -> return@withContext pickedRow(row, catalogName, picked, skip) }
+        if (row == null) {
+            emit(result(Row(catalogId, R.string.nachos_row_for_you, false, ""), catalogName, emptyList(), skip, hasMore = false))
+            return@flow
+        }
+        val personal = row.id == FOR_YOU || row.id == BECAUSE
+        val key = if (skip > 0) null else listOf(
+            row.id, row.path, row.params.toSortedMap(), row.picked, row.recent, row.series, nachosAppLanguage(), kidsProfile,
+            if (personal) profiles.activeProfileId.value else 0,
+            if (row.recent) serverRepository.get().enabledConnections().joinToString { c -> c.id + c.selectedLibraries.map { it.id } } else ""
+        ).joinToString("|")
+        var shown: CatalogRow? = null
+        suspend fun show(content: NachosRowContent, last: Boolean) {
+            val items = if (row.recent) content.items else withKnownIds(availability.filterItems(if (row.picked != null) kids.filterForKids(content.items) else content.items))
+            val next = result(row, content.name ?: catalogName, items, skip, content.hasMore)
+            if (next.items.isEmpty() && !last || next == shown) return
+            shown = next
+            emit(next)
+        }
+
+        val kept = key?.let(store::read)
+        val fresh = kept != null && !personal && System.currentTimeMillis() - kept.at < (if (row.recent) FRESH_RECENT_MS else FRESH_MS)
+        if (kept != null) show(kept, last = fresh)
+        if (!fresh) {
+            val content = fetch(row, catalogName, skip, kidsProfile) { first -> if (kept == null) show(first, last = false) }
+            if (content != null) {
+                if (key != null && content.items.isNotEmpty()) store.write(key, content)
+                show(content, last = true)
+            } else if (shown == null) show(NachosRowContent(emptyList(), false, 0L), last = true)
+        }
+        val now = shown ?: return@flow
+        if (row.recent || now.items.isEmpty()) return@flow
+        val complete = now.copy(items = completed(now.items))
+        if (complete != now) emit(complete)
+    }.flowOn(Dispatchers.IO)
+
+    /** The row's titles from where they come; null when that can't be reached. [first]: the first page, as soon as it's there. */
+    private suspend fun fetch(row: Row, catalogName: String, skip: Int, kidsProfile: Boolean, first: suspend (NachosRowContent) -> Unit): NachosRowContent? {
+        val language = nachosAppLanguage()
+        val now = System.currentTimeMillis()
+        if (row.recent) return recentRow(row, catalogName, skip)?.let { NachosRowContent(it.items, it.hasMore, now) }
+        row.picked?.let { picked -> return NachosRowContent(if (skip > 0) emptyList() else nachosPickedTitles(picked, language), false, now) }
         if (row.id == BECAUSE) {
             val found = if (skip > 0) null else recommendations.becauseYouWatched(language)
-            val name = found?.first?.let { nachosLocalized(context).getString(R.string.nachos_row_because, it) } ?: catalogName
-            return@withContext result(row, name, withImdbIds(availability.filterItems(found?.second.orEmpty())), skip, hasMore = false)
+            return NachosRowContent(found?.second.orEmpty(), false, now, found?.first?.let { nachosLocalized(context).getString(R.string.nachos_row_because, it) })
         }
-        if (row.id == FOR_YOU) {
-            val items = if (skip > 0) emptyList() else recommendations.forYou(kidsProfile, language)
-            return@withContext result(row, catalogName, withImdbIds(availability.filterItems(items)), skip, hasMore = false)
-        }
+        if (row.id == FOR_YOU) return NachosRowContent(if (skip > 0) emptyList() else recommendations.forYou(kidsProfile, language), false, now)
+
         val firstPage = skip / 20 + 1
-        var totalPages = firstPage
-        val items = ArrayList<MetaPreview>()
         suspend fun page(page: Int): com.nuvio.tv.data.remote.api.TmdbDiscoverResponse? {
             val params = HashMap(row.params)
             params["api_key"] = NachosKeys.tmdb
@@ -250,25 +299,32 @@ class NachosHomeCatalog @Inject constructor(
             params["include_adult"] = "false"
             if (row.params["sort_by"] == "primary_release_date.desc") params["primary_release_date.lte"] = today
             if (row.kids && row.series) params["include_null_first_air_dates"] = "false"
-            return runCatching { tmdbApi.nachosList(row.path, params).body() }.getOrNull()
+            return try {
+                tmdbApi.nachosList(row.path, params).body()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
         }
-        // The first page says how many there are; the rest of this load is read at the same time.
-        // Several pages per load, because only what's on the server stays in the row.
-        val first = page(firstPage)
-        if (first != null) {
-            totalPages = (first.totalPages ?: firstPage).coerceAtMost(row.maxPages)
-            first.results.orEmpty().mapNotNullTo(items) { it.toPreview(row.series) }
-            val rest = (firstPage + 1 until firstPage + PAGES_PER_LOAD).filter { it <= totalPages }
-            kotlinx.coroutines.coroutineScope {
-                rest.map { p -> async { page(p) } }.map { it.await() }
-            }.forEach { r -> r?.results.orEmpty().mapNotNullTo(items) { it.toPreview(row.series) } }
+        // The first page says how many there are, and is shown at once; the rest of this load is read
+        // at the same time. Several pages per load, because only what's on the server stays in the row.
+        val opening = page(firstPage) ?: return null
+        val totalPages = (opening.totalPages ?: firstPage).coerceAtMost(row.maxPages)
+        val hasMore = firstPage + PAGES_PER_LOAD - 1 < totalPages
+        val items = opening.results.orEmpty().mapNotNullTo(ArrayList()) { it.toPreview(row.series) }
+        return kotlinx.coroutines.coroutineScope {
+            val rest = (firstPage + 1 until firstPage + PAGES_PER_LOAD).filter { it <= totalPages }.map { p -> async { page(p) } }
+            first(NachosRowContent(items.distinctBy { it.id }, hasMore, now))
+            val pages = rest.awaitAll()
+            pages.forEach { r -> r?.results.orEmpty().mapNotNullTo(items) { it.toPreview(row.series) } }
+            // A page that didn't come: shown as it is, but asked for again next time.
+            NachosRowContent(items.distinctBy { it.id }, hasMore, if (pages.any { it == null }) 0L else now)
         }
-        val unique = items.distinctBy { it.id }
-        result(row, catalogName, withImdbIds(availability.filterItems(unique)), skip, hasMore = firstPage + PAGES_PER_LOAD - 1 < totalPages)
     }
 
     /** Newest on the media server(s): each library's own newest-first list, taken in turns. */
-    private suspend fun recentRow(row: Row, name: String, skip: Int): CatalogRow {
+    private suspend fun recentRow(row: Row, name: String, skip: Int): CatalogRow? {
         val kind = if (row.series) com.nuvio.tv.data.mediaserver.ServerMediaKind.SERIES else com.nuvio.tv.data.mediaserver.ServerMediaKind.MOVIE
         val lists = serverRepository.get().enabledConnections().flatMap { connection ->
             connection.selectedLibraries(kind).map { library -> connection to library }
@@ -286,18 +342,11 @@ class NachosHomeCatalog @Inject constructor(
                 )
             }.getOrNull()
         }.filterNotNull()
+        if (lists.isEmpty()) return null
         val merged = ArrayList<MetaPreview>()
         val longest = lists.maxOfOrNull { it.items.size } ?: 0
         for (i in 0 until longest) lists.forEach { l -> l.items.getOrNull(i)?.let(merged::add) }
         return result(row, name, kids.filterForKids(merged.distinctBy { it.id }), skip, hasMore = lists.any { it.hasMore })
-    }
-
-    /** Titles the owner picked, in their order, narrowed to what's on the server. */
-    private suspend fun pickedRow(row: Row, name: String, picked: List<Pair<Boolean, Int>>, skip: Int): CatalogRow {
-        if (skip > 0) return result(row, name, emptyList(), skip, hasMore = false)
-        val language = nachosAppLanguage()
-        val items = nachosPickedTitles(picked, language)
-        return result(row, name, withImdbIds(availability.filterItems(kids.filterForKids(items))), skip, hasMore = false)
     }
 
     private fun result(row: Row, name: String, items: List<MetaPreview>, skip: Int, hasMore: Boolean): CatalogRow {
@@ -336,7 +385,7 @@ class NachosHomeCatalog @Inject constructor(
             released = (if (series) firstAirDate else releaseDate)?.takeIf { it.isNotBlank() },
             imdbRating = voteAverage?.toFloat(),
             voteCount = voteCount,
-            genres = emptyList()
+            genres = NachosGenres.names(genreIds, nachosAppLanguage() == "he")
         )
     }
 
@@ -347,6 +396,8 @@ class NachosHomeCatalog @Inject constructor(
         const val BECAUSE = "because_you_watched"
         private const val PAGES_PER_LOAD = 4
         private const val MAX_PAGE = 500
+        private const val FRESH_MS = 20 * 60_000L
+        private const val FRESH_RECENT_MS = 3 * 60_000L
         fun isAddon(baseUrl: String?): Boolean = baseUrl == BASE_URL
     }
 }

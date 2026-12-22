@@ -52,7 +52,7 @@ class ServerCatalog @Inject constructor(
     private val repository: ServerRepository,
     private val addonRepository: AddonRepository
 ) {
-    /** Nachos: finds what the server's own search misses. Not there in tests that make this class themselves. */
+    /** Nachos: the search page's own search over all servers. Not there in tests that make this class themselves. */
     @Inject
     lateinit var nachosSearch: dagger.Lazy<com.nuvio.tv.nachos.NachosServerSearch>
 
@@ -247,13 +247,7 @@ class ServerCatalog @Inject constructor(
             if (!provider.supports(ServerCapability.SEARCH)) throw ServerException(ServerFailure.UNSUPPORTED)
             provider.search(session, kind, libraries, query, SEARCH_LIMIT)
         }
-        val more = if (!::nachosSearch.isInitialized || rawItems.size >= SEARCH_LIMIT) emptyList() else {
-            // With something to show already, the rest may only take a moment.
-            withTimeoutOrNull(if (rawItems.isEmpty()) MORE_WAIT_MS else MORE_WAIT_SHORT_MS) {
-                nachosSearch.get().more(connection, kind, query, rawItems.mapTo(HashSet()) { it.preview.id }, SEARCH_LIMIT - rawItems.size)
-            }.orEmpty()
-        }
-        return Page((rawItems + more).map(presenter(connection)), null)
+        return Page(rawItems.map(presenter(connection)), null)
     }
 
     private fun ServerMediaKind.searchLabel(): Int =
@@ -284,8 +278,6 @@ class ServerCatalog @Inject constructor(
     companion object {
         const val PAGE_SIZE = 50
         private const val SEARCH_LIMIT = 30
-        private const val MORE_WAIT_MS = 15_000L
-        private const val MORE_WAIT_SHORT_MS = 5_000L
         private const val DETAILS_BUFFER = 64
         private const val CATALOG_METADATA_ADDONS_WAIT_MS = 3_000L
         private const val RESUME_ID = "resume"

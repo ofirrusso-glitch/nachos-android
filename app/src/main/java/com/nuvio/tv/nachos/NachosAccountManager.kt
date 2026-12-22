@@ -387,13 +387,17 @@ class NachosAccountManager @Inject constructor(
      * posters in the app's language) and the QR sign-in page.
      */
     private suspend fun applyApp(session: NachosSession, config: NachosConfig) {
+        NachosDownloads.ask = ::mayDownload
+        NachosDownloads.set(context, config.permissions.downloads)
         val app = config.app ?: return
         prefs.edit().putString(KEY_LINK_PAGE, app.linkPage.trim()).apply()
         if (app.tmdbKey.isNotBlank() && app.tmdbKey != NachosKeys.tmdb) NachosKeys.setTmdb(context, app.tmdbKey)
         // The owner's poster style, on the profile in use (each profile keeps its own setting).
         runCatching {
             val profile = profileManager.get().activeProfileId.value
-            val wanted = app.posterPattern.trim().ifEmpty { NachosKeys.DEFAULT_POSTER_PATTERN }
+            NachosPosters.setStyle(context, app.posterStyle?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.toString())
+            // The app's own design, and plain posters, go over TMDB's picture; only "service" asks another site for one.
+            val wanted = if (NachosPosters.style.mode != NachosPosterStyle.Mode.SERVICE) "" else app.posterPattern.trim().ifEmpty { NachosKeys.DEFAULT_POSTER_PATTERN }
             val key = "poster_applied_p$profile"
             val prefsLayout = layoutPrefs.get()
             // Also re-applied when the profile's own setting differs (e.g. a profile made later,
@@ -440,6 +444,7 @@ class NachosAccountManager @Inject constructor(
             if (it is CancellationException) throw it
             Log.w(TAG, "Posters not applied: ${it.javaClass.simpleName}")
         }
+        refreshToday(session)
         if (NachosKeys.tmdb.isBlank()) return
         // Everything from TMDB, always in the app's own language.
         val language = nachosAppLanguage()
@@ -451,6 +456,18 @@ class NachosAccountManager @Inject constructor(
         if (!current.useDetails) tmdbSettings.setUseDetails(true)
         if (!current.useEpisodes) tmdbSettings.setUseEpisodes(true)
         if (current.language != language) tmdbSettings.setLanguage(language)
+    }
+
+    /** Today's places on the posters: asked for at most every six hours, one small answer for all of them. */
+    private suspend fun refreshToday(session: NachosSession) {
+        if (System.currentTimeMillis() - NachosPosters.todayAskedAt < 6 * 3_600_000L) return
+        try {
+            NachosPosters.setToday(context, client.today(session))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Today's list not read: ${e.javaClass.simpleName}")
+        }
     }
 
     private suspend fun applyCollections(session: NachosSession, version: String) {
@@ -558,6 +575,26 @@ class NachosAccountManager @Inject constructor(
     suspend fun watchSync(profileId: Int, since: Long, changes: String): String? {
         val session = currentSession() ?: return null
         return client.sync(session, "nachos_watch_sync", profileId, since, changes)
+    }
+
+    /** The backend's own yes or no to a new download. */
+    private suspend fun mayDownload(): Boolean {
+        val session = currentSession() ?: return false
+        return try {
+            client.downloadAllowed(session, deviceId)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if ((e as? NachosAccountException)?.code == "downloads_off") NachosDownloads.set(context, false)
+            // A backend from before v29 doesn't have this question yet (the same rule as on Apple).
+            (e as? NachosAccountException)?.message?.startsWith("HTTP 404") == true
+        }
+    }
+
+    suspend fun savedSync(profileId: Int, since: Long, changes: String): String? {
+        val session = currentSession() ?: return null
+        return client.sync(session, "nachos_saved_sync", profileId, since, changes)
     }
 
     suspend fun tasteSync(profileId: Int, since: Long, changes: String): String? {

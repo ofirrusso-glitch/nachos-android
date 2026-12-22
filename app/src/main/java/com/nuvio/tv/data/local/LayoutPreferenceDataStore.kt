@@ -488,7 +488,9 @@ class LayoutPreferenceDataStore @Inject constructor(
     val customPosterUrlPattern: Flow<String> = profileFlow { prefs ->
         // Nachos: BetterPosters (btttr.cc) for every title with an IMDb id, in every language (the owner
         // prefers them; their labels are in English). Titles without an IMDb id keep TMDB's poster.
-        prefs[customPosterUrlPatternKey] ?: com.nuvio.tv.nachos.NachosKeys.DEFAULT_POSTER_PATTERN
+        // Only when the owner chose such a service: the app's own design goes over TMDB's picture.
+        if (com.nuvio.tv.nachos.NachosPosters.style.mode != com.nuvio.tv.nachos.NachosPosterStyle.Mode.SERVICE) ""
+        else prefs[customPosterUrlPatternKey] ?: com.nuvio.tv.nachos.NachosKeys.DEFAULT_POSTER_PATTERN
     }
 
     val customPosterEnabledScreens: Flow<Set<com.nuvio.tv.core.poster.CustomPosterScreen>> = profileFlow { prefs ->

@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens
 
+import com.nuvio.tv.nachos.nachosPosterCard
 import com.nuvio.tv.domain.model.catalogRowLegacyKey
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -94,7 +95,7 @@ fun CatalogSeeAllScreen(
         cornerRadius = uiState.posterCardCornerRadiusDp.dp,
         focusedBorderWidth = PosterCardDefaults.Style.focusedBorderWidth,
         focusedScale = PosterCardDefaults.Style.focusedScale
-    )
+    ).nachosPosterCard()
 
     BackHandler { onBackPress() }
 

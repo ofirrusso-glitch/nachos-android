@@ -59,6 +59,22 @@ class NachosRecommendations @Inject constructor(
         NachosTasteHook.completed = { type, id, profileId -> scope.launch { mark(type, id, SIGNAL_LIKE, profileId, onlyIfNew = true) } }
     }
 
+    private val mutableChanges = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Goes up when a mark was made, taken off or arrived from another device, on any profile. */
+    val changes: kotlinx.coroutines.flow.StateFlow<Int> = mutableChanges
+
+    /** What a profile has marked, newest first, and whether that was the person or came from watching. */
+    fun marks(profileId: Int): List<NachosMark> {
+        val data = local(profileId)
+        return data.keys().asSequence().mapNotNull { k ->
+            data.optJSONObject(k)?.let { NachosMark(k, it.optInt("s"), it.optLong("t"), it.optBoolean("a")) }
+        }.filter { it.signal != 0 }.sortedByDescending { it.at }.toList()
+    }
+
+    /** Hears what the other devices marked, before "My Nachos" is looked at. */
+    suspend fun refresh(profileId: Int) = withContext(Dispatchers.IO) { pull(profileId) }
+
     private fun profileId(): Int = profileManager.activeProfileId.value
 
     private fun local(profileId: Int): JSONObject =
@@ -67,6 +83,7 @@ class NachosRecommendations @Inject constructor(
     private fun saveLocal(profileId: Int, data: JSONObject) {
         prefs.edit().putString("p$profileId", data.toString()).apply()
         cache = null
+        mutableChanges.value += 1
     }
 
     /** "movie:tmdb:603" for a title, or null when its TMDB id can't be found. */

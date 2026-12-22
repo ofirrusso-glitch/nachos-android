@@ -28,8 +28,8 @@ data class ThemeColorPalette(
 
 object ThemeColors {
     /**
-     * Nachos: the palette of the Apple apps (Theme.swift). Purple 72,31,160 to blue 54,114,215,
-     * near-black backgrounds (0.055 / 0.10 grey) and raised cards at 36,36,36.
+     * Nachos: purple 72,31,160 to blue 54,114,215 (Theme.swift) on deep navy pages, with raised
+     * cards a step lighter in the same navy. NachosLook draws the page lights and the glass.
      */
     val Nachos = ThemeColorPalette(
         secondary = Color(0xFF3672D7),
@@ -37,16 +37,16 @@ object ThemeColors {
         accentGradient = listOf(Color(0xFF481FA0), Color(0xFF3672D7)),
         focusRing = Color(0xFFF2F4FF),
         focusRingGradient = listOf(Color(0xFFF2F4FF)),
-        focusBackground = Color(0xFF262A40),
-        background = Color(0xFF0E0E0F),
-        backgroundElevated = Color(0xFF19191B),
-        backgroundCard = Color(0xFF242424),
-        surface = Color(0xFF1A1A1B),
-        surfaceVariant = Color(0xFF2A2A2D),
-        panel = Color(0xE6161618),
-        field = Color(0xFF222225),
-        menu = Color(0xF21A1A1C),
-        modal = Color(0xF2161618)
+        focusBackground = Color(0xFF263654),
+        background = Color(0xFF0A101C),
+        backgroundElevated = Color(0xFF121B2C),
+        backgroundCard = Color(0xFF1A2539),
+        surface = Color(0xFF131D2E),
+        surfaceVariant = Color(0xFF223049),
+        panel = Color(0xE6101827),
+        field = Color(0xFF19243A),
+        menu = Color(0xF2131D2F),
+        modal = Color(0xF2101828)
     )
 
     val Crimson = ThemeColorPalette(

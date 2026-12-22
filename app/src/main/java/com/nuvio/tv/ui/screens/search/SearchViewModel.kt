@@ -915,7 +915,7 @@ class SearchViewModel @Inject constructor(
 
     private fun updateCatalogRowsNow() {
         _uiState.update { state ->
-            val orderedRows = catalogOrder.map { key ->
+            val orderedRows = nachosOrder(state.submittedQuery).map { key ->
                 catalogsMap[key]
                     ?: state.catalogRows.find {
                         it.stableKey() == key
@@ -945,10 +945,20 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    /** Nachos: the shows' row above the movies' when its best title fits what was typed better. */
+    private fun nachosOrder(query: String): List<String> {
+        val mine = catalogOrder.filter { catalogsMap[it]?.addonId == com.nuvio.tv.nachos.NachosServerSearch.ADDON_ID }
+        if (mine.size < 2 || !serverCatalog.nachosSearch.get().showsFirst(query)) return catalogOrder
+        return mine.sortedBy { if (catalogsMap[it]?.apiType == "series") 0 else 1 } + catalogOrder.filterNot { it in mine }
+    }
+
     private suspend fun searchAddons(): List<Addon> {
         // Nachos: with a media server connected, search finds what's on it (what can be played).
         val servers = serverCatalog.searchAddons.first()
-        if (com.nuvio.tv.NachosFeatures.HOME_FROM_SERVER_ONLY && servers.isNotEmpty()) return servers
+        // One search over all of their libraries, by the rules every Nachos app shares.
+        if (com.nuvio.tv.NachosFeatures.HOME_FROM_SERVER_ONLY && servers.isNotEmpty()) {
+            return listOf(serverCatalog.nachosSearch.get().addon()) + servers.map { server -> server.copy(catalogs = server.catalogs.filterNot { it.isSearchable() }) }
+        }
         return addonRepository.getInstalledAddons().first().enabledAddons()
             .filterNot { it.id == com.nuvio.tv.nachos.NachosIsraelBridge.ISRAEL_TV_ID } + servers
     }

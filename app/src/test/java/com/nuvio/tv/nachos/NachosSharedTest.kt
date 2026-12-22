@@ -128,7 +128,8 @@ class NachosSharedTest {
     }
 
     // ── Search ──
-    private fun found(typed: String, vararg names: String) = NachosTitleWords.matches(NachosTitleWords.words(typed), names.toList())
+    private fun found(typed: String, vararg names: String) =
+        NachosSearchRules.order(typed, listOf(NachosSearchRules.Title("a", true, names.toList(), null, null, null)), emptyList()).isNotEmpty()
 
     @Test fun titlesAreFoundInHebrewAndEnglish() {
         val next = arrayOf("The Next Star", "הכוכב הבא לאירוויזיון")

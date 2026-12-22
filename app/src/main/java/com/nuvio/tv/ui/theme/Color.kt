@@ -111,7 +111,7 @@ class NuvioColorScheme(
     val BackgroundElevated = if (pureBlackSurfaces) pureBlack else palette.backgroundElevated
     val BackgroundCard = if (pureBlackSurfaces) pureBlack else palette.backgroundCard
     val Surface = if (pureBlackSurfaces) pureBlack else palette.surface
-    val SurfaceVariant = if (pureBlackSurfaces) pureBlack else palette.surfaceVariant
+    val SurfaceVariant = if (pureBlackSurfaces) pureBlack else androidx.compose.ui.graphics.lerp(palette.surfaceVariant, NuvioPrimitives.white, 0.10f)
     val Panel = if (pureBlackSurfaces) pureBlack else palette.panel
     val Overlay = palette.overlay
     val Field = if (pureBlackSurfaces) pureBlack else palette.field
@@ -150,9 +150,9 @@ class NuvioColorScheme(
     val Torrent = NuvioPrimitives.torrent
     val Premium = NuvioPrimitives.premium
 
-    val Border = NuvioPrimitives.neutral750
+    val Border = if (pureBlackSurfaces) NuvioPrimitives.neutral750 else androidx.compose.ui.graphics.lerp(palette.surfaceVariant, NuvioPrimitives.white, 0.10f)
     val BorderFocused = FocusRing
-    val BorderMuted = NuvioPrimitives.neutral750.copy(alpha = 0.58f)
+    val BorderMuted = Border.copy(alpha = 0.58f)
 
     val Scrim = NuvioPrimitives.black.copy(alpha = 0.62f)
     val ImageScrim = NuvioPrimitives.black.copy(alpha = 0.58f)

@@ -6,6 +6,7 @@
 
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.nachos.nachosPosterCard
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -700,8 +701,10 @@ fun ModernHomeContent(
     val portraitBaseHeight = uiState.posterCardHeightDp.dp
     val portraitModernPosterScale = 1.08f
     val landscapeModernPosterScale = 1.34f
-    val portraitCatalogCardWidth = portraitBaseWidth * 0.84f * portraitModernPosterScale
     val portraitCatalogCardHeight = portraitBaseHeight * 0.84f * portraitModernPosterScale
+    val portraitCatalogCardWidth = com.nuvio.tv.ui.components.PosterCardStyle(
+        width = portraitBaseWidth * 0.84f * portraitModernPosterScale, height = portraitCatalogCardHeight
+    ).nachosPosterCard().width
     val landscapeCatalogCardWidth = portraitBaseWidth * 1.24f * landscapeModernPosterScale
     val landscapeCatalogCardHeight = landscapeCatalogCardWidth / 1.77f
     // Poster style reuses the portrait catalog dimensions so its artwork matches the catalogs below it.
@@ -1103,6 +1106,12 @@ fun ModernHomeContent(
                 modifier = heroMediaModifier,
                 onTrailerEnded = onTrailerEndedLambda,
                 onFirstFrameRendered = onFirstFrameRenderedLambda
+            )
+
+            // The focused artwork's own colour, under the text. A playing trailer or channel stays clean.
+            if (livePreview?.active != true) com.nuvio.tv.nachos.NachosArtworkGlow(
+                address = { heroSceneStateLambda().heroBackdrop },
+                hidden = { shouldPlayHeroTrailerState.value && heroTrailerFirstFrameRendered }
             )
 
             val heroMetadataModifier = remember(rowHorizontalPadding, rowsViewportHeight) {

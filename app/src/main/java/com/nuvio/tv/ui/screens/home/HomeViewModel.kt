@@ -288,6 +288,7 @@ class HomeViewModel @Inject constructor(
     internal var startupFlushDeadlineJob: Job? = null
     internal var startupFirstSuccessFlushJob: Job? = null
     internal val catalogLoadSemaphore = Semaphore(MAX_CATALOG_LOAD_CONCURRENCY)
+    internal val nachosRowSemaphore = Semaphore(8)
     internal var pendingCatalogLoads = 0
     internal val activeCatalogLoadJobs = mutableSetOf<Job>()
     internal var activeCatalogLoadSignature: String? = null

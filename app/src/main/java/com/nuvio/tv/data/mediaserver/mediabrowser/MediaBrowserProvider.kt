@@ -303,7 +303,7 @@ internal abstract class MediaBrowserProvider(
                 "parentId" to library.id,
                 "recursive" to "true",
                 "includeItemTypes" to library.kind.itemType(),
-                "fields" to "ProviderIds,OriginalTitle",
+                "fields" to "ProviderIds,OriginalTitle,ProductionYear",
                 "enableImages" to "false",
                 "enableUserData" to "false",
                 "startIndex" to start.toString(),
@@ -312,10 +312,24 @@ internal abstract class MediaBrowserProvider(
             )
         )
         return ServerPage(
-            items = result.items.map { ServerIndexEntry(itemId = it.id, ids = it.externalIds(), names = listOfNotNull(it.name, it.originalTitle)) },
+            items = result.items.map {
+                ServerIndexEntry(itemId = it.id, ids = it.externalIds(), year = it.productionYear, names = listOfNotNull(it.name, it.originalTitle).distinct(), kind = it.mediaKind())
+            },
             totalCount = result.totalRecordCount
         )
     }
+
+    override suspend fun titles(session: ServerSession, itemIds: List<String>): List<ServerTitle> = get(
+        session,
+        itemsEndpoint(session.userId),
+        ItemsResult.serializer(),
+        mapOf(
+            "ids" to itemIds.joinToString(","),
+            "fields" to LIST_FIELDS,
+            "imageTypeLimit" to "1",
+            "enableImageTypes" to "Primary,Backdrop,Logo"
+        )
+    ).items.mapNotNull(mapper(session)::title)
 
     /** Query that narrows a library to [query]'s title; null when this server cannot filter for it. */
     protected abstract fun titleLookupQuery(query: ServerTitleQuery): Map<String, String>?

@@ -54,7 +54,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -354,6 +356,9 @@ fun CastSection(
     }
 }
 
+/** Rounded squares, like the actors on the pause screen. */
+private val PortraitShape = RoundedCornerShape(16.dp)
+
 private const val CAST_ROLE_DIVIDER_ID = "role_divider"
 
 private fun castMemberWindowId(member: MetaCastMember, leading: Boolean): String {
@@ -490,25 +495,26 @@ private fun CastMemberItem(
                     role = Role.Button
                 },
             shape = CardDefaults.shape(
-                shape = CircleShape
+                shape = PortraitShape
             ),
             colors = CardDefaults.colors(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent
             ),
             border = CardDefaults.border(
+                border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), shape = PortraitShape),
                 focusedBorder = Border(
                     border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = CircleShape
+                    shape = PortraitShape
                 )
             )
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(CircleShape)
+                    .clip(PortraitShape)
                     .nuvioCardDepth(
-                        shape = CircleShape,
+                        shape = PortraitShape,
                         surface = CardDepthSurface.CAST,
                         style = cardDepthStyle
                     ),

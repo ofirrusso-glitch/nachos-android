@@ -29,6 +29,7 @@ data class NachosConfig(
     val iptv: List<NachosIptvSource> = emptyList(),
     val addons: List<NachosAddonRef> = emptyList(),
     val app: NachosAppSettings? = null,
+    val permissions: NachosPermissions = NachosPermissions(),
     val profiles: List<NachosProfileRef> = emptyList()
 )
 
@@ -52,8 +53,14 @@ data class NachosAppSettings(
     /** Public Telegram channels (usernames, comma or space separated) searched for subtitles. */
     val telegramSubChannels: String = "",
     /** The Home screen the owner published in the dashboard (rows and their order); null: built-in. */
-    val homeLayout: kotlinx.serialization.json.JsonElement? = null
+    val homeLayout: kotlinx.serialization.json.JsonElement? = null,
+    /** The design of every poster (dashboard → Posters); null: the app's own. */
+    val posterStyle: kotlinx.serialization.json.JsonElement? = null
 )
+
+/** What this person may do. Missing (an older server): everything. */
+@Serializable
+data class NachosPermissions(val downloads: Boolean = true)
 
 /** A profile picture in the backend's "nachos-avatars" storage bucket. */
 @kotlinx.serialization.Serializable

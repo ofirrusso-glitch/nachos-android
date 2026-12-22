@@ -34,6 +34,7 @@ class NachosAvailability @Inject constructor(
     private val known = object : LinkedHashMap<String, Pair<Boolean, Long>>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Boolean, Long>>): Boolean = size > 6000
     }
+    private val singly = Semaphore(6)
     private val file by lazy { java.io.File(context.filesDir, "nachos_availability.json") }
     @Volatile private var loaded = false
     private val saveScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
@@ -87,39 +88,31 @@ class NachosAvailability @Inject constructor(
     /** Only the titles found on a connected server (all of them when there is no server). */
     suspend fun filterItems(items: List<MetaPreview>): List<MetaPreview> {
         if (!hasServer() || items.isEmpty()) return items
-        val gate = Semaphore(12)
-        return coroutineScope {
-            items.map { item ->
-                async { gate.withPermit { item.takeIf { isOnServer(it) } } }
-            }.awaitAll()
-        }.filterNotNull()
+        return coroutineScope { items.map { item -> async { item.takeIf { isOnServer(it) } } }.awaitAll() }.filterNotNull()
     }
 
     suspend fun isOnServer(item: MetaPreview): Boolean {
         val type = item.rawType
         val key = "$type:${item.id}"
+        val kind = ServerMediaKind.fromContentType(type) ?: return false
+        // The server's own list of each library, kept on this TV and read again in the background,
+        // answers first. What was found out title by title came first before, so a new title on the
+        // server stayed out of Home for up to six hours.
+        val connections = repository.enabledConnections().filter { matcher.supports(it, kind) }
+        val answers = connections.map { matcher.inLibraryIndex(it, type, item.id, item.imdbId, listOf(item.name), item.releaseInfo?.take(4)?.toIntOrNull()) }
+        if (answers.any { it == true } || (answers.isNotEmpty() && answers.none { it == null })) return answers.any { it == true }
         load()
         synchronized(known) { known[key] }?.takeIf(::fresh)?.let { return it.first }
-        val kind = ServerMediaKind.fromContentType(type) ?: return false
-        // Fast: the server's whole library index (one download, kept for minutes). Only when
-        // that can't answer, the title is looked up on its own (several calls per title).
-        val connections = repository.enabledConnections().filter { matcher.supports(it, kind) }
-        val answers = connections.map { matcher.inLibraryIndex(it, type, item.id, item.imdbId) }
-        if (answers.any { it == true } || (answers.isNotEmpty() && answers.none { it == null })) {
-            val inIndex = answers.any { it == true }
-            synchronized(known) { known[key] = inIndex to System.currentTimeMillis() }
-            scheduleSave()
-            return inIndex
-        }
         val series = kind == ServerMediaKind.SERIES
         // A show counts when its first episode is there.
         val request = matcher.request(type, item.id, if (series) 1 else null, if (series) 1 else null) ?: return false
         val found = try {
-            withTimeoutOrNull(LOOKUP_TIMEOUT_MS) {
+            // (Several calls to the server for each title: a few at a time, so they don't hold back everything else.)
+            singly.withPermit { withTimeoutOrNull(LOOKUP_TIMEOUT_MS) {
                 repository.enabledConnections()
                     .filter { matcher.supports(it, kind) }
                     .any { matcher.match(it, request, forceRefresh = false).isNotEmpty() }
-            } ?: return false
+            } } ?: return false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

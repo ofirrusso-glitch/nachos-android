@@ -1,0 +1,28 @@
+{
+  "note": "Shared cases for the search rules in CONTRACT-v29.md section 4. Both apps run them as a test.",
+  "library": [
+    { "key": "a", "kind": "series", "names": ["The Next Star"], "tmdb": 1001, "year": 2013 },
+    { "key": "b", "kind": "series", "names": ["הכוכב הבא לאירוויזיון"], "tmdb": null, "year": 2015 },
+    { "key": "c", "kind": "movie", "names": ["הכוכב האחרון", "The Last Star"], "tmdb": 1003, "year": 2020 },
+    { "key": "d", "kind": "movie", "names": ["הג׳וקר", "Joker"], "tmdb": 1004, "year": 2019 },
+    { "key": "e", "kind": "movie", "names": ["Joker: Folie à Deux"], "tmdb": 1005, "year": 2024 },
+    { "key": "f", "kind": "series", "names": ["Star Trek"], "tmdb": 1006, "year": 1966 },
+    { "key": "g", "kind": "movie", "names": ["Star Trek"], "tmdb": 1007, "year": 2009 },
+    { "key": "h", "kind": "movie", "names": ["A Star Is Born", "כוכב נולד"], "tmdb": 1008, "year": 2018 },
+    { "key": "i", "kind": "movie", "names": ["It"], "tmdb": 1009, "year": 2017 },
+    { "key": "j", "kind": "movie", "names": ["Italian Job"], "tmdb": 1010, "year": 2003 },
+    { "key": "k", "kind": "series", "names": ["HaKochav HaBa"], "tmdb": null, "year": 2013 }
+  ],
+  "cases": [
+    { "query": "הכוכב הבא", "tmdb": [ { "id": 1001, "kind": "series", "names": ["הכוכב הבא", "The Next Star"] } ], "expect": ["a", "b"] },
+    { "query": "הכוכב הבא", "tmdb": [], "expect": ["b"] },
+    { "query": "the next star", "tmdb": [], "expect": ["a"] },
+    { "query": "ג'וקר", "tmdb": [ { "id": 1004, "kind": "movie", "names": ["ג'וקר", "Joker"] }, { "id": 1005, "kind": "movie", "names": ["ג'וקר: טירוף בשניים", "Joker: Folie à Deux"] } ], "expect": ["d", "e"] },
+    { "query": "joker", "tmdb": [], "expect": ["d", "e"] },
+    { "query": "star trek", "tmdb": [], "expect": ["g", "f"] },
+    { "query": "star", "tmdb": [], "expect": ["h", "g", "f", "c", "a"] },
+    { "query": "it", "tmdb": [], "expect": ["i"] },
+    { "query": "כוכב", "tmdb": [], "expect": ["c", "h", "b"] },
+    { "query": "הבא", "tmdb": [ { "id": 1009, "kind": "movie", "names": ["הבא בתור"] } ], "expect": ["i", "b"] }
+  ]
+}

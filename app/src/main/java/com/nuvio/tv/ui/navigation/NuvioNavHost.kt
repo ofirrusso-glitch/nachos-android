@@ -319,59 +319,6 @@ private fun PlaybackNavHost(
                     homeVmForSettings.uiState.collect { com.nuvio.tv.livetv.ondemand.OnDemandHomeSettings.last = it }
                 }
             }
-            fun createContinueWatchingRoute(
-                item: ContinueWatchingItem,
-                manualSelection: Boolean = false,
-                startFromBeginning: Boolean = false,
-                downloadMode: Boolean = false
-            ): String {
-                return when (item) {
-                    is ContinueWatchingItem.InProgress -> Screen.Stream.createRoute(
-                        videoId = item.progress.videoId.ifBlank { if (downloadMode) item.progress.contentId else "" },
-                        contentType = item.progress.contentType,
-                        title = item.progress.name,
-                        poster = item.progress.poster,
-                        backdrop = item.progress.backdrop,
-                        logo = item.progress.logo,
-                        season = item.progress.season,
-                        episode = item.progress.episode,
-                        episodeName = item.progress.episodeTitle,
-                        genres = null,
-                        year = null,
-                        contentId = item.progress.contentId,
-                        contentName = item.progress.name,
-                        runtime = null,
-                        manualSelection = manualSelection,
-                        returnToDetailOnBack = item.progress.contentType.equals("series", ignoreCase = true),
-                        returnToHomeOnBack = true,
-                        startFromBeginning = startFromBeginning,
-                        contentLanguage = item.contentLanguage,
-                        downloadMode = downloadMode
-                    )
-                    is ContinueWatchingItem.NextUp -> Screen.Stream.createRoute(
-                        videoId = item.info.videoId.ifBlank { if (downloadMode) item.info.contentId else "" },
-                        contentType = item.info.contentType,
-                        title = item.info.name,
-                        poster = item.info.poster,
-                        backdrop = item.info.backdrop,
-                        logo = item.info.logo,
-                        season = item.info.season,
-                        episode = item.info.episode,
-                        episodeName = item.info.episodeTitle,
-                        genres = null,
-                        year = null,
-                        contentId = item.info.contentId,
-                        contentName = item.info.name,
-                        runtime = null,
-                        manualSelection = manualSelection,
-                        returnToDetailOnBack = item.info.contentType.equals("series", ignoreCase = true),
-                        returnToHomeOnBack = true,
-                        startFromBeginning = startFromBeginning,
-                        contentLanguage = item.info.contentLanguage,
-                        downloadMode = downloadMode
-                    )
-                }
-            }
 
             // Live TV fork: get Live TV ready in the background, so the guide is there when opened.
             androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -1682,36 +1629,18 @@ private fun PlaybackNavHost(
         }
 
         rootComposable(Screen.Library.route) {
-            LibraryScreen(
-                onOpenDownloads = { navController.navigate(Screen.PlaylistDownloads.route) },
-                showBuiltInHeader = !hideBuiltInHeaders,
+            // What the profile in use is watching, saved, liked and watched (the servers' own shelves are Home's rows).
+            fun play(item: ContinueWatchingItem, fromBeginning: Boolean) {
+                if (playbackAvailability.canStream(item)) navController.navigate(createContinueWatchingRoute(item, startFromBeginning = fromBeginning))
+                else Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+            }
+            com.nuvio.tv.ui.screens.library.MyNachosScreen(
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
-                    navController.navigate(Screen.Detail.createRoute(itemId, itemType, addonBaseUrl))
+                    navController.navigate(Screen.Detail.createRoute(itemId, itemType, addonBaseUrl, heroBackdropUrl = HeroBackdropState.consumeAndClear()))
                 },
-                onNavigateToCatalogSeeAll = { catalogId, addonId, type ->
-                    navController.navigate(Screen.CatalogSeeAll.createRoute(catalogId, addonId, type))
-                },
-                onCloudPlaybackResolved = { info ->
-                    val filename = info.filename ?: info.file.name
-                    navController.navigate(
-                        Screen.Player.createRoute(
-                            streamUrl = info.url,
-                            title = filename,
-                            streamName = filename,
-                            contentType = "cloud",
-                            contentName = info.item.name,
-                            videoId = "${info.item.stableKey}:${info.file.stableKey}",
-                            season = 1,
-                            episode = info.sequenceIndex + 1,
-                            episodeTitle = filename,
-                            filename = filename,
-                            videoSize = info.videoSizeBytes,
-                            addonName = info.item.providerName,
-                            streamDescription = info.item.name,
-                            cloudSessionToken = info.sessionToken
-                        )
-                    )
-                }
+                onContinue = { play(it, false) },
+                onOpenDetails = { item -> navController.navigate(Screen.Detail.createRoute(itemId = item.contentId(), itemType = item.contentType())) },
+                onStartFromBeginning = { play(it, true) }
             )
         }
 
@@ -2393,5 +2322,60 @@ private fun PlaybackNavHost(
                 }
             )
         }
+    }
+}
+
+/** Where a Continue Watching card goes on from (Home and My Nachos). */
+private fun createContinueWatchingRoute(
+    item: ContinueWatchingItem,
+    manualSelection: Boolean = false,
+    startFromBeginning: Boolean = false,
+    downloadMode: Boolean = false
+): String {
+    return when (item) {
+        is ContinueWatchingItem.InProgress -> Screen.Stream.createRoute(
+            videoId = item.progress.videoId.ifBlank { if (downloadMode) item.progress.contentId else "" },
+            contentType = item.progress.contentType,
+            title = item.progress.name,
+            poster = item.progress.poster,
+            backdrop = item.progress.backdrop,
+            logo = item.progress.logo,
+            season = item.progress.season,
+            episode = item.progress.episode,
+            episodeName = item.progress.episodeTitle,
+            genres = null,
+            year = null,
+            contentId = item.progress.contentId,
+            contentName = item.progress.name,
+            runtime = null,
+            manualSelection = manualSelection,
+            returnToDetailOnBack = item.progress.contentType.equals("series", ignoreCase = true),
+            returnToHomeOnBack = true,
+            startFromBeginning = startFromBeginning,
+            contentLanguage = item.contentLanguage,
+            downloadMode = downloadMode
+        )
+        is ContinueWatchingItem.NextUp -> Screen.Stream.createRoute(
+            videoId = item.info.videoId.ifBlank { if (downloadMode) item.info.contentId else "" },
+            contentType = item.info.contentType,
+            title = item.info.name,
+            poster = item.info.poster,
+            backdrop = item.info.backdrop,
+            logo = item.info.logo,
+            season = item.info.season,
+            episode = item.info.episode,
+            episodeName = item.info.episodeTitle,
+            genres = null,
+            year = null,
+            contentId = item.info.contentId,
+            contentName = item.info.name,
+            runtime = null,
+            manualSelection = manualSelection,
+            returnToDetailOnBack = item.info.contentType.equals("series", ignoreCase = true),
+            returnToHomeOnBack = true,
+            startFromBeginning = startFromBeginning,
+            contentLanguage = item.info.contentLanguage,
+            downloadMode = downloadMode
+        )
     }
 }
