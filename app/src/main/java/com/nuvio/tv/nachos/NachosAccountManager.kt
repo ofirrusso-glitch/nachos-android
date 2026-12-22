@@ -117,6 +117,9 @@ class NachosAccountManager @Inject constructor(
             var first = true
             profileManager.get().activeProfileId.collectLatest {
                 if (first) { first = false; return@collectLatest }
+                // The profile's subtitle languages at once, from the settings this TV has: a video started
+                // in the first seconds (or without a connection) used to look for English ones.
+                readConfig()?.let { config -> runCatching { applyPlayerPreferences(config) } }
                 // The profile's own stores (add-ons, servers, Live TV) switch over a moment after
                 // the profile does: apply a few times so nothing lands in the previous profile.
                 for (wait in PROFILE_CHECKS_MS) {
@@ -139,13 +142,36 @@ class NachosAccountManager @Inject constructor(
                 delay(15_000L)
                 while (isActive) {
                     runCatching { refresh() }
+                    refreshLibraries()
                     delay(REFRESH_INTERVAL_MS)
                 }
             }
         }
     }
 
+    private var librariesAt = 0L
+
+    /**
+     * The libraries on each media server, asked for again now and then. They used to be read once, when
+     * the server was connected: a library added to it later was in no list and in no search.
+     */
+    private suspend fun refreshLibraries() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (librariesAt != 0L && now - librariesAt < LIBRARIES_EVERY_MS) return
+        librariesAt = now
+        for (connection in servers.uiState.value.enabledConnections) {
+            try {
+                servers.refreshLibraries(connection.id)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                librariesAt = 0L // not reachable now: at the next check
+            }
+        }
+    }
+
     fun refreshNow() {
+        librariesAt = 0L
         scope.launch { runCatching { refresh(force = true) } }
     }
 
@@ -154,7 +180,7 @@ class NachosAccountManager @Inject constructor(
     }
 
     /** QR sign-in: a code for this TV to show; [pollLink] then waits for a phone to approve it. */
-    suspend fun startLink(): NachosLinkCode = client.linkStart(deviceModel())
+    suspend fun startLink(): NachosLinkCode = client.linkStart(deviceModel(), deviceId)
 
     /** True once the phone approved [code] and this TV is signed in; false while still waiting. */
     suspend fun pollLink(code: NachosLinkCode): Boolean {
@@ -406,6 +432,14 @@ class NachosAccountManager @Inject constructor(
                 collectionsPending = true
                 Log.w(TAG, "Collections not applied: ${it.javaClass.simpleName}")
             }
+        // The posters the owner made. A server without them yet (an older setup) has none.
+        runCatching {
+            val answer = client.postersInUse(session, NachosPosterLibrary.version)
+            NachosPosterLibrary.set(context, answer) { client.publicFile("nachos-posters", it) }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            Log.w(TAG, "Posters not applied: ${it.javaClass.simpleName}")
+        }
         if (NachosKeys.tmdb.isBlank()) return
         // Everything from TMDB, always in the app's own language.
         val language = nachosAppLanguage()
@@ -423,14 +457,29 @@ class NachosAccountManager @Inject constructor(
         val collections = dagger.hilt.android.EntryPointAccessors.fromApplication(
             context.applicationContext, NachosKidsEntryPoint::class.java
         ).nachosCollections()
-        if (version == collections.ownerVersion()) {
-            // (Cheap when nothing changed; a new Home layout can ask for other built-in collections.)
-            collections.ensure(profileManager.get().activeProfileId.value)
-            return
+        if (version != collections.ownerVersion()) {
+            val text = if (version.isEmpty()) null else client.collections(session)
+            collections.setOwner(version, text)
         }
-        val text = if (version.isEmpty()) null else client.collections(session)
-        collections.setOwner(version, text)
+        // (Cheap when nothing changed; a new Home layout can ask for other built-in collections.)
         collections.ensure(profileManager.get().activeProfileId.value)
+        tellShown(session, collections)
+    }
+
+    /** Tells the dashboard what this TV really made of the published collections, when that changed. */
+    private suspend fun tellShown(session: NachosSession, collections: NachosCollections) {
+        runCatching {
+            val installed = addons.getInstalledAddons().first().map { it.id }.toSet()
+            val (cards, missing) = collections.ownerShown(installed)
+            val version = collections.ownerVersion()
+            val told = "$version|$cards|${missing.joinToString(",")}"
+            if (prefs.getString(KEY_SHOWN_TOLD, null) == told) return
+            client.collectionsShown(session, deviceId, version, cards, missing)
+            prefs.edit().putString(KEY_SHOWN_TOLD, told).apply()
+        }.onFailure {
+            if (it is CancellationException) throw it
+            Log.d(TAG, "Shown collections not told: ${it.javaClass.simpleName}")
+        }
     }
 
     /**
@@ -501,6 +550,21 @@ class NachosAccountManager @Inject constructor(
         client.tasteSet(session, profileId, itemKey, signal)
     }
 
+    /** Who is signed in on this TV, or null. */
+    fun signedInUserId(): String? =
+        if (mutableState.value is NachosAccountState.Ready && client.isConfigured) readSession()?.userId?.takeIf { it.isNotBlank() } else null
+
+    /** One round of the shared history or marks (see NachosHistorySync); null when nobody is signed in. */
+    suspend fun watchSync(profileId: Int, since: Long, changes: String): String? {
+        val session = currentSession() ?: return null
+        return client.sync(session, "nachos_watch_sync", profileId, since, changes)
+    }
+
+    suspend fun tasteSync(profileId: Int, since: Long, changes: String): String? {
+        val session = currentSession() ?: return null
+        return client.sync(session, "nachos_taste_sync", profileId, since, changes)
+    }
+
     suspend fun tasteList(profileId: Int): List<NachosTaste>? {
         val session = currentSession() ?: return null
         return client.tasteList(session, profileId)
@@ -551,7 +615,10 @@ class NachosAccountManager @Inject constructor(
         // Player settings belong to each profile, so each profile gets them (not only the first one).
         val profile = runCatching { profileManager.get().activeProfileId.value }.getOrDefault(0)
         val appliedKey = "${KEY_APPLIED_PLAYER}_p$profile"
-        if (prefs.getString(appliedKey, null) == fingerprint) return
+        // "Applied" counts only while the profile really holds a language: a store that was cleared or made
+        // again (the profile was deleted and a new one took its number) would stay on English forever.
+        val never = autoSubtitles && playerSettings.playerSettings.first().subtitleStyle.isPreferredLanguageSystemDefault
+        if (prefs.getString(appliedKey, null) == fingerprint && !never) return
 
         if (autoSubtitles) {
             playerSettings.setSubtitlePreferredLanguage(languages.first())
@@ -858,6 +925,7 @@ class NachosAccountManager @Inject constructor(
         const val KEY_SESSION = "session"
         const val KEY_CONFIG = "config"
         const val KEY_VERSION = "config_version"
+        const val KEY_SHOWN_TOLD = "collections_shown_told"
         const val KEY_MANAGED_SERVERS = "managed_servers"
         const val KEY_MANAGED_ADDONS = "managed_addons"
         const val KEY_MANAGED_PLAYLISTS = "managed_playlists"
@@ -875,6 +943,7 @@ class NachosAccountManager @Inject constructor(
         const val KEY_PROFILES_PULLED = "profiles_pulled"
         const val KEY_PROFILES_SYNCED = "profiles_synced"
         const val REFRESH_INTERVAL_MS = 2 * 60 * 1000L
+        const val LIBRARIES_EVERY_MS = 60 * 60_000L
         const val TOKEN_MARGIN_MS = 2 * 60 * 1000L
         val AFTER_SIGN_IN_CHECKS_MS = listOf(3_000L, 8_000L, 15_000L, 30_000L, 60_000L, 120_000L)
         /** Waits between the applies after a profile change (each counted from the previous one). */

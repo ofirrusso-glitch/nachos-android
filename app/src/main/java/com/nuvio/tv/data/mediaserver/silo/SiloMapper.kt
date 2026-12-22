@@ -190,7 +190,7 @@ internal class SiloMapper(address: String, private val connectionId: String) {
     }
 
     fun indexEntry(item: CatalogItemWire): ServerIndexEntry =
-        ServerIndexEntry(itemId = item.contentId, ids = item.externalIds(), year = item.year)
+        ServerIndexEntry(itemId = item.contentId, ids = item.externalIds(), year = item.year, names = listOf(item.title))
 
     private fun releaseInfo(item: CatalogItemWire, kind: ServerMediaKind): String? {
         val start = item.year ?: (item.releaseDate ?: item.firstAirDate)?.take(4)?.toIntOrNull() ?: return null

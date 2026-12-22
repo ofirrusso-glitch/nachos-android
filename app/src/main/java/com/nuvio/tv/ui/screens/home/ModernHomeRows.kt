@@ -236,6 +236,7 @@ private fun ModernCatalogRowItem(
     item: ModernCarouselItem,
     payload: ModernPayload,
     rowKey: String,
+    ranked: Boolean,
     itemIndex: Int,
     requester: FocusRequester,
     targetFocusStore: TargetFocusStore,
@@ -413,7 +414,7 @@ private fun ModernCatalogRowItem(
     }
 
     ModernCarouselCard(
-        rank = remember(rowKey, itemIndex) { com.nuvio.tv.nachos.nachosRank(rowKey, itemIndex) },
+        rank = remember(ranked, itemIndex) { com.nuvio.tv.nachos.nachosRank(ranked, itemIndex) },
         item = item,
         useLandscapeOverlayTreatment = useLandscapePosters,
         alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
@@ -1054,6 +1055,7 @@ internal fun ModernRowSection(
                                 item = item,
                                 payload = payload,
                                 rowKey = row.key,
+                                ranked = row.ranked,
                                 itemIndex = index,
                                 requester = requester,
                                 targetFocusStore = targetFocusStore,

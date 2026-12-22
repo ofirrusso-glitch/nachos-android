@@ -35,7 +35,9 @@ data class NachosHomeLayout(
         data class Custom(val items: List<Pair<Boolean, Int>>) : Content
     }
 
-    data class RowSpec(val key: String, val title: String?, val content: Content, val position: Int = 0, val names: Map<String, String> = emptyMap()) {
+    data class RowSpec(val key: String, val title: String?, val content: Content, val position: Int = 0, val names: Map<String, String> = emptyMap(),
+        /** Marked as a Top 10 in the dashboard: its cards show their places. */
+        val ranked: Boolean = false) {
         /** The owner's name for the row in [language]; null: the app's own (built-in rows). */
         fun titleIn(language: String): String? = names[language] ?: title
 
@@ -117,7 +119,7 @@ data class NachosHomeLayout(
                 }
                 else -> return null
             }
-            return RowSpec(key, title, content, names = NachosWords.byLanguage(r, "titles", 80))
+            return RowSpec(key, title, content, names = NachosWords.byLanguage(r, "titles", 80), ranked = r.optBoolean("ranked"))
         }
 
         private fun params(o: JSONObject?): Map<String, String> {

@@ -100,6 +100,7 @@ class TmdbService @Inject constructor(
                 cacheMutex.withLock {
                     imdbToTmdbCache[cacheKey] = found.id
                     tmdbToImdbCache["${found.id}:$normalizedType"] = imdbId
+                    com.nuvio.tv.nachos.NachosIds.learn(nachosKind(normalizedType), imdbId, found.id)
                 }
 
                 requestDeferred.complete(found.id)
@@ -174,6 +175,7 @@ class TmdbService @Inject constructor(
                 cacheMutex.withLock {
                     tmdbToImdbCache[cacheKey] = imdbId
                     imdbToTmdbCache["$imdbId:$normalizedType"] = tmdbId
+                    com.nuvio.tv.nachos.NachosIds.learn(nachosKind(normalizedType), imdbId, tmdbId)
                 }
 
                 requestDeferred.complete(imdbId)
@@ -286,7 +288,10 @@ class TmdbService @Inject constructor(
         val normalizedType = normalizeMediaType(mediaType)
         imdbToTmdbCache["$imdbId:$normalizedType"] = tmdbId
         tmdbToImdbCache["$tmdbId:$normalizedType"] = imdbId
+        com.nuvio.tv.nachos.NachosIds.learn(nachosKind(normalizedType), imdbId, tmdbId)
     }
+
+    private fun nachosKind(normalizedType: String): String = if (normalizedType == "movie") "movie" else "series"
 
     /** Returns the cached TMDB ID for an IMDB ID without making any network call. */
     fun cachedTmdbId(imdbId: String): Int? =

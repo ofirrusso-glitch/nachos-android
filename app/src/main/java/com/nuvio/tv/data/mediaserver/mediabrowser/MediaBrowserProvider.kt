@@ -303,7 +303,7 @@ internal abstract class MediaBrowserProvider(
                 "parentId" to library.id,
                 "recursive" to "true",
                 "includeItemTypes" to library.kind.itemType(),
-                "fields" to "ProviderIds",
+                "fields" to "ProviderIds,OriginalTitle",
                 "enableImages" to "false",
                 "enableUserData" to "false",
                 "startIndex" to start.toString(),
@@ -312,7 +312,7 @@ internal abstract class MediaBrowserProvider(
             )
         )
         return ServerPage(
-            items = result.items.map { ServerIndexEntry(itemId = it.id, ids = it.externalIds()) },
+            items = result.items.map { ServerIndexEntry(itemId = it.id, ids = it.externalIds(), names = listOfNotNull(it.name, it.originalTitle)) },
             totalCount = result.totalRecordCount
         )
     }

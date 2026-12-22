@@ -116,7 +116,7 @@ fun NachosSignInScreen(
         working = working,
         error = error?.message(),
         notice = turnedOff?.reason?.message(),
-        phone = rememberPhoneSignIn(manager),
+        phone = rememberPhoneSignIn(manager) { reason -> error = reason },
         onSignIn = {
             if (!working && username.isNotBlank() && password.isNotEmpty()) {
                 working = true
@@ -143,7 +143,7 @@ fun NachosSignInScreen(
  * entered there, and this TV signs itself in (the password never comes here).
  */
 @Composable
-private fun rememberPhoneSignIn(manager: NachosAccountManager): NachosPhoneSignIn {
+private fun rememberPhoneSignIn(manager: NachosAccountManager, onProblem: (NachosAccountException.Reason?) -> Unit): NachosPhoneSignIn {
     val page = remember { manager.linkPage() } ?: return NachosPhoneSignIn.Hidden
     var state by remember { mutableStateOf<NachosPhoneSignIn>(NachosPhoneSignIn.Loading) }
     LaunchedEffect(Unit) {
@@ -165,17 +165,22 @@ private fun rememberPhoneSignIn(manager: NachosAccountManager): NachosPhoneSignI
                 qr = com.nuvio.tv.core.qr.QrCodeGenerator.generate(url, 480, 0).asImageBitmap(),
                 code = fresh.code.chunked(4).joinToString(" ")
             )
-            val until = System.currentTimeMillis() + (fresh.expiresInSec - 20).coerceAtLeast(60) * 1000L
-            while (System.currentTimeMillis() < until) {
+            // Not the clock of the day: a TV that sets it right after starting would keep a code too long.
+            // A new code comes well before the old one ends, so nobody types one that is about to.
+            val until = android.os.SystemClock.elapsedRealtime() + (fresh.expiresInSec - 60).coerceAtLeast(60) * 1000L
+            while (android.os.SystemClock.elapsedRealtime() < until) {
                 delay(3_000L)
-                val done = try {
-                    manager.pollLink(fresh)
+                val next = try {
+                    if (manager.pollLink(fresh)) return@LaunchedEffect
+                    NachosLinkRules.Next.KEEP
                 } catch (cancel: CancellationException) {
                     throw cancel
-                } catch (_: Throwable) {
-                    false
+                } catch (failure: Throwable) {
+                    NachosLinkRules.after(failure).also {
+                        if (it == NachosLinkRules.Next.NEW_CODE_AND_SAY) onProblem(failure.nachosReason())
+                    }
                 }
-                if (done) return@LaunchedEffect
+                if (next != NachosLinkRules.Next.KEEP) break
             }
         }
     }

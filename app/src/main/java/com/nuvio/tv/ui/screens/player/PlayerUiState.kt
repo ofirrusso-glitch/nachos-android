@@ -149,8 +149,8 @@ data class PlayerUiState(
     val isHdrVideo: Boolean = false,
     // Addon subtitles
     val addonSubtitles: List<Subtitle> = emptyList(),
-    /** Nachos: Hebrew AI translation in progress (0..1; 0 while it starts). Null: none running. */
-    val nachosTranslationProgress: Float? = null,
+    /** Nachos: the Hebrew AI translation being made, just finished or just failed. Null: nothing to say. */
+    val nachosTranslation: NachosTranslationNote? = null,
     /** Nachos: where the subtitles stand, shown only inside the subtitle settings. */
     val nachosSubtitleStatus: NachosSubtitleStatus? = null,
     val isLoadingAddonSubtitles: Boolean = false,

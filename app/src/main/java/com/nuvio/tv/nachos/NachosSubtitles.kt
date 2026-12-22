@@ -179,7 +179,7 @@ class NachosSubtitles @Inject constructor(
         title: String?,
         evidence: Evidence?,
         own: Pair<String, String>? = null,
-        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
+        onProgress: (done: Int, total: Int, waiting: Boolean) -> Unit = { _, _, _ -> }
     ): Subtitle? = withContext(Dispatchers.IO) {
         lastError = null
         val lookup = currentLookup ?: return@withContext null
@@ -187,10 +187,13 @@ class NachosSubtitles @Inject constructor(
         // A long film takes many calls: it goes on as long as the count goes up.
         var best = -1
         var still = 0
+        // The first question only asks how much there is to translate, so the screen can say so at once.
+        var asking = true
         while (still < MAX_CALLS_WITHOUT_PROGRESS) {
             val access = account.backendAccess(FUNCTION) ?: return@withContext null
             val body = buildJsonObject {
                 put("action", "translate")
+                if (asking) put("begin", true)
                 own?.let { (text, language) ->
                     put("sourceText", text)
                     put("sourceLang", language)
@@ -214,12 +217,15 @@ class NachosSubtitles @Inject constructor(
                 continue
             }
             failures = 0
+            val first = asking
+            asking = false
             val status = result.string("status")
             val file = result.string("file")
             val done = (result["done"] as? JsonPrimitive)?.intOrNull ?: 0
             val total = (result["total"] as? JsonPrimitive)?.intOrNull ?: 0
-            if (status != "done") onProgress(done, total)
-            if (done > best) { best = done; still = 0 } else still++
+            if (status != "done") onProgress(done, total, status == "waiting")
+            if (first) { best = done; if (status == "working") continue }
+            else if (done > best) { best = done; still = 0 } else still++
             // Another TV is translating the same subtitle right now: wait for it instead of
             // translating the same lines twice (the server answers "waiting").
             if (status == "waiting") {

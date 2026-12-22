@@ -102,17 +102,3 @@ internal fun NachosQualityPanel(
         if (qualities.isNotEmpty()) runCatching { focusRequester.requestFocus() }
     }
 }
-
-/** Nachos: the one subtitle line ever shown over the picture, only while a translation is being made. */
-@Composable
-internal fun NachosTranslationBadge(progress: Float, modifier: Modifier = Modifier) {
-    val percent = (progress * 100).toInt().coerceIn(0, 99)
-    Text(
-        text = stringResource(R.string.nachos_translating) + if (percent > 0) "  $percent%" else "",
-        style = MaterialTheme.typography.bodySmall,
-        color = Color.White.copy(alpha = 0.85f),
-        modifier = modifier
-            .background(Color(0x99101014), RoundedCornerShape(50))
-            .padding(horizontal = 14.dp, vertical = 7.dp)
-    )
-}

@@ -18,7 +18,9 @@ data class AddonCatalogCollectionSource(
     val addonId: String,
     val type: String,
     val catalogId: String,
-    val genre: String? = null
+    val genre: String? = null,
+    /** Nachos: this list is a Top 10 (its cards show their places); null: not said. */
+    val ranked: Boolean? = null
 ) : CollectionSource
 
 @Immutable
@@ -38,7 +40,9 @@ data class TmdbCollectionSource(
     /** Nachos: more MDBList lists joined into this row (ids separated by commas), e.g. every Oscar category. */
     val mdbMore: String? = null,
     /** Nachos: titles picked by hand (TMDB ids, in this order) instead of a list. */
-    val picked: List<Int>? = null
+    val picked: List<Int>? = null,
+    /** Nachos: this list is a Top 10 (its cards show their places); null: not said. */
+    val ranked: Boolean? = null
 ) : CollectionSource
 
 @Immutable
@@ -47,7 +51,9 @@ data class TraktCollectionSource(
     val traktListId: Long,
     val mediaType: TmdbCollectionMediaType = TmdbCollectionMediaType.MOVIE,
     val sortBy: String = TraktListSort.RANK.value,
-    val sortHow: String = TraktSortHow.ASC.value
+    val sortHow: String = TraktSortHow.ASC.value,
+    /** Nachos: this list is a Top 10 (its cards show their places); null: not said. */
+    val ranked: Boolean? = null
 ) : CollectionSource
 
 enum class TmdbCollectionSourceType {
@@ -148,7 +154,11 @@ data class CollectionFolder(
     val heroDescription: String? = null,
     val heroTypeText: String? = null,
     val heroYearText: String? = null,
-    val heroPlaceText: String? = null
+    val heroPlaceText: String? = null,
+    /** Nachos: cards inside this card (up to three levels), shown above its own lists. */
+    val folders: List<CollectionFolder> = emptyList(),
+    /** Nachos: every list of this card is a Top 10; null: each list says for itself. */
+    val ranked: Boolean? = null
 ) {
     val catalogSources: List<CollectionCatalogSource>
         get() = sources.mapNotNull { source ->

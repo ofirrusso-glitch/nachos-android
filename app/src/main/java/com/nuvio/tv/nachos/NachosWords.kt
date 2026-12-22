@@ -27,13 +27,17 @@ object NachosWords {
         val collections = JSONArray(json)
         forEachObject(collections) { c ->
             rename(c, language)
-            forEachObject(c.optJSONArray("folders")) { f ->
-                rename(f, language)
-                (byLanguage(f, "descriptions", 600)[language] ?: clean(f, "description", 600))?.let { f.put("description", it) }
-                forEachObject(f.optJSONArray("sources")) { rename(it, language) }
-            }
+            forEachObject(c.optJSONArray("folders")) { folderIn(it, language, 1) }
         }
         return collections.toString()
+    }
+
+    /** A card, its lists and the cards inside it. */
+    private fun folderIn(f: JSONObject, language: String, level: Int) {
+        rename(f, language)
+        (byLanguage(f, "descriptions", 600)[language] ?: clean(f, "description", 600))?.let { f.put("description", it) }
+        forEachObject(f.optJSONArray("sources")) { rename(it, language) }
+        if (level < 5) forEachObject(f.optJSONArray("folders")) { folderIn(it, language, level + 1) }
     }
 
     private fun rename(o: JSONObject, language: String) {

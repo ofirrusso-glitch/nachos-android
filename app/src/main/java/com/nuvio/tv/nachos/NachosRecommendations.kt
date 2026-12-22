@@ -28,6 +28,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -75,7 +76,8 @@ class NachosRecommendations @Inject constructor(
         return "$kind:tmdb:$tmdb"
     }
 
-    fun signal(key: String): Int? = local(profileId()).optJSONObject(key)?.optInt("s")
+    /** 0 is a mark that was taken off; it is kept so the other devices hear about it. */
+    fun signal(key: String): Int? = local(profileId()).optJSONObject(key)?.optInt("s")?.takeIf { it != 0 }
 
     /** Saves a mark ([signal] null removes it) on this TV and on the backend. */
     suspend fun mark(type: String, id: String, signal: Int?, profileId: Int = profileId(), onlyIfNew: Boolean = false, imdbId: String? = null) {
@@ -86,27 +88,44 @@ class NachosRecommendations @Inject constructor(
     suspend fun setKey(key: String, signal: Int?, profileId: Int = profileId(), onlyIfNew: Boolean = false) {
         val data = local(profileId)
         if (onlyIfNew && data.has(key)) return
-        if (signal == null) data.remove(key) else data.put(key, JSONObject().put("s", signal).put("t", System.currentTimeMillis()))
+        data.put(key, NachosTasteRules.mark(signal, System.currentTimeMillis(), auto = onlyIfNew))
         saveLocal(profileId, data)
-        runCatching { account.tasteSet(profileId, key, signal) }
-            .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "Taste not saved: ${it.javaClass.simpleName}") }
+        // Not reachable now: it stays marked as unsent and goes with the next round.
+        scope.launch { sync(profileId) }
     }
 
-    /** The backend's copy wins (another TV may have added marks); fetched at most every 10 minutes. */
+    /** Fetches what other devices marked, at most every few minutes (a mark made here goes at once). */
     private suspend fun pull(profileId: Int) {
         val last = pulledAt[profileId] ?: 0L
-        if (System.currentTimeMillis() - last < PULL_EVERY_MS) return
-        val remote = runCatching { account.tasteList(profileId) }.getOrNull() ?: return
-        pulledAt = HashMap(pulledAt).apply { put(profileId, System.currentTimeMillis()) }
-        val data = JSONObject()
-        remote.forEach { t ->
-            val at = t.at?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } ?: 0L
-            data.put(t.item, JSONObject().put("s", t.signal).put("t", at))
+        if (last > 0 && android.os.SystemClock.elapsedRealtime() - last < PULL_EVERY_MS) return
+        sync(profileId)
+    }
+
+    private val syncMutex = kotlinx.coroutines.sync.Mutex()
+
+    /** Sends the marks made here and takes over what is newer from the other devices. */
+    private suspend fun sync(profileId: Int) = syncMutex.withLock {
+        try {
+            val user = account.signedInUserId() ?: return@withLock
+            // Another account's place in the list means nothing here.
+            var cursor = if (prefs.getString("user$profileId", null) == user) prefs.getLong("cursor$profileId", 0L) else 0L
+            var more = true
+            while (more) {
+                val sending = NachosTasteRules.unsent(local(profileId), first = cursor == 0L)
+                val answer = account.tasteSync(profileId, cursor, sending.toString()) ?: return@withLock
+                val result = JSONObject(answer)
+                // Read again: something may have been marked while this was on its way.
+                saveLocal(profileId, NachosTasteRules.join(local(profileId), sending, result.optJSONArray("items") ?: org.json.JSONArray()))
+                cursor = result.optLong("cursor", cursor)
+                prefs.edit().putString("user$profileId", user).putLong("cursor$profileId", cursor).apply()
+                more = result.optBoolean("more") || sending.length() == NachosTasteRules.AT_ONCE
+            }
+            pulledAt = HashMap(pulledAt).apply { put(profileId, android.os.SystemClock.elapsedRealtime()) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Marks not synced: ${e.javaClass.simpleName}")
         }
-        // Marks made on this TV that haven't reached the backend yet stay.
-        val mine = local(profileId)
-        mine.keys().forEach { k -> if (!data.has(k)) data.put(k, mine.getJSONObject(k)) }
-        saveLocal(profileId, data)
     }
 
     /** "Picked for you" for the active profile (empty until it has liked or watched something). */
@@ -119,7 +138,7 @@ class NachosRecommendations @Inject constructor(
         data class Mark(val key: String, val signal: Int, val at: Long)
         val marks = data.keys().asSequence().mapNotNull { k ->
             data.optJSONObject(k)?.let { Mark(k, it.optInt("s"), it.optLong("t")) }
-        }.toList()
+        }.filter { it.signal != 0 }.toList()
         val liked = marks.filter { it.signal > 0 }.sortedByDescending { it.at }
         // The latest title has its own "Because you watched" row (when there are two or more), so
         // "For you" is built from the others and the two rows don't repeat each other.
@@ -164,7 +183,7 @@ class NachosRecommendations @Inject constructor(
         val profile = profileId()
         pull(profile)
         val data = local(profile)
-        val marks = data.keys().asSequence().mapNotNull { k -> data.optJSONObject(k)?.let { Triple(k, it.optInt("s"), it.optLong("t")) } }.toList()
+        val marks = data.keys().asSequence().mapNotNull { k -> data.optJSONObject(k)?.let { Triple(k, it.optInt("s"), it.optLong("t")) } }.filter { it.second != 0 }.toList()
         val liked = marks.filter { it.second > 0 }
         // With one title only, "For you" already shows its picks.
         if (liked.size < 2) return@withContext null
@@ -218,7 +237,7 @@ class NachosRecommendations @Inject constructor(
         const val SIGNAL_NOT_FOR_ME = -1
         private const val MAX_SEEDS = 12
         private const val MAX_RESULTS = 60
-        private const val PULL_EVERY_MS = 10 * 60 * 1000L
+        private const val PULL_EVERY_MS = 3 * 60 * 1000L
         /** Animation, Family, Kids. */
         val KIDS_GENRES = setOf(16, 10751, 10762)
     }

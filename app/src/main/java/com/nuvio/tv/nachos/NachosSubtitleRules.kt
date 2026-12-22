@@ -20,6 +20,24 @@ object NachosSubtitleRules {
         else -> !hebrew
     }
 
+    private val HEBREW_NAME = Regex("(?i)(^|[^a-z])(he|heb|hebrew|iw)([^a-z]|$)")
+    private val SIGNS_NAME = Regex("(?i)(^|[^a-z])(forced|signs?|songs?)([^a-z]|$)")
+
+    /**
+     * Is a track inside the video Hebrew? By its language, or, since files often leave that empty or
+     * "und", by its name in either language ("Hebrew", "Heb SRT", "עברית"), whatever language the app
+     * itself is in. A track that says it is another language isn't Hebrew because of its name.
+     */
+    fun isHebrewTrack(language: String?, name: String?, matches: (String, String) -> Boolean): Boolean {
+        val code = language?.trim().orEmpty()
+        if (code.isNotEmpty() && matches(code, "he")) return true
+        val unknown = code.isEmpty() || code.lowercase() in setOf("und", "unk", "unknown", "mis", "mul", "zxx", "qaa")
+        return unknown && name != null && (name.contains("עברית") || HEBREW_NAME.containsMatchIn(name))
+    }
+
+    /** Only signs, songs or foreign lines: not a subtitle to watch with. */
+    fun isPartial(name: String?): Boolean = name != null && (SIGNS_NAME.containsMatchIn(name) || name.contains("כפוי"))
+
     /** Where one of the backend's subtitles is from, by its id ("nachos:wz:123"): for the owner's numbers. */
     fun providerOf(id: String): String = when (id.removePrefix(NachosSubtitles.ID_PREFIX).substringBefore(':')) {
         "os" -> "OpenSubtitles"

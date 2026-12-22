@@ -112,6 +112,7 @@ import kotlinx.coroutines.launch
 fun FolderDetailScreen(
     viewModel: FolderDetailViewModel = hiltViewModel(),
     onNavigateToDetail: (String, String, String) -> Unit,
+    onOpenFolder: (String, String) -> Unit,
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -130,7 +131,7 @@ fun FolderDetailScreen(
         true
     }) {
         Box(Modifier.fillMaxSize().padding(top = if (preview != null && classic) PreviewHeight else 0.dp)) {
-            FolderDetailContent(viewModel, uiState, onNavigateToDetail, onBack)
+            FolderDetailContent(viewModel, uiState, onNavigateToDetail, onOpenFolder, onBack)
         }
         if (preview != null && !modernHero) {
             HomePreviewSurface(
@@ -155,6 +156,7 @@ private fun FolderDetailContent(
     viewModel: FolderDetailViewModel,
     uiState: FolderDetailUiState,
     onNavigateToDetail: (String, String, String) -> Unit,
+    onOpenFolder: (String, String) -> Unit,
     onBack: () -> Unit
 ) {
     val rowsFocusState by viewModel.rowsFocusState.collectAsStateWithLifecycle()
@@ -205,6 +207,7 @@ private fun FolderDetailContent(
             enrichedPreviews = enrichedPreviews,
             failedEnrichmentIds = failedEnrichmentIds,
             onNavigateToDetail = onNavigateToDetailWithTrailer,
+            onOpenFolder = onOpenFolder,
             onLoadMoreCatalog = viewModel::loadMoreForCatalog,
             onSelectTab = viewModel::selectTab,
             onLoadMoreForSelectedTab = { viewModel.loadMoreItems(viewModel.uiState.value.selectedTabIndex) },
@@ -599,26 +602,32 @@ private fun TabbedGridContent(
                 ) { index, item ->
                     val itemKey = "${item.id}_$index"
                     val focusReq = itemFocusRequesters.getOrPut(itemKey) { FocusRequester() }
-                    GridContentCard(
-                        item = item,
-                        posterCardStyle = posterCardStyle,
-                        focusRequester = focusReq,
-                        isWatched = isItemWatched(item),
-                        showReleaseInfo = true,
-                        onFocused = { lastFocusedItemKey = itemKey },
-                        onClick = {
-                            HeroBackdropState.update(item.backdropUrl)
-                            onNavigateToDetail(
-                                item.id,
-                                item.apiType,
-                                currentTab.catalogRow.addonBaseUrl
-                            )
-                        },
-                        onLongPress = {
-                            lastFocusedItemKey = itemKey
-                            onItemLongPress(item, currentTab.catalogRow.addonBaseUrl)
+                    val rank = com.nuvio.tv.nachos.nachosRank(currentTab.ranked, index)
+                    Box {
+                        GridContentCard(
+                            item = item,
+                            posterCardStyle = posterCardStyle,
+                            focusRequester = focusReq,
+                            isWatched = isItemWatched(item),
+                            showReleaseInfo = true,
+                            onFocused = { lastFocusedItemKey = itemKey },
+                            onClick = {
+                                HeroBackdropState.update(item.backdropUrl)
+                                onNavigateToDetail(
+                                    item.id,
+                                    item.apiType,
+                                    currentTab.catalogRow.addonBaseUrl
+                                )
+                            },
+                            onLongPress = {
+                                lastFocusedItemKey = itemKey
+                                onItemLongPress(item, currentTab.catalogRow.addonBaseUrl)
+                            }
+                        )
+                        if (rank != null) Box(Modifier.height(posterCardStyle.height)) {
+                            com.nuvio.tv.nachos.NachosRankNumber(rank, posterCardStyle.height, Modifier.align(Alignment.BottomStart))
                         }
-                    )
+                    }
                 }
                 if (catalogRow != null && catalogRow.isLoading) {
                     item(
@@ -686,6 +695,7 @@ private fun RowsContent(
     uiState: FolderDetailUiState,
     focusState: HomeScreenFocusState,
     onNavigateToDetail: (String, String, String) -> Unit,
+    onOpenFolder: (String, String) -> Unit = { _, _ -> },
     onLoadMoreCatalog: (String, String, String) -> Unit = { _, _, _ -> },
     onSaveFocusState: (Int, Int, String?, Map<String, String>, Map<String, Int>, Map<String, String>, Int, Int) -> Unit,
     isItemWatched: (MetaPreview) -> Boolean = { false },
@@ -879,9 +889,38 @@ private fun RowsContent(
         contentPadding = PaddingValues(top = NuvioTheme.spacing.lg, bottom = NuvioTheme.spacing.xxxl),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxl)
     ) {
+        // Nachos: the cards inside this card come first.
+        val inside = uiState.nachosInside
+        if (inside != null) {
+            val insideKey = "nachos_inside"
+            item(key = "${insideKey}_row") {
+                val entry = when {
+                    !entryFocusPending -> -1
+                    !focusState.hasSavedFocus -> 0
+                    focusState.focusedRowKey == insideKey -> focusState.focusedItemIndex
+                    else -> -1
+                }
+                com.nuvio.tv.ui.components.CollectionRowSection(
+                    collection = inside,
+                    onFolderClick = onOpenFolder,
+                    listState = rowStates.getOrPut(insideKey) {
+                        LazyListState(firstVisibleItemIndex = focusState.catalogRowScrollStates[insideKey] ?: 0)
+                    },
+                    posterCardStyle = posterCardStyle,
+                    focusedItemIndex = entry,
+                    rowFocusRequester = rowFocusRequesters.getOrPut(insideKey) { FocusRequester() },
+                    onItemFocused = { itemIndex ->
+                        entryFocusPending = false
+                        currentFocusedRowKey.value = insideKey
+                        rowFocusedItemIndex[insideKey] = itemIndex
+                        focusedItemByRow[insideKey] = itemIndex
+                    }
+                )
+            }
+        }
         sourceTabs.forEachIndexed { index, tab ->
             // Compute rowKey early so we can use it as item key for focus restoration
-            val catalogRow = tab.catalogRow
+            val catalogRow = tab.row
             val rowKey = if (catalogRow != null) {
                 catalogRow.key()
             } else {
@@ -953,7 +992,7 @@ private fun RowsContent(
                             !entryFocusPending -> -1
                             focusState.hasSavedFocus && focusState.focusedRowKey == rowKey ->
                                 focusState.focusedItemIndex
-                            !focusState.hasSavedFocus && index == 0 -> 0
+                            !focusState.hasSavedFocus && index == 0 && inside == null -> 0
                             else -> -1
                         }
                         CatalogRowSection(
@@ -1011,6 +1050,7 @@ private fun FollowLayoutContent(
     enrichedPreviews: State<Map<String, MetaPreview>>,
     failedEnrichmentIds: State<Set<String>>,
     onNavigateToDetail: (String, String, String) -> Unit,
+    onOpenFolder: (String, String) -> Unit = { _, _ -> },
     onLoadMoreCatalog: (String, String, String) -> Unit = { _, _, _ -> },
     onSelectTab: (Int) -> Unit = {},
     onLoadMoreForSelectedTab: () -> Unit = {},
@@ -1043,7 +1083,6 @@ private fun FollowLayoutContent(
     }
     val noOpCwClick: (ContinueWatchingItem) -> Unit = remember { { } }
     val noOpRemoveCw: (String, Int?, Int?, Boolean) -> Unit = remember { { _, _, _, _ -> } }
-    val noOpFolderDetail: (String, String) -> Unit = remember { { _, _ -> } }
     val isItemWatched: (MetaPreview) -> Boolean = remember(homeState.movieWatchedStatus) {
         { item -> homeState.movieWatchedStatus[com.nuvio.tv.ui.screens.home.homeItemStatusKey(item.id, item.apiType)] == true }
     }
@@ -1087,6 +1126,7 @@ private fun FollowLayoutContent(
                     uiState = uiState,
                     focusState = focusState,
                     onNavigateToDetail = onNavigateToDetail,
+                    onOpenFolder = onOpenFolder,
                     onLoadMoreCatalog = onLoadMoreCatalog,
                     onSaveFocusState = onSaveFocusState,
                     isItemWatched = isItemWatched,
@@ -1133,7 +1173,7 @@ private fun FollowLayoutContent(
             onRemoveContinueWatching = noOpRemoveCw,
             isCatalogItemWatched = isItemWatched,
             onCatalogItemLongPress = onCatalogItemLongPress,
-            onNavigateToFolderDetail = noOpFolderDetail,
+            onNavigateToFolderDetail = onOpenFolder,
             onItemFocus = onItemFocus,
             onPreloadAdjacentItem = onPreloadAdjacentItem,
             onSaveFocusState = onSaveFocusState,

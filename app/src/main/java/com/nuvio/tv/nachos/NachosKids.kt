@@ -124,4 +124,5 @@ interface NachosKidsEntryPoint {
     fun nachosHomeCatalog(): NachosHomeCatalog
     fun nachosRecommendations(): NachosRecommendations
     fun nachosCollections(): NachosCollections
+    fun nachosHistorySync(): NachosHistorySync
 }

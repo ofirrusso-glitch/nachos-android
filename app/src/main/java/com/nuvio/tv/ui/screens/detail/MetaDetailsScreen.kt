@@ -2567,6 +2567,7 @@ private fun MetaDetailsContent(
             isScrolledPastHero = isScrolledPastHero,
             leftGradient = leftGradientBitmap,
             bottomGradient = bottomGradientBitmap,
+            artColors = com.nuvio.tv.nachos.rememberNachosArtColors(backdropDataUrl),
         )
 
         // Single scrollable column with hero + content
@@ -3603,6 +3604,7 @@ private fun BackdropLayer(
     isScrolledPastHero: Boolean,
     leftGradient: ImageBitmap,
     bottomGradient: ImageBitmap,
+    artColors: com.nuvio.tv.nachos.NachosArtColors = com.nuvio.tv.nachos.NachosArtColors.PLAIN,
 ) {
     var showHeroBackdropUnderlay by remember(heroBackdropRequest, backdropRequest) {
         mutableStateOf(heroBackdropRequest != null)
@@ -3750,7 +3752,45 @@ private fun BackdropLayer(
                     }
                 }
         )
+        ArtworkGlow(artColors, visible = !(isTrailerPlaying && isTrailerShown))
     }
+}
+
+/**
+ * A soft light in the artwork's own colour, from the corner the text starts in and along the bottom.
+ * It uses the dark one of the two colours, so white text on it stays as readable as before.
+ */
+@Composable
+private fun ArtworkGlow(colors: com.nuvio.tv.nachos.NachosArtColors, visible: Boolean) {
+    val strength = animateFloatAsState(
+        targetValue = if (visible && colors != com.nuvio.tv.nachos.NachosArtColors.PLAIN) 1f else 0f,
+        animationSpec = tween(durationMillis = 700),
+        label = "artworkGlow"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val x = if (layoutDirection == LayoutDirection.Rtl) size.width else 0f
+                val corner = Brush.radialGradient(
+                    0f to colors.deep.copy(alpha = 0.85f),
+                    0.45f to colors.deep.copy(alpha = 0.45f),
+                    1f to colors.deep.copy(alpha = 0f),
+                    center = androidx.compose.ui.geometry.Offset(x, size.height),
+                    radius = size.width * 0.75f
+                )
+                val floor = Brush.verticalGradient(
+                    0.55f to colors.deep.copy(alpha = 0f),
+                    1f to colors.deep.copy(alpha = 0.55f)
+                )
+                onDrawBehind {
+                    if (strength.value > 0f) {
+                        drawRect(corner, alpha = strength.value)
+                        drawRect(floor, alpha = strength.value)
+                    }
+                }
+            }
+    )
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)

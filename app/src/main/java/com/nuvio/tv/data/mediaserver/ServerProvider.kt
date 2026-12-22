@@ -103,7 +103,9 @@ interface ServerProvider {
 data class ServerIndexEntry(
     val itemId: String,
     val ids: TrackingExternalIds,
-    val year: Int? = null
+    val year: Int? = null,
+    /** Nachos: the names the server has for it, for searching. */
+    val names: List<String> = emptyList()
 )
 
 data class ServerTitleQuery(

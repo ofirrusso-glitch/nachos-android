@@ -32,10 +32,36 @@ internal class NachosSubtitleSession {
     var searched = false
     var watchJob: Job? = null
     var useJob: Job? = null
+    var checkJob: Job? = null
+    var noteJob: Job? = null
     val chosen = NachosSubtitleRules.Chosen()
     /** The subtitles already shown for this video, so "try another" goes down the list. */
     val tried = mutableSetOf<String>()
     val fixTries = mutableMapOf<String, Int>()
+}
+
+/** What the small line over the picture says about the AI translation, only once one is really made. */
+sealed interface NachosTranslationNote {
+    /** [done] of [total] parts are translated; [waiting]: the AI (or another device) is busy, it goes on by itself. */
+    data class Working(val done: Int, val total: Int, val waiting: Boolean = false) : NachosTranslationNote {
+        /** Null while there is nothing to measure yet. */
+        val percent: Int? get() = if (total > 0 && done > 0) (done * 100 / total).coerceIn(1, 99) else null
+    }
+    data object Ready : NachosTranslationNote
+    data class Failed(@StringRes val text: Int) : NachosTranslationNote
+
+    companion object {
+        /** Why a translation that had begun stopped, in words a person can use. */
+        fun failed(error: String?): Failed = Failed(
+            when (error) {
+                "translation_quota" -> R.string.nachos_translation_quota
+                "translation_not_configured", "translation_key_invalid", "translation_model_unavailable" -> R.string.nachos_translation_not_configured
+                "translation_slow", "translation_busy" -> R.string.nachos_translation_slow
+                "network" -> R.string.nachos_translation_no_connection
+                else -> R.string.nachos_translation_failed
+            }
+        )
+    }
 }
 
 /** Shown in the subtitle settings only. */
@@ -67,11 +93,13 @@ internal fun PlayerRuntimeController.nachosSubtitlesForNewVideo() {
     val session = nachosSubtitleSession
     session.fetchJob?.cancel()
     session.translationJob?.cancel()
+    session.checkJob?.cancel()
     session.searched = false
     nachosReportUseLater()
     session.tried.clear()
     session.fixTries.clear()
-    _uiState.update { it.copy(nachosTranslationProgress = null, nachosSubtitleStatus = null) }
+    _uiState.update { it.copy(nachosTranslation = null, nachosSubtitleStatus = null) }
+    session.noteJob?.cancel()
 }
 
 /**
@@ -119,20 +147,59 @@ internal fun PlayerRuntimeController.nachosUsesOwnHebrew(): Boolean {
 }
 
 /**
- * By language or by name ("Hebrew", "עברית"), since files often leave the language empty. A
- * forced track (only signs and foreign lines) doesn't count.
+ * Asks the very code that turns a track on, so "there is one" and "it is shown" can't disagree. A
+ * picture subtitle the server would have to draw into the video counts only once it is on: until
+ * then a text one is still looked for.
  */
 private fun PlayerRuntimeController.nachosHasOwnHebrew(): Boolean {
-    fun hebrewName(text: String?) = text != null && (HEBREW_NAME.containsMatchIn(text) || text.contains("עברית"))
-    fun forcedName(text: String?) = text != null && FORCED_NAME.containsMatchIn(text)
     val state = _uiState.value
-    return (state.subtitleTracks + state.serverSubtitleTracks).any {
-        !it.isForced && !forcedName(it.name) && (PlayerSubtitleUtils.matchesLanguageCode(it.language, "he") || hebrewName(it.name))
-    } || streamSubtitles.any { PlayerSubtitleUtils.matchesLanguageCode(it.lang, "he") || hebrewName(it.label) }
+    return findBestInternalSubtitleTrackIndex(state.subtitleTracks, listOf("he"), normalOnly = true) >= 0 ||
+        state.serverSubtitleTracks.any { it.isSelected && nachosIsHebrew(it) } ||
+        nachosNamedInHebrew(streamSubtitles).any { PlayerSubtitleUtils.matchesLanguageCode(it.lang, "he") && !addonSubtitleIsForced(it) }
 }
 
-private val HEBREW_NAME = Regex("(?i)\\b(heb|hebrew|iw)\\b")
-private val FORCED_NAME = Regex("(?i)\\b(forced|signs)\\b")
+private fun nachosIsHebrew(track: TrackInfo): Boolean =
+    !track.isForced && !NachosSubtitleRules.isPartial(track.name) &&
+        NachosSubtitleRules.isHebrewTrack(track.language, track.name, PlayerSubtitleUtils::matchesLanguageCode)
+
+/** The files that came with the video: one without a language that is called "Hebrew" gets it. */
+internal fun nachosNamedInHebrew(subtitles: List<Subtitle>): List<Subtitle> = subtitles.map { s ->
+    if (!PlayerSubtitleUtils.matchesLanguageCode(s.lang, "he") &&
+        NachosSubtitleRules.isHebrewTrack(s.lang, s.label, PlayerSubtitleUtils::matchesLanguageCode)
+    ) s.copy(lang = "he") else s
+}
+
+/** Nothing in text: a full Hebrew subtitle in the video that the media server has to draw itself. */
+private fun PlayerRuntimeController.nachosShowServerDrawnHebrew(): Boolean {
+    if (isUserExplicitSubtitleSelection || subtitleDisabledByPersistedPreference || hasBurnedInServerSubtitle) return false
+    val track = _uiState.value.serverSubtitleTracks.firstOrNull(::nachosIsHebrew) ?: return false
+    nachosDrawServerSubtitle(track.index)
+    return true
+}
+
+/**
+ * What the settings say is on and what the player really shows can part ways when its tracks are
+ * built again (after a seek into a new segment, a new engine, a new decoder). Looked at after an
+ * automatic choice, and put right if needed. Never touches what the person chose.
+ */
+internal fun PlayerRuntimeController.nachosMakeSureShown() {
+    val session = nachosSubtitleSession
+    session.checkJob?.cancel()
+    session.checkJob = scope.launch {
+        repeat(3) {
+            delay(NACHOS_SHOWN_CHECK_MS)
+            if (isUserExplicitSubtitleSelection || subtitleDisabledByPersistedPreference || hasBurnedInServerSubtitle) return@launch
+            val state = _uiState.value
+            if (state.selectedAddonSubtitle != null || nachosSpeaksHebrew()) return@launch
+            val hebrew = findBestInternalSubtitleTrackIndex(state.subtitleTracks, listOf("he"), normalOnly = true)
+            if (!wantsHebrewFirst() || hebrew < 0) return@launch
+            if (state.subtitleTracks.getOrNull(hebrew)?.isSelected != true) {
+                Log.i(PlayerRuntimeController.TAG, "Hebrew track $hebrew wasn't on in the player: turned on again")
+                selectSubtitleTrack(hebrew)
+            }
+        }
+    }
+}
 
 /** The person opened the subtitle settings: now the whole list is wanted, also when it wasn't needed. */
 internal fun PlayerRuntimeController.nachosLoadFullSubtitleList() {
@@ -146,6 +213,7 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(evidence: N
     if (!wantsHebrewFirst()) return
     if (nachosHasOwnHebrew() || nachosHasFittingHebrew()) return
     if (nachosSpeaksHebrew()) return
+    if (nachosShowServerDrawnHebrew()) return
     val nachos = nachosSubtitles() ?: return
     // The backend knows better: the owner turned this title's translation off, say.
     if (nachos.translationWanted == false) return
@@ -154,11 +222,13 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(evidence: N
     val displayTitle = _uiState.value.contentName ?: title
     val lastResort = nachos.lastResortId
     session.translationJob = scope.launch {
+        var begun = false
         val translated = try {
-            nachos.translateToHebrew(displayTitle, evidence, own = nachosOwnText()) { done, total ->
+            nachos.translateToHebrew(displayTitle, evidence, own = nachosOwnText()) { done, total, waiting ->
                 // Only now is a translation really being made: the one time a line shows on the picture.
-                val part = if (total > 0) done.toFloat() / total else 0f
-                _uiState.update { it.copy(nachosTranslationProgress = part, nachosSubtitleStatus = NachosSubtitleStatus.TRANSLATING) }
+                begun = true
+                session.noteJob?.cancel()
+                _uiState.update { it.copy(nachosTranslation = NachosTranslationNote.Working(done, total, waiting), nachosSubtitleStatus = NachosSubtitleStatus.TRANSLATING) }
             }
         } catch (e: CancellationException) {
             throw e
@@ -166,7 +236,8 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(evidence: N
             Log.w(PlayerRuntimeController.TAG, "Hebrew translation failed: ${e.javaClass.simpleName}")
             null
         }
-        _uiState.update { it.copy(nachosTranslationProgress = null, nachosSubtitleStatus = null) }
+        _uiState.update { it.copy(nachosTranslation = null, nachosSubtitleStatus = null) }
+        if (begun) nachosSay(if (translated != null) NachosTranslationNote.Ready else NachosTranslationNote.failed(nachos.lastError))
         if (nachosHasOwnHebrew() || nachosHasFittingHebrew()) return@launch
         if (translated != null) {
             if (_uiState.value.addonSubtitles.none { it.id == translated.id }) {
@@ -188,6 +259,16 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(evidence: N
         }
         _uiState.update { it.copy(nachosSubtitleStatus = if (fallback != null) NachosSubtitleStatus.UNCONFIRMED else why) }
         if (fallback != null) nachosShow(fallback)
+    }
+}
+
+/** Says how a translation ended, for a few seconds. */
+private fun PlayerRuntimeController.nachosSay(note: NachosTranslationNote) {
+    nachosSubtitleSession.noteJob?.cancel()
+    nachosSubtitleSession.noteJob = scope.launch {
+        _uiState.update { it.copy(nachosTranslation = note) }
+        delay(if (note is NachosTranslationNote.Failed) NACHOS_FAILED_NOTE_MS else NACHOS_READY_NOTE_MS)
+        _uiState.update { if (it.nachosTranslation == note) it.copy(nachosTranslation = null) else it }
     }
 }
 
@@ -361,8 +442,11 @@ private fun PlayerRuntimeController.nachosUsedNow(): NachosSubtitles.Used {
 
 private val nachosKeepScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+private const val NACHOS_READY_NOTE_MS = 4_000L
+private const val NACHOS_FAILED_NOTE_MS = 8_000L
 private const val NACHOS_TRACKS_WAIT_MS = 12_000L
 private const val NACHOS_TRACKS_STEP_MS = 250L
+private const val NACHOS_SHOWN_CHECK_MS = 4_000L
 private const val NACHOS_REFERENCE_MIN_LINES = 40
 private const val NACHOS_USED_AFTER_MS = 120_000L
 private const val NACHOS_WATCH_STEP_MS = 5_000L

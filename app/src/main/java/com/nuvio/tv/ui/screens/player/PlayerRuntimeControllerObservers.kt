@@ -138,12 +138,14 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles(auto: Boolean = true) {
                 isLoadingAddonSubtitles = true,
                 addonSubtitlesError = null,
                 addonSubtitles = if (streamSubtitles.isNotEmpty()) {
-                    filterToVisibleAddonSubtitles(streamSubtitles)
+                    filterToVisibleAddonSubtitles(nachosNamedInHebrew(streamSubtitles))
                 } else {
                     it.addonSubtitles
                 }
             )
         }
+        // The media server's own Hebrew file goes on at once, not after the search.
+        tryAutoSelectPreferredSubtitleFromAvailableTracks()
 
         try {
             // Nachos: first the subtitles inside the video. With a full Hebrew one there, nothing is
@@ -223,7 +225,7 @@ private fun PlayerRuntimeController.publishStreamSidecarSubtitlesWithoutAddonFet
     if (streamSubtitles.isEmpty()) return
     _uiState.update {
         it.copy(
-            addonSubtitles = filterToVisibleAddonSubtitles(streamSubtitles),
+            addonSubtitles = filterToVisibleAddonSubtitles(nachosNamedInHebrew(streamSubtitles)),
             isLoadingAddonSubtitles = false,
             addonSubtitlesError = null
         )
@@ -266,7 +268,7 @@ internal fun PlayerRuntimeController.refreshSubtitlesForCurrentEpisode() {
 internal fun PlayerRuntimeController.withStreamSidecarSubtitles(addonSubtitles: List<Subtitle>): List<Subtitle> {
     if (streamSubtitles.isEmpty()) return filterToVisibleAddonSubtitles(addonSubtitles)
     return filterToVisibleAddonSubtitles(
-        (streamSubtitles + addonSubtitles).distinctBy { addonSubtitleKey(it) }
+        (nachosNamedInHebrew(streamSubtitles) + addonSubtitles).distinctBy { addonSubtitleKey(it) }
     )
 }
 

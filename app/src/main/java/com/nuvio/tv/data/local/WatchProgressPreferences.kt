@@ -134,13 +134,15 @@ class WatchProgressPreferences @Inject constructor(
     @Volatile private var cachedProgressArchiveJson: String? = null
     @Volatile private var cachedProgressResult: List<WatchProgress>? = null
     @Volatile private var cachedProfileId: Int = -1
+    @Volatile private var cachedNames: Int = -1
 
     val allProgress: Flow<List<WatchProgress>> = profileManager.activeProfileId.flatMapLatest { pid ->
         observeAllProgress(pid)
     }
 
     fun observeAllProgress(profileId: Int): Flow<List<WatchProgress>> {
-        return progressSnapshots(profileId).map { snapshot ->
+        // Nachos: again when two ids turn out to be the same title, so it isn't listed twice.
+        return combine(progressSnapshots(profileId), com.nuvio.tv.nachos.NachosIds.version) { snapshot, names -> snapshot to names }.map { (snapshot, names) ->
             val recentJson = snapshot.recentJson
             val archiveJson = snapshot.archiveJson
 
@@ -150,6 +152,7 @@ class WatchProgressPreferences @Inject constructor(
                 recentJson == cachedProgressJson &&
                 archiveJson == cachedProgressArchiveJson &&
                 cached != null &&
+                cachedNames == names &&
                 cachedProfileId == profileId
             ) {
                 return@map cached
@@ -160,7 +163,7 @@ class WatchProgressPreferences @Inject constructor(
             // Group all entries by contentId and pick the most recently watched.
             // When lastWatched is equal (e.g. batch mark-as-watched), prefer the highest season/episode.
             val latestByContent = allItems.values
-                .groupBy { it.contentId }
+                .groupBy { com.nuvio.tv.nachos.NachosIds.title(it.contentType, it.contentId) ?: it.contentId }
                 .mapValues { (_, items) ->
                     items.maxWithOrNull(
                         compareBy<WatchProgress> { it.lastWatched }
@@ -175,6 +178,7 @@ class WatchProgressPreferences @Inject constructor(
 
             // Cache for next emission
             cachedProfileId = profileId
+            cachedNames = names
             cachedProgressJson = recentJson
             cachedProgressArchiveJson = archiveJson
             cachedProgressResult = result
@@ -232,9 +236,14 @@ class WatchProgressPreferences @Inject constructor(
         return progressSnapshots(profileId).map { snapshot ->
             val map = mergeWatchProgressBuckets(snapshot.recent, snapshot.archive)
             // Try direct key first (movies), then find latest episode entry (series).
-            map[contentId] ?: map.values
+            // Nachos: or the same title under another of its ids, when that one is later.
+            val direct = map[contentId] ?: map.values
                 .filter { it.contentId == contentId }
                 .maxByOrNull { it.lastWatched }
+            val other = map.values
+                .filter { it.contentId != contentId && com.nuvio.tv.nachos.NachosIds.same(contentId, it.contentId, it.contentType) }
+                .maxByOrNull { it.lastWatched }
+            if (other != null && other.lastWatched > (direct?.lastWatched ?: 0L)) other else direct
         }
     }
 
@@ -244,7 +253,15 @@ class WatchProgressPreferences @Inject constructor(
     fun getEpisodeProgress(contentId: String, season: Int, episode: Int, profileId: Int = profileManager.activeProfileId.value): Flow<WatchProgress?> {
         return progressSnapshots(profileId).map { snapshot ->
             val key = "${contentId}_s${season}e${episode}"
-            snapshot.recent[key] ?: snapshot.archive[key]
+            val direct = snapshot.recent[key] ?: snapshot.archive[key]
+            // Nachos: the same episode under another id of the show.
+            val other = (snapshot.recent.values.asSequence() + snapshot.archive.values.asSequence())
+                .filter {
+                    it.season == season && it.episode == episode && it.contentId != contentId &&
+                        com.nuvio.tv.nachos.NachosIds.same(contentId, it.contentId, it.contentType)
+                }
+                .maxByOrNull { it.lastWatched }
+            if (other != null && other.lastWatched > (direct?.lastWatched ?: 0L)) other else direct
         }
     }
 
@@ -255,7 +272,8 @@ class WatchProgressPreferences @Inject constructor(
         return progressSnapshots(profileId).map { snapshot ->
             val map = mergeWatchProgressBuckets(snapshot.recent, snapshot.archive)
             map.values
-                .filter { it.contentId == contentId && it.season != null && it.episode != null }
+                .filter { it.season != null && it.episode != null && com.nuvio.tv.nachos.NachosIds.same(contentId, it.contentId, it.contentType) }
+                .sortedBy { it.lastWatched }
                 .associateBy { (it.season!! to it.episode!!) }
         }
     }

@@ -8,22 +8,37 @@ import org.junit.Test
 
 class NachosRulesTest {
     @Test fun topTenRowsAreNumberedOneToTen() {
-        val key = "tmdb|tmdb_discover_movie_popularity_desc_ab12_top10_chart_netflix"
-        assertEquals(1, nachosRank(key, 0))
-        assertEquals(10, nachosRank(key, 9))
-        assertNull(nachosRank(key, 10))
+        assertEquals(1, nachosRank(true, 0))
+        assertEquals(10, nachosRank(true, 9))
+        assertNull(nachosRank(true, 10))
+        assertNull(nachosRank(true, -1))
+        assertNull(nachosRank(false, 0))
     }
 
-    @Test fun topHundredHomeRowsHaveNoNumbers() {
-        assertNull(nachosRank("nachos.home|nachos-home://tmdb|movie|top100_movies", 0))
-        assertNull(nachosRank("nachos.home|nachos-home://tmdb|series|top100_series", 5))
-        assertNull(nachosRank("tmdb|tmdb_discover_movie_x_top100", 0))
+    private fun tmdb(title: String, limit: Int? = null, top: String? = null, ranked: Boolean? = null) =
+        com.nuvio.tv.domain.model.TmdbCollectionSource(com.nuvio.tv.domain.model.TmdbCollectionSourceType.DISCOVER, title, limit = limit, top = top, ranked = ranked)
+
+    private fun card(id: String, ranked: Boolean? = null, vararg inside: com.nuvio.tv.domain.model.CollectionFolder) =
+        com.nuvio.tv.domain.model.CollectionFolder(id, id, folders = inside.toList(), ranked = ranked)
+
+    @Test fun aTopTenIsOneByItsMarkNeverByItsName() {
+        assertFalse(nachosIsRanked(tmdb("Top 10 movies"), card("Top 10")))
+        assertTrue(nachosIsRanked(tmdb("Hits", ranked = true), null))
+        assertTrue(nachosIsRanked(tmdb("Hits"), card("c", ranked = true)))
+        assertFalse(nachosIsRanked(tmdb("Hits", ranked = false), card("c", ranked = true)))
+        // Lists from before the mark existed.
+        assertTrue(nachosIsRanked(tmdb("Hits", limit = 10), card("c")))
+        assertTrue(nachosIsRanked(tmdb("Hits", top = "netflix"), card("c")))
+        assertFalse(nachosIsRanked(tmdb("Hits", limit = 10, ranked = false), card("c")))
+        assertFalse(nachosIsRanked(tmdb("Hits", limit = 100), card("c")))
+        assertFalse(nachosIsRanked(null, card("c", ranked = true)))
     }
 
-    @Test fun otherRowsHaveNoNumbers() {
-        assertNull(nachosRank("nachos.home|nachos-home://tmdb|movie|trending_movies", 0))
-        assertNull(nachosRank("tmdb|tmdb_discover_movie_vote_average_desc_ab12", 3))
-        assertNull(nachosRank("x_top10", -1))
+    @Test fun aCardIsFoundInsideOtherCards() {
+        val deep = card("deep")
+        val all = listOf(card("a"), card("b", null, card("c", null, deep)))
+        assertEquals(deep, nachosFindFolder(all, "deep"))
+        assertNull(nachosFindFolder(all, "nowhere"))
     }
 
     @Test fun childrensRatingsAreAllowed() {

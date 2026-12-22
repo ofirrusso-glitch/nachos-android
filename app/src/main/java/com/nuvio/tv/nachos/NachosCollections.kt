@@ -109,6 +109,21 @@ class NachosCollections @Inject constructor(
         }
     }
 
+    /** How many of the owner's cards this TV can open, and the names of those it can't. */
+    fun ownerShown(installedAddons: Set<String>): Pair<Int, List<String>> {
+        val missing = mutableListOf<String>()
+        var cards = 0
+        fun opens(s: CollectionSource): Boolean = s !is com.nuvio.tv.domain.model.AddonCatalogCollectionSource || s.addonId in installedAddons
+        fun look(folders: List<CollectionFolder>, under: String) {
+            for (f in folders) {
+                if (f.folders.isNotEmpty() || f.sources.any(::opens)) cards++ else missing += "$under › ${f.title}"
+                look(f.folders, f.title)
+            }
+        }
+        ownerCollections().orEmpty().forEach { look(it.folders, it.title) }
+        return cards to missing
+    }
+
     private fun localizedTitle(title: String): String = when (title.trim().lowercase()) {
         "streaming", "streaming services" -> s(R.string.nachos_collection_services)
         "genres" -> s(R.string.nachos_collection_genres)
@@ -132,7 +147,7 @@ class NachosCollections @Inject constructor(
         val keep = if (ownerVersion.isEmpty()) emptySet() else NachosKeys.homeLayout.value?.collections.orEmpty()
             .map { it.id }.filterNot { it.startsWith(OWNER_PREFIX) }.toSet()
         val token = if (ownerVersion.isEmpty()) builtIn
-            else "owner:$ownerVersion$language" + if (keep.isEmpty()) "" else "+$builtIn:${keep.sorted().joinToString(",")}"
+            else "owner2:$ownerVersion$language" + if (keep.isEmpty()) "" else "+$builtIn:${keep.sorted().joinToString(",")}"
         val key = "applied_p$profileId"
         if (prefs.getString(key, null) == token) return@withLock
         val owner = ownerCollections()
@@ -242,13 +257,13 @@ class NachosCollections @Inject constructor(
                 discover(t("${svc.name} original movies", "סרטי מקור של ${svc.name}"), m, TmdbCollectionFilters(withCompanies = it), TmdbCollectionSort.VOTE_COUNT_DESC)
             }
             card("streaming_services.${svc.art}", "svc_${svc.providerId}", svc.name, listOfNotNull(
-                discover(s(R.string.nachos_row_top10_movies), m, movieF).copy(top = chart, limit = 10),
+                discover(s(R.string.nachos_row_top10_movies), m, movieF).copy(top = chart, limit = 10, ranked = true),
                 ownMovies,
-                discover(s(R.string.nachos_row_kids_top10_movies), m, movieF.copy(withGenres = "10751")).copy(limit = 10),
+                discover(s(R.string.nachos_row_kids_top10_movies), m, movieF.copy(withGenres = "10751")).copy(limit = 10, ranked = true),
                 discover(s(R.string.nachos_row_latest_movies), m, movieF.copy(releaseDateLte = today, voteCountGte = 10), TmdbCollectionSort.RELEASE_DATE_DESC),
                 discover(s(R.string.nachos_row_toprated_movies), m, movieF.copy(voteCountGte = 300), TmdbCollectionSort.VOTE_AVERAGE_DESC),
-                discover(s(R.string.nachos_row_top10_shows), tv, showF).copy(top = chart, limit = 10),
-                discover(s(R.string.nachos_row_kids_top10_shows), tv, showF.copy(withGenres = "10762|16")).copy(limit = 10),
+                discover(s(R.string.nachos_row_top10_shows), tv, showF).copy(top = chart, limit = 10, ranked = true),
+                discover(s(R.string.nachos_row_kids_top10_shows), tv, showF.copy(withGenres = "10762|16")).copy(limit = 10, ranked = true),
                 discover(s(R.string.nachos_row_latest_shows), tv, showF.copy(releaseDateLte = today), TmdbCollectionSort.FIRST_AIR_DATE_DESC),
                 discover(s(R.string.nachos_row_toprated_shows), tv, showF.copy(voteCountGte = 150), TmdbCollectionSort.VOTE_AVERAGE_DESC),
                 // Its originals, most watched of all time first (the Top 10 is this week's).
@@ -465,6 +480,6 @@ class NachosCollections @Inject constructor(
         /** The owner's collections (from the dashboard). */
         const val OWNER_PREFIX = "${ID_PREFIX}o-"
         private const val KEY_OWNER_VERSION = "owner_version"
-        private const val BUILT_IN_TOKEN = "builtin:v8"
+        private const val BUILT_IN_TOKEN = "builtin:v9"
     }
 }

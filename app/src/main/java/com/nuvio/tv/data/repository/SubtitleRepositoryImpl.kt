@@ -30,7 +30,8 @@ class SubtitleRepositoryImpl @Inject constructor(
     private val addonRepository: AddonRepositoryImpl,
     private val serverCatalog: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerCatalog>,
     private val nachosSubtitles: dagger.Lazy<com.nuvio.tv.nachos.NachosSubtitles>,
-    private val nachosTelegram: dagger.Lazy<com.nuvio.tv.nachos.NachosTelegram>
+    private val nachosTelegram: dagger.Lazy<com.nuvio.tv.nachos.NachosTelegram>,
+    private val tmdbService: com.nuvio.tv.core.tmdb.TmdbService
 ) : SubtitleRepository {
 
     companion object {
@@ -62,6 +63,20 @@ class SubtitleRepositoryImpl @Inject constructor(
                 .getOrNull() ?: return emptyList()
             lookupId = mapped.first
             lookupVideoId = mapped.second
+        }
+        // Nachos: a title opened from a collection, the search or "Picked for you" goes by its TMDB
+        // number. Subtitles (and the translations other devices made) are kept by IMDb id, so nothing
+        // was found for those, on Android only.
+        val wanted = com.nuvio.tv.nachos.NachosTitleId.of(lookupId, lookupVideoId)
+        if (wanted != null && wanted.imdb == null && wanted.tmdb != null) {
+            val kind = if (canonicalSubtitleType(type) == "movie") "movie" else "series"
+            val imdb = runCatching { tmdbService.tmdbToImdb(wanted.tmdb, kind) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()?.takeIf { it.startsWith("tt") }
+            if (imdb != null) {
+                lookupId = imdb
+                lookupVideoId = if (wanted.season != null && wanted.episode != null) "$imdb:${wanted.season}:${wanted.episode}" else imdb
+            }
         }
         return withNachosSubtitles(type, lookupId, lookupVideoId, videoHash, videoSize, filename, evidence, auto, onProgress, onSubtitlesEmitted)
     }
@@ -168,7 +183,10 @@ class SubtitleRepositoryImpl @Inject constructor(
     private suspend fun serverTitleOnImdb(id: String, videoId: String?): Pair<String, String?>? {
         val ref = ServerItemRef.parse(id) ?: ServerItemRef.parse(videoId) ?: return null
         val details = serverCatalog.get().details(ref)
-        val imdb = details.externalIds.imdb?.takeIf { it.startsWith("tt") } ?: return null
+        // A library scanned by TMDB only has that number; it is turned into the IMDb id by the caller.
+        val imdb = details.externalIds.imdb?.takeIf { it.startsWith("tt") }
+            ?: details.externalIds.tmdb?.toString()?.toIntOrNull()?.let { "tmdb:$it" }
+            ?: return null
         if (videoId == null || videoId == id) return imdb to imdb
         val video = details.meta.videos.firstOrNull { it.id == videoId }
         val season = video?.season

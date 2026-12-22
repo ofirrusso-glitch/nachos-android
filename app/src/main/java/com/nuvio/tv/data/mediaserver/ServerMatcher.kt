@@ -35,7 +35,7 @@ data class MatchRequest(
     val year: Int? = null
 )
 
-class LibraryIndex(entries: List<ServerIndexEntry>) {
+class LibraryIndex(val entries: List<ServerIndexEntry>) {
     private val idsByItem = entries.associate { it.itemId to it.ids }
     private val itemsByKey: Map<String, Set<String>> = entries
         .flatMap { entry -> entry.ids.keys().map { it to entry.itemId } }
@@ -161,6 +161,18 @@ class ServerMatcher internal constructor(
             null
         }
     }
+
+    /** Nachos: everything of [kind] in [connection]'s libraries that [wanted] accepts, for the search. */
+    suspend fun titlesWhere(connection: ServerConnection, kind: ServerMediaKind, wanted: (ServerIndexEntry) -> Boolean): List<ServerIndexEntry> =
+        connection.selectedLibraries(kind).flatMap { library ->
+            try {
+                index(connection, library, forceRefresh = false).entries.filter(wanted)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                emptyList() // one library that can't be read doesn't hide what the others have
+            }
+        }.distinctBy { it.itemId }
 
     /**
      * Nachos: the show's own items on [connection] (one per library it's in), for listing which of

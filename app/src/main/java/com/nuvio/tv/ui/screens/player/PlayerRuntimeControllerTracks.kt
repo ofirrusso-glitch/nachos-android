@@ -10,6 +10,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.Util
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.container.NalUnitUtil
+import com.nuvio.tv.nachos.NachosSubtitleRules
 import com.nuvio.tv.core.player.FrameRateUtils
 import com.nuvio.tv.data.local.AVAILABLE_SUBTITLE_LANGUAGES
 import com.nuvio.tv.data.local.InternalPlayerEngine
@@ -1312,7 +1313,7 @@ internal fun PlayerRuntimeController.findBestInternalSubtitleTrackIndex(
         val normalizedTarget = PlayerSubtitleUtils.normalizeLanguageCode(target)
         val candidateIndexes = subtitleTracks.indices.filter { index ->
             val track = subtitleTracks[index]
-            (!normalOnly || !track.isForced) && subtitleTrackMatchesLanguage(track, target)
+            (!normalOnly || (!track.isForced && !NachosSubtitleRules.isPartial(track.name))) && subtitleTrackMatchesLanguage(track, target)
         }
         if (candidateIndexes.isEmpty()) {
             if (normalizedTarget == "pt-br") {
@@ -1452,6 +1453,9 @@ private fun trackMatchesLanguage(
 ): Boolean {
     if (PlayerSubtitleUtils.matchesLanguageCode(language, target)) return true
     val normalizedTarget = PlayerSubtitleUtils.normalizeLanguageCode(target)
+    // Nachos: the name below is in the app's language ("עברית"), so a track with no language that is
+    // called "Hebrew" was known to be there (nothing was searched for) but was never turned on.
+    if (normalizedTarget == "he" && NachosSubtitleRules.isHebrewTrack(language, name, PlayerSubtitleUtils::matchesLanguageCode)) return true
     val targetName = languageCodeToName(target).lowercase(Locale.ROOT)
     val haystack = listOfNotNull(name, language, trackId)
         .joinToString(" ")
@@ -1808,6 +1812,7 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
             Log.d(PlayerRuntimeController.TAG, "AUTO_SUB pick internal index=$internalIndex lang=${state.subtitleTracks[internalIndex].language}")
             selectSubtitleTrack(internalIndex)
             _uiState.update { it.copy(selectedSubtitleTrackIndex = internalIndex, selectedAddonSubtitle = null) }
+            nachosMakeSureShown()
         } else {
             Log.d(PlayerRuntimeController.TAG, "AUTO_SUB stop: preferred internal already selected")
         }

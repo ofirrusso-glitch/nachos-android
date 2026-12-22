@@ -251,6 +251,7 @@ class ServerRepository(
 
     suspend fun refreshLibraries(connectionId: String) {
         val libraries = call(connectionId) { provider, session -> provider.libraries(session) }
+        if (libraries.isEmpty()) return // a server that is just starting: what is known stays
         updateConnection(connectionId) { it.copy(libraries = mergeLibraries(it.libraries, libraries)) }
     }
 

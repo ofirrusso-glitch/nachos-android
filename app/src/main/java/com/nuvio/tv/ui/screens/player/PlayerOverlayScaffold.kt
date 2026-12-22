@@ -38,6 +38,8 @@ internal fun PlayerOverlayScaffold(
     dismissOnBackgroundClick: Boolean = false,
     overlayTint: Color = Color.Black.copy(alpha = 0.34f),
     contentPadding: PaddingValues = PaddingValues(),
+    /** Nachos: what stands behind the content instead of the usual dark shade. */
+    background: (@Composable () -> Unit)? = null,
     topEndContent: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -102,10 +104,11 @@ internal fun PlayerOverlayScaffold(
                     }
                 )
         ) {
+            background?.invoke()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .drawWithCache {
+                    .then(if (background != null) Modifier else Modifier.drawWithCache {
                         // The scrim is darkest behind the content, which sits at the start edge:
                         // the left in LTR, the right in RTL (drawing is not mirrored automatically).
                         val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -132,7 +135,7 @@ internal fun PlayerOverlayScaffold(
                             }
                             drawRect(brush = verticalGradient)
                         }
-                    }
+                    })
                     .padding(contentPadding)
             ) {
                 if (topEndContent != null) {

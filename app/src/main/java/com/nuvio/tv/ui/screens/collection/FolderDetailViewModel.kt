@@ -96,7 +96,9 @@ data class FolderDetailUiState(
     /** Nachos: "movie" and "series" when the folder has both (a Movies / Shows switch at the top). */
     val nachosTypes: List<String> = emptyList(),
     /** Nachos: the kind shown now (null: everything). */
-    val nachosType: String? = null
+    val nachosType: String? = null,
+    /** Nachos: the cards inside this card, as one row (null: it has none). */
+    val nachosInside: com.nuvio.tv.domain.model.Collection? = null
 )
 
 /** Nachos: movies vs shows, for the switch at the top of a folder. */
@@ -111,8 +113,13 @@ data class FolderTab(
     val catalogRow: CatalogRow? = null,
     val isLoading: Boolean = true,
     val error: String? = null,
-    val isAllTab: Boolean = false
-)
+    val isAllTab: Boolean = false,
+    /** Nachos: this list is a Top 10. */
+    val ranked: Boolean = false
+) {
+    /** The loaded row, marked as a Top 10 when the list is one. */
+    val row: CatalogRow? get() = catalogRow?.let { if (it.ranked == ranked) it else it.copy(ranked = ranked) }
+}
 
 data class FolderDetailGridFocusState(
     val verticalScrollIndex: Int = 0,
@@ -258,9 +265,11 @@ class FolderDetailViewModel @Inject constructor(
         viewModelScope.launch {
             val collections = collectionsDataStore.collections.first()
             val collection = collections.find { it.id == collectionId }
-            val folder = collection?.folders?.find { it.id == folderId }
+            val folder = collection?.let { com.nuvio.tv.nachos.nachosFindFolder(it.folders, folderId) }
+            // The cards inside open like any other card of the same collection.
+            val inside = folder?.folders?.takeIf { it.isNotEmpty() }?.let { cards -> collection.copy(title = folder.title, folders = cards) }
 
-            if (folder == null || folder.sources.isEmpty()) {
+            if (folder == null || (folder.sources.isEmpty() && inside == null)) {
                 _uiState.update {
                     it.copy(
                         folder = folder,
@@ -273,7 +282,9 @@ class FolderDetailViewModel @Inject constructor(
             }
 
             val addons = addonRepository.getInstalledAddons().first().enabledAddons()
+            // (The grid has no place for cards, so a card with cards in it uses the rows.)
             val homeLayout = layoutPreferenceDataStore.selectedLayout.first()
+                .let { if (inside != null && it == HomeLayout.GRID) HomeLayout.CLASSIC else it }
             val homeImdbRatingsVisibility = layoutPreferenceDataStore.homeImdbRatingsVisibility.first()
             val posterLabelsEnabled = layoutPreferenceDataStore.posterLabelsEnabled.first()
             val modernPosterLabelsEnabled = layoutPreferenceDataStore.modernPosterLabelsEnabled.first()
@@ -297,7 +308,7 @@ class FolderDetailViewModel @Inject constructor(
             val posterCardCornerRadiusDp = layoutPreferenceDataStore.posterCardCornerRadiusDp.first()
             val showAll = (collection?.showAllTab ?: true) && folder.sources.size >= 2
 
-            val viewMode = collection?.viewMode ?: FolderViewMode.TABBED_GRID
+            val viewMode = if (inside != null) FolderViewMode.FOLLOW_LAYOUT else collection?.viewMode ?: FolderViewMode.TABBED_GRID
             val useShimmerPlaceholders = viewMode == FolderViewMode.FOLLOW_LAYOUT &&
                 (homeLayout == HomeLayout.MODERN || homeLayout == HomeLayout.CLASSIC)
 
@@ -354,7 +365,8 @@ class FolderDetailViewModel @Inject constructor(
                         hasMore = false
                     )
                 } else null
-                FolderTab(label = name, typeLabel = typeLabel, rawType = rawType, source = source, catalogRow = placeholderRow, isLoading = true)
+                FolderTab(label = name, typeLabel = typeLabel, rawType = rawType, source = source, catalogRow = placeholderRow, isLoading = true,
+                    ranked = com.nuvio.tv.nachos.nachosIsRanked(source, folder))
             }
 
             val tabs = if (showAll) {
@@ -373,6 +385,7 @@ class FolderDetailViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     folder = folder,
+                    nachosInside = inside,
                     collectionTitle = collection?.title ?: "",
                     viewMode = viewMode,
                     homeLayout = homeLayout,
@@ -500,14 +513,14 @@ class FolderDetailViewModel @Inject constructor(
         if (state.viewMode != FolderViewMode.FOLLOW_LAYOUT) return
         val sourceTabs = state.tabs.filter { !it.isAllTab }
             .filter { state.nachosType == null || nachosKindOf(it.rawType) == state.nachosType }
-        val loadedRows = sourceTabs.mapNotNull { it.catalogRow }
+        val loadedRows = sourceTabs.mapNotNull { it.row }
         val useShimmer = state.homeLayout == HomeLayout.MODERN || state.homeLayout == HomeLayout.CLASSIC
 
         // Build rows including placeholder shimmer rows for tabs still loading (Modern/Classic)
         val allRowsAll = if (useShimmer) {
             sourceTabs.map { tab ->
                 if (tab.catalogRow != null) {
-                    tab.catalogRow
+                    tab.row
                 } else if (tab.isLoading) {
                     // Generate a placeholder CatalogRow with shimmer items
                     val (phAddonId, phCatalogId, phBaseUrl) = when (val src = tab.source) {
@@ -555,9 +568,9 @@ class FolderDetailViewModel @Inject constructor(
 
         // Nachos: a finished row with only one or two titles (on the server) is left out.
         val allRows = allRowsAll.filter { it.isLoading || it.hasMore || it.items.size >= MIN_FOLDER_ROW_ITEMS }
-        if (allRows.isEmpty()) return
+        if (allRows.isEmpty() && state.nachosInside == null) return
 
-        val homeRows = allRows.map { HomeRow.Catalog(it) }
+        val homeRows = listOfNotNull(state.nachosInside?.let { HomeRow.CollectionRow(it) }) + allRows.map { HomeRow.Catalog(it) }
         // Only include real (non-placeholder) rows in grid items
         val realRows = allRows.filter { !it.isLoading }
         val gridItems = buildList<GridItem> {

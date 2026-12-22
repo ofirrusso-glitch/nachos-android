@@ -183,7 +183,7 @@ internal class PlexMapper(private val address: String, private val connectionId:
     }
 
     fun indexEntry(item: MetadataWire): ServerIndexEntry =
-        ServerIndexEntry(itemId = item.ratingKey, ids = item.externalIds(), year = item.year)
+        ServerIndexEntry(itemId = item.ratingKey, ids = item.externalIds(), year = item.year, names = listOf(item.title))
 
     private fun MetadataWire.logo(): String? = images.firstOrNull { it.type == "clearLogo" }?.url
 

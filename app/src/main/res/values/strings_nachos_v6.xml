@@ -102,4 +102,9 @@
     <string name="nachos_error_other">Something went wrong. Try again.</string>
     <string name="nachos_episode_download">Download episode</string>
     <string name="nachos_movie_download">Download movie</string>
+    <string name="nachos_translation_ready">The Hebrew subtitles are ready</string>
+    <string name="nachos_translation_waiting">Translating subtitles to Hebrew (waiting for the AI)…</string>
+    <string name="nachos_translation_slow">The translation is taking too long. It continues on the server; try again in a few minutes.</string>
+    <string name="nachos_translation_failed">The Hebrew translation didn\'t work this time. You can choose other subtitles in the subtitle settings.</string>
+    <string name="nachos_translation_no_connection">The translation stopped: no connection to the server.</string>
 </resources>

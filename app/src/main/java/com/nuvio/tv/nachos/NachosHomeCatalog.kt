@@ -141,7 +141,9 @@ class NachosHomeCatalog @Inject constructor(
         /** A row of what's newest on the media server(s). */
         val recent: Boolean = false,
         /** Titles picked by hand: (is a show, TMDB id), in order. */
-        val picked: List<Pair<Boolean, Int>>? = null
+        val picked: List<Pair<Boolean, Int>>? = null,
+        /** Marked as a Top 10: its cards show their places. */
+        val ranked: Boolean = false
     )
 
     /** Home's rows: the owner's published layout when there is one (not on kids profiles). */
@@ -150,7 +152,7 @@ class NachosHomeCatalog @Inject constructor(
         if (kidsProfile || layout == null) return builtInRows(kidsProfile)
         val builtIns = builtInRows(false).associateBy { it.id }
         val language = nachosAppLanguage()
-        return layout.rows.mapNotNull { spec ->
+        return layout.rows.mapNotNull { spec -> // (null: a built-in row this version doesn't know)
             val name = spec.titleIn(language)
             when (val c = spec.content) {
                 is NachosHomeLayout.Content.Builtin -> builtIns[c.id]?.copy(label = name)
@@ -158,7 +160,7 @@ class NachosHomeCatalog @Inject constructor(
                     maxPages = if (c.path.startsWith("trending")) 5 else MAX_PAGE, label = name ?: spec.key)
                 is NachosHomeLayout.Content.Recent -> Row(spec.id, R.string.nachos_row_for_you, c.series, "", label = name ?: spec.key, recent = true)
                 is NachosHomeLayout.Content.Custom -> Row(spec.id, R.string.nachos_row_for_you, spec.series, "", label = name ?: spec.key, picked = c.items)
-            }
+            }?.copy(ranked = spec.ranked)
         }.distinctBy { it.id }
     }
 
@@ -313,7 +315,8 @@ class NachosHomeCatalog @Inject constructor(
             hasMore = hasMore,
             currentPage = skip / (PAGES_PER_LOAD * 20),
             supportsSkip = hasMore,
-            skipStep = PAGES_PER_LOAD * 20
+            skipStep = PAGES_PER_LOAD * 20,
+            ranked = row.ranked
         )
     }
 

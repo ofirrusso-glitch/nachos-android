@@ -129,7 +129,9 @@ data class HeroCarouselRow(
     val apiType: String? = null,
     val supportsSkip: Boolean = false,
     val hasMore: Boolean = false,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    /** Nachos: a Top 10; its cards show their places. */
+    val ranked: Boolean = false
 )
 
 @Immutable

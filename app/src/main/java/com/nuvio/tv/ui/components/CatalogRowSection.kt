@@ -446,36 +446,42 @@ fun CatalogRowSection(
                     null
                 }
 
-                ContentCard(
-                    item = item,
-                    posterCardStyle = posterCardStyle,
-                    showLabels = showPosterLabels,
-                    showImdbRatings = showImdbRatings,
-                    placeholderShimmerOffsetState = placeholderShimmerOffsetState,
-                    focusedPosterBackdropExpandEnabled = focusedPosterBackdropExpandEnabled,
-                    focusedPosterBackdropExpandDelaySeconds = focusedPosterBackdropExpandDelaySeconds,
-                    focusedPosterBackdropTrailerEnabled = focusedPosterBackdropTrailerEnabled,
-                    focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
-                    descriptionAutoScrollEnabled = descriptionAutoScrollEnabled,
-                    trailerPreviewUrl = trailerPreviewUrl,
-                    trailerPreviewAudioUrl = trailerPreviewAudioUrl,
-                    onRequestTrailerPreview = latestOnRequestTrailerPreview,
-                    isWatched = latestIsItemWatched(item),
-                    onFocus = onFocusStable,
-                    onBackdropExpandedChanged = null,
-                    onClick = onItemClickStable,
-                    onLongPress = onItemLongPressStable,
-                    modifier = Modifier
-                        .then(directionalFocusModifier)
-                        .then(
-                            if (isNonFirstPlaceholder) Modifier.focusProperties { canFocus = false }
-                            else Modifier
-                        )
-                        .then(
-                            if (isEntryTarget) Modifier.focusRequester(entryFocusRequester!!) else Modifier
-                        ),
-                    focusRequester = cardFocusRequester
-                )
+                val rank = if (isNonFirstPlaceholder) null else com.nuvio.tv.nachos.nachosRank(catalogRow.ranked, index)
+                Box {
+                    ContentCard(
+                        item = item,
+                        posterCardStyle = posterCardStyle,
+                        showLabels = showPosterLabels,
+                        showImdbRatings = showImdbRatings,
+                        placeholderShimmerOffsetState = placeholderShimmerOffsetState,
+                        focusedPosterBackdropExpandEnabled = focusedPosterBackdropExpandEnabled,
+                        focusedPosterBackdropExpandDelaySeconds = focusedPosterBackdropExpandDelaySeconds,
+                        focusedPosterBackdropTrailerEnabled = focusedPosterBackdropTrailerEnabled,
+                        focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
+                        descriptionAutoScrollEnabled = descriptionAutoScrollEnabled,
+                        trailerPreviewUrl = trailerPreviewUrl,
+                        trailerPreviewAudioUrl = trailerPreviewAudioUrl,
+                        onRequestTrailerPreview = latestOnRequestTrailerPreview,
+                        isWatched = latestIsItemWatched(item),
+                        onFocus = onFocusStable,
+                        onBackdropExpandedChanged = null,
+                        onClick = onItemClickStable,
+                        onLongPress = onItemLongPressStable,
+                        modifier = Modifier
+                            .then(directionalFocusModifier)
+                            .then(
+                                if (isNonFirstPlaceholder) Modifier.focusProperties { canFocus = false }
+                                else Modifier
+                            )
+                            .then(
+                                if (isEntryTarget) Modifier.focusRequester(entryFocusRequester!!) else Modifier
+                            ),
+                        focusRequester = cardFocusRequester
+                    )
+                    if (rank != null) Box(Modifier.height(posterCardStyle.height)) {
+                        com.nuvio.tv.nachos.NachosRankNumber(rank, posterCardStyle.height, Modifier.align(Alignment.BottomStart))
+                    }
+                }
             }
 
             if (!showSeeAll && catalogRow.isLoading) {

@@ -199,4 +199,23 @@ class CollectionsDataStoreSourceMigrationTest {
         assertTrue(json.contains("\"heroVideoUrl\":\"https://example.com/hero.mp4\""))
         assertEquals("https://example.com/hero.mp4", folder.heroVideoUrl)
     }
+
+    @Test
+    fun `cards inside cards and top 10 marks survive import and export`() {
+        val json = """[{"id":"c","title":"C","folders":[{"id":"g","title":"Genres","folders":[
+            {"id":"h","title":"Horror","ranked":true,"sources":[{"provider":"nachos","mediaType":"MOVIE","items":[{"id":603},{"id":604}]}],
+             "folders":[{"id":"z","title":"Zombies","sources":[{"provider":"tmdb","tmdbSourceType":"DISCOVER","ranked":false,"limit":10}],
+               "folders":[{"id":"too-deep","title":"Too deep"}]}]}]}]}]"""
+        val once = store.importFromJson(json)
+        val card = once.single().folders.single()
+        assertTrue(card.sources.isEmpty())
+        val horror = card.folders.single()
+        assertEquals(true, horror.ranked)
+        assertEquals(listOf(603, 604), (horror.sources.single() as com.nuvio.tv.domain.model.TmdbCollectionSource).picked)
+        val zombies = horror.folders.single()
+        assertEquals(false, (zombies.sources.single() as com.nuvio.tv.domain.model.TmdbCollectionSource).ranked)
+        assertTrue("three levels at most", zombies.folders.isEmpty())
+        assertEquals(once, store.importFromJson(store.exportToJson(once)))
+        assertTrue(store.validateCollectionsJson(json).valid)
+    }
 }

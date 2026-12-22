@@ -148,9 +148,9 @@ class WatchedItemsPreferences @Inject constructor(
     fun isWatched(contentId: String, season: Int? = null, episode: Int? = null): Flow<Boolean> {
         return allItems.map { items ->
             items.any { item ->
-                item.contentId == contentId &&
-                    item.season == season &&
-                    item.episode == episode
+                item.season == season &&
+                    item.episode == episode &&
+                    com.nuvio.tv.nachos.NachosIds.same(contentId, item.contentId, item.contentType)
             }
         }
     }
@@ -160,7 +160,7 @@ class WatchedItemsPreferences @Inject constructor(
         profileId: Int = profileManager.activeProfileId.value
     ): Flow<Set<Pair<Int, Int>>> {
         return observeAllItems(profileId).map { items ->
-            items.filter { it.contentId == contentId && it.season != null && it.episode != null }
+            items.filter { it.season != null && it.episode != null && com.nuvio.tv.nachos.NachosIds.same(contentId, it.contentId, it.contentType) }
                 .map { it.season!! to it.episode!! }
                 .toSet()
         }
@@ -168,7 +168,7 @@ class WatchedItemsPreferences @Inject constructor(
 
     fun getWatchedEpisodesWithTimestamps(contentId: String): Flow<Map<Pair<Int, Int>, Long>> {
         return allItems.map { items ->
-            items.filter { it.contentId == contentId && it.season != null && it.episode != null }
+            items.filter { it.season != null && it.episode != null && com.nuvio.tv.nachos.NachosIds.same(contentId, it.contentId, it.contentType) }
                 .associate { (it.season!! to it.episode!!) to it.watchedAt }
         }
     }

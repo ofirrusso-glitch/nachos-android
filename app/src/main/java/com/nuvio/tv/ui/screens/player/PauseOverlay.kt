@@ -36,7 +36,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.tv.material3.Border
+import androidx.tv.material3.Glow
+import com.nuvio.tv.nachos.rememberNachosArtColors
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
@@ -71,9 +85,15 @@ fun PauseOverlay(
     description: String?,
     cast: List<MetaCastMember>,
     modifier: Modifier = Modifier,
+    backdrop: String? = null,
     showClock: Boolean = true
 ) {
     var selectedCastMember by remember { mutableStateOf<MetaCastMember?>(null) }
+    // Nachos: the title's own artwork and colours, read only once the screen shows.
+    var shownBackdrop by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(visible, backdrop) { if (visible) shownBackdrop = backdrop?.takeIf { it.isNotBlank() } }
+    val colors = rememberNachosArtColors(shownBackdrop)
+    val deep by animateColorAsState(colors.deep, tween(500), label = "pauseDeep")
 
     PlayerOverlayScaffold(
         visible = visible,
@@ -85,8 +105,10 @@ fun PauseOverlay(
             start = NuvioTheme.spacing.huge,
             end = NuvioTheme.spacing.huge,
             top = 40.dp,
-            bottom = 120.dp
+            bottom = 36.dp
         ),
+        overlayTint = Color.Transparent,
+        background = { PauseArtwork(shownBackdrop, deep) },
         topEndContent = {
             if (showClock) {
                 PauseOverlayClock()
@@ -113,6 +135,7 @@ fun PauseOverlay(
                     type = type,
                     description = description,
                     cast = cast,
+                    accent = colors.accent,
                     onCastSelected = { selectedCastMember = it }
                 )
             }
@@ -157,6 +180,7 @@ private fun PauseMetadataView(
     type: String?,
     description: String?,
     cast: List<MetaCastMember>,
+    accent: Color,
     onCastSelected: (MetaCastMember) -> Unit
 ) {
     Column(
@@ -166,8 +190,8 @@ private fun PauseMetadataView(
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = stringResource(R.string.pause_you_are_watching),
-                style = MaterialTheme.typography.bodyLarge,
-                color = NuvioTheme.colors.TextTertiary
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White.copy(alpha = 0.82f)
             )
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
@@ -184,14 +208,14 @@ private fun PauseMetadataView(
                         contentDescription = title,
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.BottomStart,
-                        modifier = Modifier.height(96.dp),
+                        modifier = Modifier.height(104.dp).widthIn(max = 360.dp),
                         onError = { logoFailed = true }
                     )
                 } else {
                     Text(
                         text = title,
                         modifier = Modifier.align(title.contentTextDirection().toAbsoluteAlignment()),
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -201,7 +225,7 @@ private fun PauseMetadataView(
                 Text(
                     text = title,
                     modifier = Modifier.align(title.contentTextDirection().toAbsoluteAlignment()),
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
                     color = Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -217,9 +241,10 @@ private fun PauseMetadataView(
 
                 Text(
                     text = "$year$episodeLabel",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = NuvioTheme.colors.TextSecondary,
-                    modifier = Modifier.padding(top = NuvioTheme.spacing.sm)
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.padding(top = NuvioTheme.spacing.md)
                 )
             }
 
@@ -241,29 +266,31 @@ private fun PauseMetadataView(
                     style = MaterialTheme.typography.bodyLarge.copy(
                         textDirection = description.contentTextDirection()
                     ),
-                    color = NuvioTheme.colors.TextSecondary,
-                    maxLines = 3,
+                    color = Color.White.copy(alpha = 0.86f),
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = NuvioTheme.spacing.lg)
+                    // (Short lines: easier to read, and the artwork stays free.)
+                    modifier = Modifier.padding(top = NuvioTheme.spacing.md).widthIn(max = 460.dp)
                 )
             }
 
             if (cast.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
 
                 Text(
                     text = stringResource(R.string.pause_cast_label),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = NuvioTheme.colors.TextTertiary
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.92f)
                 )
 
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
 
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     content = {
-                        items(mergePauseCast(cast).take(8)) { member ->
-                            CastChip(member = member, onClick = { onCastSelected(member) })
+                        itemsIndexed(mergePauseCast(cast).take(10)) { index, member ->
+                            CastPortrait(member = member, index = index, accent = accent, onClick = { onCastSelected(member) })
                         }
                     }
                 )
@@ -272,27 +299,111 @@ private fun PauseMetadataView(
     }
 }
 
+/** The title's artwork over the paused picture, going down into its own dark colour where the words are. */
 @Composable
-private fun CastChip(
+private fun PauseArtwork(backdrop: String?, deep: Color) {
+    Box(Modifier.fillMaxSize()) {
+        if (backdrop != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current).data(backdrop).crossfade(350).build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().drawWithCache {
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                val side = Brush.horizontalGradient(
+                    0f to deep.copy(alpha = 0.94f), 0.34f to deep.copy(alpha = 0.72f), 0.68f to deep.copy(alpha = 0.10f), 1f to Color.Transparent,
+                    startX = if (rtl) size.width else 0f, endX = if (rtl) 0f else size.width
+                )
+                val bottom = Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.28f), 0.22f to Color.Transparent, 0.48f to deep.copy(alpha = 0.12f),
+                    0.70f to deep.copy(alpha = 0.80f), 1f to deep.copy(alpha = 0.98f)
+                )
+                onDrawBehind { drawRect(side); drawRect(bottom) }
+            }
+        )
+    }
+}
+
+/** Bright, different grounds for the portraits, one after the other. */
+private val PortraitGrounds = listOf(
+    Color(0xFF6E8BFF), Color(0xFFF2A33C), Color(0xFF8D5BF0), Color(0xFFEFC93A), Color(0xFF3F9BF0),
+    Color(0xFFEE4B4B), Color(0xFF4CC46A), Color(0xFFB347E6), Color(0xFFF07E3C), Color(0xFF2FB9B3)
+)
+
+@Composable
+private fun CastPortrait(
     member: MetaCastMember,
+    index: Int,
+    accent: Color,
     onClick: () -> Unit
 ) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.1f),
-            focusedContainerColor = Color.White.copy(alpha = 0.18f)
-        ),
-        shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md))
-    ) {
+    val ground = PortraitGrounds[index % PortraitGrounds.size]
+    val shape = RoundedCornerShape(18.dp)
+    Column(modifier = Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Card(
+            onClick = onClick,
+            colors = CardDefaults.colors(containerColor = ground, focusedContainerColor = ground),
+            shape = CardDefaults.shape(shape = shape),
+            border = CardDefaults.border(
+                border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)), shape = shape),
+                focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = shape)
+            ),
+            glow = CardDefaults.glow(focusedGlow = Glow(accent, 18.dp)),
+            modifier = Modifier.size(104.dp)
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(ground, lerp(ground, Color.Black, 0.45f)))),
+                contentAlignment = Alignment.Center
+            ) {
+                var failed by remember(member.photo) { mutableStateOf(false) }
+                if (!member.photo.isNullOrBlank() && !failed) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current).data(member.photo).crossfade(true).build(),
+                        contentDescription = member.name,
+                        contentScale = ContentScale.Crop,
+                        // Portraits are tall: the face is in their upper part.
+                        alignment = BiasAlignment(0f, -0.6f),
+                        onError = { failed = true },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    // A breath of the ground's colour ties the photos, all different, into one row.
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to ground.copy(alpha = 0.42f))))
+                } else {
+                    Text(
+                        text = member.name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.let { w -> listOfNotNull(w.firstOrNull(), w.drop(1).lastOrNull()) }
+                            .joinToString("") { it.take(1) }.uppercase(),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.92f)
+                    )
+                }
+            }
+        }
         Text(
             text = member.name,
             style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
             color = Color.White,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+            textAlign = TextAlign.Center,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 8.dp)
         )
+        if (!member.character.isNullOrBlank()) {
+            Text(
+                text = member.character,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.66f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

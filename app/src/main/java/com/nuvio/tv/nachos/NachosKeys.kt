@@ -60,6 +60,7 @@ object NachosKeys {
         telegramApiHash = prefs.getString(TG_HASH, "").orEmpty()
         telegramChannels = parseChannels(prefs.getString(TG_CHANNELS, "").orEmpty())
         homeLayout.value = NachosHomeLayout.parse(prefs.getString(HOME_LAYOUT, null))
+        NachosPosterLibrary.load(context)
     }
 
     /** Saves the dashboard's Telegram settings. */

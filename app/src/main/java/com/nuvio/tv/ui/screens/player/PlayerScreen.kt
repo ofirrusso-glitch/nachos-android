@@ -1478,6 +1478,7 @@ fun PlayerScreen(
             type = uiState.contentType,
             description = uiState.description,
             cast = uiState.castMembers,
+            backdrop = uiState.backdrop,
             showClock = !uiState.isLive,
             modifier = Modifier
                 .fillMaxSize()
@@ -2101,14 +2102,13 @@ fun PlayerScreen(
             }
         }
 
-        // Nachos: Hebrew subtitles being translated — how far along it is.
-        uiState.nachosTranslationProgress?.let { progress ->
-            Box(modifier = Modifier.fillMaxSize().zIndex(3f)) {
-                NachosTranslationBadge(
-                    progress = progress,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 48.dp)
-                )
-            }
+        // Nachos: Hebrew subtitles being translated: how far along it is, and how it ended.
+        Box(modifier = Modifier.fillMaxSize().zIndex(3f)) {
+            NachosTranslationBadge(
+                note = uiState.nachosTranslation.takeIf { uiState.error == null },
+                // (Under the clock, which stands in this corner while paused or with the controls.)
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 96.dp, end = 48.dp)
+            )
         }
 
         AnimatedVisibility(

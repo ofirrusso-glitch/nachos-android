@@ -355,6 +355,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
     lateinit var nachosAccountManager: NachosAccountManager
 
     @Inject
+    lateinit var nachosHistorySync: dagger.Lazy<com.nuvio.tv.nachos.NachosHistorySync>
+
+    @Inject
     lateinit var themeDataStore: ThemeDataStore
 
     @Inject
@@ -1818,6 +1821,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
     override fun onResume() {
         super.onResume()
         nachosAccountManager.onForeground()
+        nachosHistorySync.get().onForeground()
         ambientIdleController.dismiss()
         if (::jankStats.isInitialized) jankStats.isTrackingEnabled = true
         if (appContentReady) refreshForeground()

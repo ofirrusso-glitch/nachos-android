@@ -69,10 +69,12 @@ class NachosAccountClient @Inject constructor() {
     }
 
     /** QR sign-in, step 1: a code to show (in a QR) and a secret only this TV keeps. */
-    suspend fun linkStart(deviceName: String): NachosLinkCode {
+    suspend fun linkStart(deviceName: String, deviceId: String): NachosLinkCode {
         val result = post("/functions/v1/nachos", buildJsonObject {
             put("action", "link_start")
             put("deviceName", deviceName.take(60))
+            // So the phone is told when the account has no room for this TV, before the code is used up.
+            put("deviceId", deviceId)
         }, token = null).jsonObject
         return NachosLinkCode(
             code = result.string("code") ?: throw NachosAccountException(NachosAccountException.Reason.FAILED, "no code"),
@@ -108,6 +110,28 @@ class NachosAccountClient @Inject constructor() {
             put("p_signal", signal?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
         })
     }
+
+    /** The posters made in the dashboard, as JSON text (only the version when nothing changed). */
+    suspend fun postersInUse(session: NachosSession, version: String): String =
+        rpc(session, "nachos_posters_in_use", buildJsonObject { put("p_version", version) }).toString()
+
+    /** Tells what this TV really shows of the published collections. */
+    suspend fun collectionsShown(session: NachosSession, deviceId: String, version: String, cards: Int, missing: List<String>) {
+        rpc(session, "nachos_collections_shown", buildJsonObject {
+            put("p_device_id", deviceId)
+            put("p_version", version)
+            put("p_cards", cards)
+            put("p_missing", kotlinx.serialization.json.JsonArray(missing.take(40).map { JsonPrimitive(it.take(80)) }))
+        })
+    }
+
+    /** The changes (a JSON array) go in, what is newer than [since] comes back, as JSON text. */
+    suspend fun sync(session: NachosSession, name: String, profileId: Int, since: Long, changes: String): String =
+        rpc(session, name, buildJsonObject {
+            put("p_profile", profileId)
+            put("p_since", since)
+            put("p_changes", json.parseToJsonElement(changes))
+        }).toString()
 
     suspend fun tasteList(session: NachosSession, profileId: Int): List<NachosTaste> {
         val result = rpc(session, "nachos_taste_list", buildJsonObject { put("p_profile", profileId) })

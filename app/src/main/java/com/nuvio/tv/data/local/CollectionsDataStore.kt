@@ -46,6 +46,8 @@ class CollectionsDataStore @Inject constructor(
 ) {
     companion object {
         private const val FEATURE = "collections"
+        /** Cards inside cards: this deep and no deeper. */
+        private const val MAX_LEVELS = 3
     }
 
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
@@ -150,6 +152,7 @@ class CollectionsDataStore @Inject constructor(
                     val folderTitle = folder["title"] as? String
                         ?: return ValidationResult(false, appContext.getString(com.nuvio.tv.R.string.collections_import_error_folder_missing_title, title, folderId))
                     val sources = (folder["sources"] as? List<*>) ?: (folder["catalogSources"] as? List<*>)
+                        ?: (folder["folders"] as? List<*>)?.takeIf { it.isNotEmpty() }?.let { emptyList<Any?>() }
                         ?: return ValidationResult(false, appContext.getString(com.nuvio.tv.R.string.collections_import_error_sources_array, title, folderTitle))
                     val shape = folder["tileShape"] as? String
                     if (shape != null && shape !in validShapes) {
@@ -203,9 +206,9 @@ class CollectionsDataStore @Inject constructor(
         val backdropImageUrl: String? = null,
         val pinToTop: Boolean = false,
         val focusGlowEnabled: Boolean? = null,
-        val viewMode: String = "TABBED_GRID",
+        val viewMode: String? = null,
         val showAllTab: Boolean = true,
-        val folders: List<SerializableFolder> = emptyList()
+        val folders: List<SerializableFolder>? = null
     )
 
     @androidx.annotation.Keep
@@ -216,16 +219,19 @@ class CollectionsDataStore @Inject constructor(
         val focusGifUrl: String? = null,
         val focusGifEnabled: Boolean? = null,
         val coverEmoji: String? = null,
-        val tileShape: String = "SQUARE",
+        val tileShape: String? = null,
         val hideTitle: Boolean = false,
         val sources: List<SerializableSource>? = null,
-        val catalogSources: List<SerializableCatalogSource> = emptyList(),
+        val catalogSources: List<SerializableCatalogSource>? = null,
         val heroBackdropUrl: String? = null,
         val heroVideoUrl: String? = null,
         val titleLogoUrl: String? = null,
         val textCardTint: Long? = null,
         /** Nachos: what the owner wrote about the card, shown at the top while it is highlighted. */
-        val description: String? = null
+        val description: String? = null,
+        /** Nachos: cards inside this card. */
+        val folders: List<SerializableFolder>? = null,
+        val ranked: Boolean? = null
     )
 
     @androidx.annotation.Keep
@@ -248,7 +254,8 @@ class CollectionsDataStore @Inject constructor(
         val mdbList: Long? = null,
         val mdbMore: String? = null,
         /** provider "nachos": titles picked by hand in the dashboard. */
-        val items: List<SerializablePick>? = null
+        val items: List<SerializablePick>? = null,
+        val ranked: Boolean? = null
     )
 
     @androidx.annotation.Keep
@@ -292,33 +299,38 @@ class CollectionsDataStore @Inject constructor(
         focusGlowEnabled = focusGlowEnabled,
         viewMode = viewMode.name,
         showAllTab = showAllTab,
-        folders = folders.map { folder ->
-            SerializableFolder(
-                id = folder.id,
-                title = folder.title,
-                coverImageUrl = folder.coverImageUrl,
-                focusGifUrl = folder.focusGifUrl,
-                focusGifEnabled = folder.focusGifEnabled,
-                coverEmoji = folder.coverEmoji,
-                tileShape = folder.tileShape.name,
-                hideTitle = folder.hideTitle,
-                heroBackdropUrl = folder.heroBackdropUrl,
-                heroVideoUrl = folder.heroVideoUrl,
-                titleLogoUrl = folder.titleLogoUrl,
-                textCardTint = folder.textCardTint,
-                description = folder.heroDescription,
-                sources = folder.sources.map { it.toSerializableSource() },
-                catalogSources = folder.catalogSources.map { source ->
-                    SerializableCatalogSource(
-                        addonId = source.addonId,
-                        type = source.type,
-                        catalogId = source.catalogId,
-                        genre = source.genre
-                    )
-                }
-            )
-        }
+        folders = folders.map { it.toSerializable() }
     )
+
+    private fun CollectionFolder.toSerializable(): SerializableFolder {
+        val folder = this
+        return SerializableFolder(
+            id = folder.id,
+            title = folder.title,
+            coverImageUrl = folder.coverImageUrl,
+            focusGifUrl = folder.focusGifUrl,
+            focusGifEnabled = folder.focusGifEnabled,
+            coverEmoji = folder.coverEmoji,
+            tileShape = folder.tileShape.name,
+            hideTitle = folder.hideTitle,
+            heroBackdropUrl = folder.heroBackdropUrl,
+            heroVideoUrl = folder.heroVideoUrl,
+            titleLogoUrl = folder.titleLogoUrl,
+            textCardTint = folder.textCardTint,
+            description = folder.heroDescription,
+            folders = folder.folders.takeIf { it.isNotEmpty() }?.map { it.toSerializable() },
+            ranked = folder.ranked,
+            sources = folder.sources.map { it.toSerializableSource() },
+            catalogSources = folder.catalogSources.map { source ->
+                SerializableCatalogSource(
+                    addonId = source.addonId,
+                    type = source.type,
+                    catalogId = source.catalogId,
+                    genre = source.genre
+                )
+            }
+        )
+    }
 
     private fun CollectionSource.toSerializableSource(): SerializableSource {
         return when (this) {
@@ -327,13 +339,15 @@ class CollectionsDataStore @Inject constructor(
                 addonId = addonId,
                 type = type,
                 catalogId = catalogId,
-                genre = genre
+                genre = genre,
+                ranked = ranked
             )
             is TmdbCollectionSource -> if (picked != null) SerializableSource(
                 provider = "nachos",
                 title = title,
                 mediaType = mediaType.name,
-                items = picked.map { SerializablePick(it) }
+                items = picked.map { SerializablePick(it) },
+                ranked = ranked
             ) else SerializableSource(
                 provider = "tmdb",
                 tmdbSourceType = sourceType.name,
@@ -345,7 +359,8 @@ class CollectionsDataStore @Inject constructor(
                 limit = limit,
                 top = top,
                 mdbList = mdbList,
-                mdbMore = mdbMore
+                mdbMore = mdbMore,
+                ranked = ranked
             )
             is TraktCollectionSource -> SerializableSource(
                 provider = "trakt",
@@ -353,7 +368,8 @@ class CollectionsDataStore @Inject constructor(
                 traktListId = traktListId,
                 mediaType = mediaType.name,
                 sortBy = sortBy,
-                sortHow = sortHow
+                sortHow = sortHow,
+                ranked = ranked
             )
         }
     }
@@ -387,33 +403,38 @@ class CollectionsDataStore @Inject constructor(
         focusGlowEnabled = focusGlowEnabled ?: true,
         viewMode = FolderViewMode.fromString(viewMode),
         showAllTab = showAllTab,
-        folders = folders.map { folder ->
-            CollectionFolder(
-                id = folder.id,
-                title = folder.title,
-                coverImageUrl = folder.coverImageUrl,
-                focusGifUrl = folder.focusGifUrl,
-                focusGifEnabled = folder.focusGifEnabled ?: true,
-                coverEmoji = folder.coverEmoji,
-                tileShape = PosterShape.fromString(folder.tileShape),
-                hideTitle = folder.hideTitle,
-                heroBackdropUrl = folder.heroBackdropUrl,
-                heroVideoUrl = folder.heroVideoUrl,
-                titleLogoUrl = folder.titleLogoUrl,
-                textCardTint = folder.textCardTint,
-                heroDescription = folder.description?.takeIf { it.isNotBlank() },
-                sources = folder.sources?.mapNotNull { it.toDomainSource() }
-                    ?: folder.catalogSources.map { source ->
-                        AddonCatalogCollectionSource(
-                            addonId = source.addonId,
-                            type = source.type,
-                            catalogId = source.catalogId,
-                            genre = source.genre
-                        )
-                    }
-            )
-        }
+        folders = folders.orEmpty().map { it.toDomain(1) }
     )
+
+    private fun SerializableFolder.toDomain(level: Int): CollectionFolder {
+        val folder = this
+        return CollectionFolder(
+            id = folder.id,
+            title = folder.title,
+            coverImageUrl = folder.coverImageUrl,
+            focusGifUrl = folder.focusGifUrl,
+            focusGifEnabled = folder.focusGifEnabled ?: true,
+            coverEmoji = folder.coverEmoji,
+            tileShape = folder.tileShape?.let { PosterShape.fromString(it) } ?: PosterShape.SQUARE,
+            hideTitle = folder.hideTitle,
+            heroBackdropUrl = folder.heroBackdropUrl,
+            heroVideoUrl = folder.heroVideoUrl,
+            titleLogoUrl = folder.titleLogoUrl,
+            textCardTint = folder.textCardTint,
+            heroDescription = folder.description?.takeIf { it.isNotBlank() },
+            folders = if (level >= MAX_LEVELS) emptyList() else folder.folders.orEmpty().map { it.toDomain(level + 1) },
+            ranked = folder.ranked,
+            sources = folder.sources?.mapNotNull { it.toDomainSource() }
+                ?: folder.catalogSources.orEmpty().map { source ->
+                    AddonCatalogCollectionSource(
+                        addonId = source.addonId,
+                        type = source.type,
+                        catalogId = source.catalogId,
+                        genre = source.genre
+                    )
+                }
+        )
+    }
 
     private fun SerializableSource.toDomainSource(): CollectionSource? {
         return when (provider.lowercase()) {
@@ -442,7 +463,8 @@ class CollectionsDataStore @Inject constructor(
                     limit = limit,
                     top = top,
                     mdbList = mdbList,
-                    mdbMore = mdbMore
+                    mdbMore = mdbMore,
+                    ranked = ranked
                 )
             }
             "nachos" -> {
@@ -452,7 +474,8 @@ class CollectionsDataStore @Inject constructor(
                     sourceType = TmdbCollectionSourceType.DISCOVER,
                     title = title.orEmpty(),
                     mediaType = if (mediaType.equals("TV", ignoreCase = true)) TmdbCollectionMediaType.TV else TmdbCollectionMediaType.MOVIE,
-                    picked = ids
+                    picked = ids,
+                    ranked = ranked
                 )
             }
             "trakt" -> {
@@ -465,7 +488,8 @@ class CollectionsDataStore @Inject constructor(
                         runCatching { TmdbCollectionMediaType.valueOf(raw.uppercase()) }.getOrNull()
                     } ?: TmdbCollectionMediaType.MOVIE,
                     sortBy = TraktListSort.normalize(sortBy),
-                    sortHow = TraktSortHow.normalize(sortHow)
+                    sortHow = TraktSortHow.normalize(sortHow),
+                    ranked = ranked
                 )
             }
             else -> {
@@ -476,7 +500,8 @@ class CollectionsDataStore @Inject constructor(
                     addonId = sourceAddonId,
                     type = sourceType,
                     catalogId = sourceCatalogId,
-                    genre = genre
+                    genre = genre,
+                    ranked = ranked
                 )
             }
         }

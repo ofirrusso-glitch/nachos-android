@@ -728,7 +728,7 @@ class WatchProgressRepositoryImpl(
                                     item.season != 0 &&
                                     !isMalformedNextUpSeedContentId(item.contentId)
                             }
-                            .groupBy { it.contentId }
+                            .groupBy { com.nuvio.tv.nachos.NachosIds.title(it.contentType, it.contentId) ?: it.contentId }
                             .mapNotNull { (_, episodes) ->
                                 val latest = episodes.maxWithOrNull(
                                     if (useFurthest) {
@@ -803,16 +803,16 @@ class WatchProgressRepositoryImpl(
                         val replayingIds = mutableSetOf<String>()
                         for (progress in progressList) {
                             if (progress.isCompleted()) {
-                                completedIds.add(progress.contentId)
+                                completedIds.addAll(com.nuvio.tv.nachos.NachosIds.allNames(progress.contentType, progress.contentId))
                             } else if (progress.position > 0L ||
                                 progress.progressPercent?.let { it > 0f } == true
                             ) {
-                                replayingIds.add(progress.contentId)
+                                replayingIds.addAll(com.nuvio.tv.nachos.NachosIds.allNames(progress.contentType, progress.contentId))
                             }
                         }
                         val watchedItemIds = watchedItems
                             .filter { it.season == null && it.episode == null }
-                            .map { it.contentId }
+                            .flatMap { com.nuvio.tv.nachos.NachosIds.allNames(it.contentType, it.contentId) }
                             .toSet()
                         (completedIds + watchedItemIds) - replayingIds
                     }.debounce(500)
@@ -869,8 +869,10 @@ class WatchProgressRepositoryImpl(
         }
         return watchedItemsPreferences.getAllItems(profileId)
             .filter { it.season != null && it.episode != null }
-            .groupBy { it.contentId }
-            .mapValues { (_, items) -> items.map { it.season!! to it.episode!! }.toSet() }
+            // Nachos: a show watched under two of its ids has the episodes of both, under each.
+            .flatMap { item -> com.nuvio.tv.nachos.NachosIds.allNames(item.contentType, item.contentId).map { it to (item.season!! to item.episode!!) } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, episodes) -> episodes.toSet() }
     }
 
     override suspend fun getShowIdSiblings(): Map<String, Set<String>> {
@@ -1029,7 +1031,7 @@ class WatchProgressRepositoryImpl(
                 }
             }.forEach { operation -> operation.await() }
         }
-        watchProgressPreferences.removeProgress(contentId, season, episode, profileId)
+        nachosRemove(profileId, contentId, season, episode, unwatched = false)
         if (authManager.isAuthenticated && remoteDeleteKeys.isNotEmpty()) {
             watchProgressSyncService.deleteFromRemote(remoteDeleteKeys, profileId)
                 .onFailure { error ->
@@ -1096,8 +1098,7 @@ class WatchProgressRepositoryImpl(
             played = false,
             profileId = profileId
         )
-        watchProgressPreferences.removeProgress(contentId, season, episode, profileId)
-        watchedItemsPreferences.unmarkAsWatched(contentId, season, episode, profileId = profileId)
+        nachosRemove(profileId, contentId, season, episode, unwatched = true)
         if (authManager.isAuthenticated && remoteDeleteKeys.isNotEmpty()) {
             watchProgressSyncService.deleteFromRemote(remoteDeleteKeys, profileId)
                 .onFailure { error ->
@@ -1155,8 +1156,14 @@ class WatchProgressRepositoryImpl(
         }
         mutationStore.queueProgressDeletes(remoteDeleteKeys, profileId)
         mutationStore.queueWatchedDeletes(watchedDeleteKeys, profileId)
-        watchProgressPreferences.removeProgressBatch(contentId, episodePairs, profileId)
-        watchedItemsPreferences.unmarkAsWatchedBatch(contentId, episodePairs, profileId = profileId)
+        val names = nachosNames(contentId, episode = true)
+        names.forEach { id ->
+            watchProgressPreferences.removeProgressBatch(id, episodePairs, profileId)
+            watchedItemsPreferences.unmarkAsWatchedBatch(id, episodePairs, profileId = profileId)
+        }
+        com.nuvio.tv.nachos.NachosHistorySync.tellRemoved(
+            profileId, "series", episodePairs.map { (s, e) -> Triple(contentId, s, e) }, unwatched = true
+        )
         connectedProgressProviders().forEach { provider ->
             episodes.forEach { (season, episode, _) ->
                 provider.applyOptimisticRemoval(contentId, season, episode)
@@ -1580,6 +1587,31 @@ class WatchProgressRepositoryImpl(
         } else {
             progress.contentId
         }
+    }
+
+    /** Nachos: every id this title is kept under (a card shows the latest of them). */
+    private fun nachosNames(contentId: String, episode: Boolean): Set<String> =
+        com.nuvio.tv.nachos.NachosIds.allNames(if (episode) "series" else "movie", contentId)
+
+    /**
+     * Nachos: takes a title (or one episode) out of this TV's stores, under all of its ids, and has
+     * the account's other devices told that the person removed it.
+     */
+    private suspend fun nachosRemove(profileId: Int, contentId: String, season: Int?, episode: Int?, unwatched: Boolean) {
+        val oneEpisode = season != null && episode != null
+        fun mine(id: String, type: String) = com.nuvio.tv.nachos.NachosIds.same(contentId, id, type)
+        val progress = watchProgressPreferences.getAllRawEntries(profileId).values.filter { mine(it.contentId, it.contentType) }
+        val watched = if (unwatched) watchedItemsPreferences.getAllItems(profileId).filter { mine(it.contentId, it.contentType) } else emptyList()
+        val series = oneEpisode || progress.any { it.season != null } || watched.any { it.season != null }
+        val gone = if (oneEpisode) listOf(Triple(contentId, season, episode))
+            else (progress.map { Triple(it.contentId, it.season, it.episode) } + watched.filter { it.season == null }.map { Triple(it.contentId, it.season, it.episode) })
+                .ifEmpty { if (series) emptyList() else listOf(Triple(contentId, null, null)) }
+        val ids = (nachosNames(contentId, episode = series) + progress.map { it.contentId } + watched.map { it.contentId }).toSet()
+        ids.forEach { id ->
+            watchProgressPreferences.removeProgress(id, season, episode, profileId)
+            if (unwatched) watchedItemsPreferences.unmarkAsWatched(id, season, episode, profileId = profileId)
+        }
+        com.nuvio.tv.nachos.NachosHistorySync.tellRemoved(profileId, if (series) "series" else "movie", gone, unwatched)
     }
 
     private suspend fun resolveRemoteDeleteKeys(

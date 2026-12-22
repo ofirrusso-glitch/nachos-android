@@ -147,6 +147,10 @@ internal fun PlayerRuntimeController.selectServerSubtitle(index: Int) {
     restartServerStream(R.string.servers_subtitle_switch_failed) { url -> serverPlayback.switchSubtitle(url, index) }
 }
 
+/** Nachos: the same, chosen by the app and not remembered as the person's own choice. */
+internal fun PlayerRuntimeController.nachosDrawServerSubtitle(index: Int) =
+    restartServerStream(R.string.servers_subtitle_switch_failed) { url -> serverPlayback.switchSubtitle(url, index) }
+
 internal fun PlayerRuntimeController.clearServerSubtitle() {
     persistedTrackPreference = rememberedTrackPreference ?: persistedTrackPreference
     restartServerStream(R.string.servers_subtitle_switch_failed) { url -> serverPlayback.switchSubtitle(url, null) }

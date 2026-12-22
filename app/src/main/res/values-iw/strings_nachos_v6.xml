@@ -102,4 +102,9 @@
     <string name="nachos_error_other">משהו השתבש. נסו שוב.</string>
     <string name="nachos_episode_download">הורדת הפרק</string>
     <string name="nachos_movie_download">הורדת הסרט</string>
+    <string name="nachos_translation_ready">הכתוביות בעברית מוכנות</string>
+    <string name="nachos_translation_waiting">מתרגם כתוביות לעברית (ממתין ל-AI)…</string>
+    <string name="nachos_translation_slow">התרגום נמשך יותר מדי זמן. הוא ממשיך בשרת, אפשר לנסות שוב בעוד כמה דקות.</string>
+    <string name="nachos_translation_failed">התרגום לעברית לא הצליח הפעם. אפשר לבחור כתוביות אחרות בהגדרות הכתוביות.</string>
+    <string name="nachos_translation_no_connection">התרגום נעצר: אין חיבור לשרת.</string>
 </resources>

@@ -21,7 +21,9 @@ data class CatalogRow(
     val skipStep: Int = 100,
     val nextSkip: Int = 0,
     val consecutiveDuplicatePages: Int = 0,
-    val extraArgs: Map<String, String> = emptyMap()
+    val extraArgs: Map<String, String> = emptyMap(),
+    /** Nachos: a Top 10; its cards show their places. */
+    val ranked: Boolean = false
 ) {
     val apiType: String
         get() = rawType.trim().ifBlank { type.toApiString() }
