@@ -121,6 +121,12 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         }
     }
 
+    private val ownWords = com.nuvio.tv.nachos.NachosAppResources()
+
+    /** Nachos: text made outside a screen is in the app's language, not the TV's (see NachosAppResources). */
+    override fun getResources(): android.content.res.Resources =
+        super.getResources().let { device -> baseContext?.let { ownWords.of(it, device) } ?: device }
+
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         LibassWorkerPolicy.apply(base)
@@ -243,6 +249,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 add(HardwareBitmapSettingInterceptor { imagePerformancePreferences.hardwareBitmapsEnabled })
                 add(com.nuvio.tv.core.image.PlaybackDecodeGate())
                 add(CustomPosterFallbackInterceptor())
+                add(com.nuvio.tv.nachos.NachosHebrewPosters(this@NuvioApplication))
                 if (Build.VERSION.SDK_INT >= 28) {
                     add(AnimatedImageDecoder.Factory())
                 } else {

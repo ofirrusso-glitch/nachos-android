@@ -1541,7 +1541,8 @@ fun PlayerScreen(
         // Error state
         if (uiState.error != null) {
             ErrorOverlay(
-                message = uiState.error!!,
+                // Nachos: every playback error passes here, so it reads in the app's language.
+                message = com.nuvio.tv.nachos.NachosErrors.text(LocalContext.current, uiState.error, playing = true),
                 showPlayWithoutAudioAction = uiState.canPlayWithoutAudio,
                 onPlayWithoutAudio = { viewModel.onEvent(PlayerEvent.OnPlayWithoutAudio) },
                 showSwitchToMpvAction = uiState.showSwitchToMpvErrorAction &&

@@ -101,7 +101,8 @@ class NachosCollections @Inject constructor(
     private fun ownerCollections(): List<Collection>? {
         if (ownerVersion().isEmpty()) return null
         val text = runCatching { ownerFile.readText() }.getOrNull() ?: return null
-        val parsed = store.importFromJson(text)
+        val inLanguage = runCatching { NachosWords.collectionsIn(text, nachosAppLanguage()) }.getOrDefault(text)
+        val parsed = store.importFromJson(inLanguage)
         if (parsed.isEmpty()) return null
         return parsed.map { c ->
             c.copy(id = "$OWNER_PREFIX${c.id}", title = localizedTitle(c.title))
@@ -125,12 +126,13 @@ class NachosCollections @Inject constructor(
      */
     suspend fun ensure(profileId: Int) = lock.withLock {
         val ownerVersion = ownerVersion()
-        val builtIn = BUILT_IN_TOKEN + if (NachosMdbList.enabled) "+mdb" else ""
+        val language = "@" + nachosAppLanguage() // names are kept in the app's language
+        val builtIn = BUILT_IN_TOKEN + (if (NachosMdbList.enabled) "+mdb" else "") + language
         // The owner's own replace the built-in ones, except those given a place on Home in the dashboard.
         val keep = if (ownerVersion.isEmpty()) emptySet() else NachosKeys.homeLayout.value?.collections.orEmpty()
             .map { it.id }.filterNot { it.startsWith(OWNER_PREFIX) }.toSet()
         val token = if (ownerVersion.isEmpty()) builtIn
-            else "owner:$ownerVersion" + if (keep.isEmpty()) "" else "+$builtIn:${keep.sorted().joinToString(",")}"
+            else "owner:$ownerVersion$language" + if (keep.isEmpty()) "" else "+$builtIn:${keep.sorted().joinToString(",")}"
         val key = "applied_p$profileId"
         if (prefs.getString(key, null) == token) return@withLock
         val owner = ownerCollections()

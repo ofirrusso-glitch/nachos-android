@@ -3338,8 +3338,14 @@ internal fun StartupSplashOverlay(
 object LocaleCache {
     const val UNSET = "__UNSET__"
 
-    @Volatile
-    var localeTag: String = UNSET
+    private val tag = kotlinx.coroutines.flow.MutableStateFlow(UNSET)
+
+    /** Nachos: for text made outside a screen (Home's rows, collection names), which follows a change of language. */
+    val changes: kotlinx.coroutines.flow.StateFlow<String> get() = tag
+
+    var localeTag: String
+        get() = tag.value
+        set(value) { tag.value = value }
 }
 
 /** Nachos: Live TV pages keep a left-to-right layout in every language. */

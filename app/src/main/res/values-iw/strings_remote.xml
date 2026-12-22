@@ -10,9 +10,9 @@
     <string name="remote_guide_find_add">הוספה למדריך שלך</string>
     <string name="remote_guide_entry_subtitle">ללמוד מה כל לחצן עושה, או לשנות אותו לטלוויזיה זו</string>
     <string name="remote_guide_subtitle">בחירת לחצן. יש ללחוץ OK כדי להשתמש באפשרויות שלו מימין.</string>
-    <string name="remote_guide_close">חזרה להגדרות Live TV</string>
+    <string name="remote_guide_close">חזרה להגדרות השידורים החיים</string>
     <string name="remote_guide_context">בזמן שימוש</string>
-    <string name="remote_screen_live_tv">צפייה ב־Live TV</string>
+    <string name="remote_screen_live_tv">צפייה בשידורים חיים</string>
     <string name="remote_screen_tv_guide">\"מדריך הטלוויזיה\"</string>
     <string name="remote_screen_sports">ספורט</string>
     <string name="remote_screen_multiview">ריבוי מסכים</string>
@@ -152,7 +152,7 @@
     <string name="remote_action_stream_info">הצגת מידע על הזרם</string>
     <string name="remote_action_stream_info_help">הצגת פרטים טכניים על הווידאו, האודיו והקודקים בנגן המובנה של Nachos.</string>
     <string name="remote_action_channel_info">הצגת מידע על הערוץ</string>
-    <string name="remote_action_channel_info_help">הצגת באנר קטן עם הערוץ והתוכנית הנוכחית בזמן ש־Live TV ממשיך להתנגן.</string>
+    <string name="remote_action_channel_info_help">הצגת באנר קטן עם הערוץ והתוכנית הנוכחית בזמן ששידורים חיים ממשיך להתנגן.</string>
     <string name="remote_action_next_channel">הערוץ הבא</string>
     <string name="remote_action_next_channel_help">מעבר לערוץ הבא ברשימת הערוצים הנוכחית.</string>
     <string name="remote_action_previous_channel">הערוץ הקודם ברשימה</string>
@@ -164,11 +164,11 @@
     <string name="remote_action_last_channel">חזרה לערוץ האחרון שנצפה</string>
     <string name="remote_action_last_channel_help">בזמן צפייה בערוץ, יש להשתמש בלחצן זה כדי לחזור לערוץ האחרון שצפית בו.</string>
     <string name="remote_action_play_pause">ניגון או השהיה</string>
-    <string name="remote_action_play_pause_help">השהיית מה שמתנגן, או חידושו. Live TV צריך שהשהיה / הרצה אחורה תהיה זמינה.</string>
+    <string name="remote_action_play_pause_help">השהיית מה שמתנגן, או חידושו. מסך השידורים החיים צריך שהשהיה / הרצה אחורה תהיה זמינה.</string>
     <string name="remote_action_play">הפעלה</string>
     <string name="remote_action_play_help">התחלה או חידוש של הווידאו.</string>
     <string name="remote_action_pause">השהיה</string>
-    <string name="remote_action_pause_help">השהיית הווידאו. Live TV צריך שהשהיה / הרצה אחורה תהיה זמינה.</string>
+    <string name="remote_action_pause_help">השהיית הווידאו. מסך השידורים החיים צריך שהשהיה / הרצה אחורה תהיה זמינה.</string>
     <string name="remote_action_next_chapter">הפרק הבא</string>
     <string name="remote_action_next_chapter_help">מעבר לפרק הבא כשלווידאו יש פרקים.</string>
     <string name="remote_action_previous_chapter">הפרק הקודם</string>

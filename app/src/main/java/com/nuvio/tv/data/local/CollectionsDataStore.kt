@@ -223,7 +223,9 @@ class CollectionsDataStore @Inject constructor(
         val heroBackdropUrl: String? = null,
         val heroVideoUrl: String? = null,
         val titleLogoUrl: String? = null,
-        val textCardTint: Long? = null
+        val textCardTint: Long? = null,
+        /** Nachos: what the owner wrote about the card, shown at the top while it is highlighted. */
+        val description: String? = null
     )
 
     @androidx.annotation.Keep
@@ -304,6 +306,7 @@ class CollectionsDataStore @Inject constructor(
                 heroVideoUrl = folder.heroVideoUrl,
                 titleLogoUrl = folder.titleLogoUrl,
                 textCardTint = folder.textCardTint,
+                description = folder.heroDescription,
                 sources = folder.sources.map { it.toSerializableSource() },
                 catalogSources = folder.catalogSources.map { source ->
                     SerializableCatalogSource(
@@ -398,6 +401,7 @@ class CollectionsDataStore @Inject constructor(
                 heroVideoUrl = folder.heroVideoUrl,
                 titleLogoUrl = folder.titleLogoUrl,
                 textCardTint = folder.textCardTint,
+                heroDescription = folder.description?.takeIf { it.isNotBlank() },
                 sources = folder.sources?.mapNotNull { it.toDomainSource() }
                     ?: folder.catalogSources.map { source ->
                         AddonCatalogCollectionSource(

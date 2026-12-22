@@ -18,7 +18,10 @@ data class NachosHomeLayout(
     val collections: List<PlacedCollection>? = null
 ) {
     /** [id]: a collection's id in the app; [position]: its place among all the layout's rows. */
-    data class PlacedCollection(val id: String, val title: String?, val position: Int)
+    data class PlacedCollection(val id: String, val title: String?, val position: Int, val names: Map<String, String> = emptyMap()) {
+        /** The owner's name for it on Home in [language]; null: the collection's own. */
+        fun titleIn(language: String): String? = names[language] ?: title
+    }
 
 
     sealed interface Content {
@@ -32,7 +35,10 @@ data class NachosHomeLayout(
         data class Custom(val items: List<Pair<Boolean, Int>>) : Content
     }
 
-    data class RowSpec(val key: String, val title: String?, val content: Content, val position: Int = 0) {
+    data class RowSpec(val key: String, val title: String?, val content: Content, val position: Int = 0, val names: Map<String, String> = emptyMap()) {
+        /** The owner's name for the row in [language]; null: the app's own (built-in rows). */
+        fun titleIn(language: String): String? = names[language] ?: title
+
         /** Stable row id in the app (the built-in id for built-in rows). */
         val id: String get() = (content as? Content.Builtin)?.id ?: "layout_$key"
         val series: Boolean get() = when (content) {
@@ -68,7 +74,7 @@ data class NachosHomeLayout(
             val id = r.optString("id").trim().takeIf { it.isNotEmpty() && it.length <= 200 } ?: return null
             val appId = if (id.startsWith(BUILT_IN)) NachosCollections.ID_PREFIX + id.removePrefix(BUILT_IN)
                 else NachosCollections.OWNER_PREFIX + id
-            return PlacedCollection(appId, r.optString("title").trim().take(80).ifBlank { null }, position)
+            return PlacedCollection(appId, NachosWords.clean(r, "title", 80), position, NachosWords.byLanguage(r, "titles", 80))
         }
 
         private const val BUILT_IN = "builtin:"
@@ -76,7 +82,7 @@ data class NachosHomeLayout(
         private fun row(r: JSONObject?): RowSpec? {
             if (r == null || r.optBoolean("hidden")) return null
             val key = r.optString("key").takeIf { KEY.matches(it) } ?: return null
-            val title = r.optString("title").trim().take(80).ifBlank { null }
+            val title = NachosWords.clean(r, "title", 80)
             val media = r.optString("media")
             val series = media == "tv" || media == "series"
             val content: Content = when (r.optString("type")) {
@@ -111,7 +117,7 @@ data class NachosHomeLayout(
                 }
                 else -> return null
             }
-            return RowSpec(key, title, content)
+            return RowSpec(key, title, content, names = NachosWords.byLanguage(r, "titles", 80))
         }
 
         private fun params(o: JSONObject?): Map<String, String> {

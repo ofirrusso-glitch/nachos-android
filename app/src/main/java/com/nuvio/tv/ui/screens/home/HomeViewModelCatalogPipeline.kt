@@ -130,7 +130,8 @@ internal fun HomeViewModel.observeCollectionsPipeline() {
     )
     // Nachos: services, genres, decades and awards collections, added once per profile.
     viewModelScope.launch {
-        profileManager.activeProfileId.collectLatest { id ->
+        // (And their names again when the app's language changes.)
+        combine(profileManager.activeProfileId, com.nuvio.tv.LocaleCache.changes) { id, _ -> id }.collectLatest { id ->
             runCatching { nachos.nachosCollections().ensure(id) }
         }
     }
@@ -1612,7 +1613,7 @@ internal fun nachosArrangeHomeRows(
     val positions = layout?.rows.orEmpty().associate { it.id to it.position }
     // The owner's own name for a collection on Home, when there is one.
     val named = if (placed == null) rows else rows.map { row ->
-        val title = (row as? HomeRow.CollectionRow)?.let { placed[it.collection.id]?.title }
+        val title = (row as? HomeRow.CollectionRow)?.let { placed[it.collection.id]?.titleIn(com.nuvio.tv.nachos.nachosAppLanguage()) }
         if (title != null && title != row.collection.title) HomeRow.CollectionRow(row.collection.copy(title = title)) else row
     }
     return com.nuvio.tv.nachos.NachosHomeArrange.arrange(

@@ -746,6 +746,7 @@ fun EpisodesRow(
     }
 
     optionsEpisode?.let { selectedEpisode ->
+        val downloadEpisodeLabel = stringResource(R.string.nachos_episode_download)
         val selectedWatched = selectedEpisode.season?.let { season ->
             selectedEpisode.episode?.let { episode ->
                 episodeProgressMap[season to episode]?.isCompleted() == true
@@ -787,7 +788,7 @@ fun EpisodesRow(
             isPlayEnabled = canPlayEpisode(selectedEpisode),
             extraActions = buildList {
                 if (onDownload != null && selectedEpisode.season != null && selectedEpisode.episode != null) {
-                    add("Download episode" to {
+                    add(downloadEpisodeLabel to {
                         optionsEpisode = null
                         onDownload(selectedEpisode)
                     })

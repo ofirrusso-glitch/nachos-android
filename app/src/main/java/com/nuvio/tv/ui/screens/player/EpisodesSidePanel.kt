@@ -406,7 +406,7 @@ private fun EpisodeStreamsView(
 
         uiState.episodeStreamsError != null -> {
             Text(
-                text = uiState.episodeStreamsError,
+                text = com.nuvio.tv.nachos.NachosErrors.text(androidx.compose.ui.platform.LocalContext.current, uiState.episodeStreamsError),
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color.White.copy(alpha = 0.85f)
             )
@@ -575,7 +575,7 @@ private fun EpisodesListView(
 
         uiState.episodesError != null -> {
             Text(
-                text = uiState.episodesError,
+                text = com.nuvio.tv.nachos.NachosErrors.text(androidx.compose.ui.platform.LocalContext.current, uiState.episodesError),
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color.White.copy(alpha = 0.85f)
             )

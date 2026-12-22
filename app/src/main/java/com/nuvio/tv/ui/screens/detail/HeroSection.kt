@@ -331,7 +331,7 @@ fun HeroContentSection(
                         onDownloadMovie?.let {
                             ActionIconButton(
                                 icon = Icons.Default.GetApp,
-                                contentDescription = "Download movie",
+                                contentDescription = stringResource(R.string.nachos_movie_download),
                                 onClick = it,
                                 onFocused = onHeroActionFocused
                             )

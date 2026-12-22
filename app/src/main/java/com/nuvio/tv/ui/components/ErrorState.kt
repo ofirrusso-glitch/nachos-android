@@ -36,7 +36,9 @@ fun ErrorState(
 ) {
     val displayMessage = buildErrorStatePresentation(
         message = message,
-        strings = rememberErrorStateStrings()
+        strings = rememberErrorStateStrings(),
+        // Nachos: an English error from the system or a server is shown in the app's language.
+        context = androidx.compose.ui.platform.LocalContext.current
     ).annotated
 
     Column(
@@ -185,7 +187,8 @@ private fun defaultErrorStateStrings(): ErrorStateStrings {
 
 private fun buildErrorStatePresentation(
     message: String,
-    strings: ErrorStateStrings
+    strings: ErrorStateStrings,
+    context: android.content.Context? = null
 ): ErrorStatePresentation {
     val trimmed = message.trim()
     if (trimmed.isBlank()) {
@@ -273,7 +276,7 @@ private fun buildErrorStatePresentation(
         }
 
         else -> trimmed
-    }
+    }.let { if (context == null) it else com.nuvio.tv.nachos.NachosErrors.text(context, it) }
 
     val boldRanges = linkedSetOf<IntRange>()
 

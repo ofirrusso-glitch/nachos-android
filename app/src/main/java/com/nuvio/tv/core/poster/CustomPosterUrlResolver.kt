@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
  *                   "movie-1396" / "series-1396" for TMDB/TVDB/etc.
  * - `{type}`      - content type: "movie" or "series"
  * - `{shape}`     - poster shape: "poster", "landscape", or "square"
+ * - `{lang}`      - the app's language: "he" or "en"
  *
  * **Per-service compatibility:**
  * - `{imdb_id}`    - IMDb ID (e.g. "tt0137523")
@@ -225,6 +226,7 @@ object CustomPosterUrlResolver {
         "typed_id" -> typedId
         "type" -> type
         "shape" -> shape
+        "lang" -> com.nuvio.tv.nachos.nachosAppLanguage()
         "imdb_id" -> ids.imdbId.orEmpty()
         "tmdb_id" -> ids.tmdbId.orEmpty()
         "tvdb_id" -> ids.tvdbId.orEmpty()

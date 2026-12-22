@@ -90,6 +90,10 @@ class NachosSubtitles @Inject constructor(
     @Volatile var lastResortId: String? = null
         private set
 
+    /** The backend says that a translation is no use here (null: one from before it said so). */
+    @Volatile var translationWanted: Boolean? = null
+        private set
+
     /** The title being played (from its subtitle search), so a translation can find another source. */
     @Volatile var currentLookup: Lookup? = null
         private set
@@ -114,6 +118,7 @@ class NachosSubtitles @Inject constructor(
         val lookup = if (known != null && lookupIn.title.isNullOrBlank()) lookupIn.copy(title = known.first, year = lookupIn.year ?: known.second) else lookupIn
         if (lookup.filename != null || currentLookup?.imdbId != lookup.imdbId) currentLookup = lookup
         lastResortId = null
+        translationWanted = null
         val access = account.backendAccess(FUNCTION) ?: return@withContext emptyList()
         val body = buildJsonObject {
             put("action", "search")
@@ -134,6 +139,7 @@ class NachosSubtitles @Inject constructor(
         val checks = "autoSelect" in result
         val first = result.string("autoSelect")
         lastResortId = result.string("fallback")?.let { ID_PREFIX + it }
+        translationWanted = result.string("needsTranslation")?.toBooleanStrictOrNull()
         list.mapNotNull { element ->
             val o = element as? JsonObject ?: return@mapNotNull null
             val id = o.string("id") ?: return@mapNotNull null
@@ -304,6 +310,30 @@ class NachosSubtitles @Inject constructor(
         Unit
     }
 
+    /** What this device really watched with, for the owner's numbers (counted without names). */
+    data class Used(val kind: String, val lang: String, val id: String = "", val provider: String = "", val release: String = "")
+
+    /** Sent once for each video, after two minutes of watching. */
+    suspend fun reportUse(used: Used, filename: String?, lookup: Lookup) = withContext(Dispatchers.IO) {
+        val access = account.backendAccess(FUNCTION) ?: return@withContext
+        val error = lastError // (this small report says nothing about the search or the translation)
+        post(access, buildJsonObject {
+            put("action", "used")
+            put("imdb", lookup.imdbId)
+            lookup.season?.let { put("season", it) }
+            lookup.episode?.let { put("episode", it) }
+            filename?.takeIf { it.isNotBlank() }?.let { put("filename", it.substringAfterLast('/').take(300)) }
+            put("deviceId", account.deviceId)
+            put("kind", used.kind)
+            put("lang", used.lang)
+            put("id", used.id)
+            put("provider", used.provider)
+            put("release", used.release)
+        })
+        lastError = error
+        Unit
+    }
+
     /** How far the backend found the file has to be moved to fit this video (it sends it corrected). */
     private fun moved(shiftMs: String?, rate: String?): String =
         shiftMs?.toDoubleOrNull()?.takeIf { it != 0.0 }?.let { "&shift=${it.toLong()}" }.orEmpty() +
@@ -352,7 +382,7 @@ class NachosSubtitles @Inject constructor(
     private fun finalError(code: String?): Boolean = code in setOf(
         "translation_not_configured", "translation_key_invalid", "translation_model_unavailable",
         // The day's free AI allowance is used up, or the AI left too much untranslated: not today.
-        "translation_quota", "translation_incomplete", "source_unusable", "source_too_big",
+        "translation_quota", "translation_incomplete", "source_unusable", "source_unavailable", "source_too_big",
         "bad_file", "not_allowed", "unknown_action", "http_401", "http_403", "http_404"
     )
 

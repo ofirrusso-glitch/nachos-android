@@ -380,7 +380,7 @@ internal fun StreamSourcesSidePanel(
             when {
                 uiState.sourceStreamsError != null -> {
                     Text(
-                        text = uiState.sourceStreamsError,
+                        text = com.nuvio.tv.nachos.NachosErrors.text(androidx.compose.ui.platform.LocalContext.current, uiState.sourceStreamsError),
                         style = MaterialTheme.typography.bodyLarge,
                         color = Color.White.copy(alpha = 0.85f)
                     )

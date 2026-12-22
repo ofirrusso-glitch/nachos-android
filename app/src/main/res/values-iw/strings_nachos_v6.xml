@@ -90,4 +90,16 @@
     <string name="nachos_telegram_unsupported">החשבון הזה יכול להתחבר רק עם קוד בטלפון. התחברו קודם לטלגרם בטלפון ואז סרקו שוב.</string>
     <string name="nachos_telegram_unavailable">טלגרם לא זמין בגרסה הזו של האפליקציה.</string>
     <string name="nachos_telegram_failed">לא הצלחנו להתחבר לטלגרם. נסו שוב.</string>
+
+    <!-- Errors in plain words (NachosErrors) -->
+    <string name="nachos_error_offline">אין חיבור לשרת. בדקו את האינטרנט ונסו שוב.</string>
+    <string name="nachos_error_slow">השרת לא ענה בזמן. נסו שוב בעוד רגע.</string>
+    <string name="nachos_error_refused">השרת סירב לבקשה. אם זה חוזר, פנו למי שמנהל את Nachos.</string>
+    <string name="nachos_error_gone">התוכן הזה כבר לא נמצא בשרת.</string>
+    <string name="nachos_error_server">יש תקלה בשרת. נסו שוב מאוחר יותר.</string>
+    <string name="nachos_error_format">הטלוויזיה לא מצליחה להציג את הקובץ הזה.</string>
+    <string name="nachos_error_playback">לא הצלחנו להפעיל את הסרטון. נסו שוב.</string>
+    <string name="nachos_error_other">משהו השתבש. נסו שוב.</string>
+    <string name="nachos_episode_download">הורדת הפרק</string>
+    <string name="nachos_movie_download">הורדת הסרט</string>
 </resources>

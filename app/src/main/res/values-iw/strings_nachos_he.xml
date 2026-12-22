@@ -101,7 +101,7 @@
     <string name="mui_channels">ערוצים</string>
     <string name="mui_guide">לוח שידורים</string>
     <string name="mui_options">אפשרויות</string>
-    <string name="mui_live_tv_settings">הגדרות שידורים חיים</string>
+    <string name="mui_live_tv_settings">הגדרות השידורים החיים</string>
     <string name="mui_recordings">הקלטות</string>
     <string name="mui_multiview">צפייה מרובה</string>
     <string name="mui_refresh_playlists_and_guide">רענון רשימות ולוח שידורים</string>
@@ -222,7 +222,7 @@
     <string name="mui7_group_dupes">קיבוץ ערוצים כפולים</string>
     <string name="mui7_hidden">מוסתר</string>
     <string name="mui7_hide_group">הסתרת הקבוצה „%1$s”</string>
-    <string name="mui7_live_settings">הגדרות שידורים חיים</string>
+    <string name="mui7_live_settings">הגדרות השידורים החיים</string>
     <string name="mui7_lock_removed">הנעילה הוסרה</string>
     <string name="mui7_manage_visibility">ניהול תצוגה</string>
     <string name="mui7_manage_visibility_hint">בחירת הקטגוריות שיוצגו</string>

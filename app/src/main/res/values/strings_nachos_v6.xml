@@ -90,4 +90,16 @@
     <string name="nachos_telegram_unsupported">This account can only sign in with a code on a phone. Sign in to Telegram on a phone first, then scan again.</string>
     <string name="nachos_telegram_unavailable">Telegram isn\'t available in this version of the app.</string>
     <string name="nachos_telegram_failed">Couldn\'t sign in to Telegram. Try again.</string>
+
+    <!-- Errors in plain words (NachosErrors) -->
+    <string name="nachos_error_offline">Can\'t reach the server. Check the internet connection and try again.</string>
+    <string name="nachos_error_slow">The server didn\'t answer in time. Try again in a moment.</string>
+    <string name="nachos_error_refused">The server refused the request. If it happens again, ask whoever manages Nachos.</string>
+    <string name="nachos_error_gone">This is no longer on the server.</string>
+    <string name="nachos_error_server">The server has a problem. Try again later.</string>
+    <string name="nachos_error_format">This TV can\'t show this file.</string>
+    <string name="nachos_error_playback">The video couldn\'t be played. Try again.</string>
+    <string name="nachos_error_other">Something went wrong. Try again.</string>
+    <string name="nachos_episode_download">Download episode</string>
+    <string name="nachos_movie_download">Download movie</string>
 </resources>

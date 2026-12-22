@@ -262,6 +262,9 @@ class NachosAccountManager @Inject constructor(
     /** What was last applied: config version and profile. Unchanged and all working: nothing to redo. */
     private var lastApplied: String? = null
 
+    /** The owner's collections changed, and the new ones couldn't be fetched yet. */
+    private var collectionsPending = false
+
     // ───────────── Sync ─────────────
 
     private suspend fun syncLocked(start: NachosSession, force: Boolean = true) {
@@ -300,7 +303,8 @@ class NachosAccountManager @Inject constructor(
                     mutableSources.value.all { it.state == NachosSourceStatus.State.WORKING }
                 if (force || config != null || key != lastApplied || !allWorking) {
                     apply(session, current)
-                    lastApplied = key
+                    // What couldn't be fetched is tried again at the next check, not at the next change.
+                    lastApplied = if (collectionsPending) null else key
                 }
             }
         } catch (error: CancellationException) {
@@ -395,8 +399,13 @@ class NachosAccountManager @Inject constructor(
             if (NachosKeys.setHomeLayout(context, layout)) layoutPrefs.get().setHomeCatalogOrderKeys(emptyList())
         }
         // The owner's collections, fetched only when they changed.
+        collectionsPending = false
         runCatching { applyCollections(session, app.collectionsVersion) }
-            .onFailure { Log.w(TAG, "Collections not applied: ${it.javaClass.simpleName}") }
+            .onFailure {
+                if (it is CancellationException) throw it
+                collectionsPending = true
+                Log.w(TAG, "Collections not applied: ${it.javaClass.simpleName}")
+            }
         if (NachosKeys.tmdb.isBlank()) return
         // Everything from TMDB, always in the app's own language.
         val language = nachosAppLanguage()

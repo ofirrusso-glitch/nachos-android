@@ -20,6 +20,18 @@ object NachosSubtitleRules {
         else -> !hebrew
     }
 
+    /** Where one of the backend's subtitles is from, by its id ("nachos:wz:123"): for the owner's numbers. */
+    fun providerOf(id: String): String = when (id.removePrefix(NachosSubtitles.ID_PREFIX).substringBefore(':')) {
+        "os" -> "OpenSubtitles"
+        "subdl" -> "SubDL"
+        "wz" -> "Wizdom"
+        "kt" -> "Ktuvit"
+        "sz" -> "SubsZone"
+        "tg" -> "Telegram"
+        "ai" -> "Nachos AI"
+        else -> "Nachos"
+    }
+
     /** "Try another": the next one of the list not shown yet, or null when all of them were. */
     fun next(list: List<Subtitle>, currentId: String?, tried: Set<String>): Subtitle? =
         list.firstOrNull { it.id != currentId && it.id !in tried }

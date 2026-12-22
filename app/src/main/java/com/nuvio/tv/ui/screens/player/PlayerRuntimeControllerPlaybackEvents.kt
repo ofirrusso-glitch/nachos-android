@@ -866,7 +866,7 @@ internal fun PlayerRuntimeController.submitPlaybackIssueReport() {
                         current.copy(
                             playbackIssueReportStatus = PlaybackIssueReportStatus.Failed,
                             playbackIssueReportId = null,
-                            playbackIssueReportError = error.message ?: "Unable to send report"
+                            playbackIssueReportError = com.nuvio.tv.nachos.NachosErrors.text(context, error.message)
                         )
                     }
                 )

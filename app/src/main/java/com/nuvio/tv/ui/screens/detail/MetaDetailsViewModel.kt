@@ -1038,8 +1038,9 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun buildMetaLoadErrorMessage(originalMessage: String?, lookupId: String): String {
-        val base = originalMessage ?: "Failed to load metadata"
-        return "$base\n\nID: $lookupId"
+        // Nachos: in the app's language; the id only helps whoever set the app up.
+        val base = com.nuvio.tv.nachos.NachosErrors.text(context, originalMessage ?: context.getString(R.string.error_generic))
+        return if (com.nuvio.tv.NachosFeatures.TECHNICAL_SETTINGS) "$base\n\nID: $lookupId" else base
     }
 
     private fun syncEffectiveContentId(meta: Meta) {
@@ -3267,6 +3268,8 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun showMessage(message: String, isError: Boolean = false) {
+        @Suppress("NAME_SHADOWING")
+        val message = if (isError) com.nuvio.tv.nachos.NachosErrors.text(context, message) else message
         _uiState.update { state ->
             if (state.userMessage == message && state.userMessageIsError == isError) {
                 state

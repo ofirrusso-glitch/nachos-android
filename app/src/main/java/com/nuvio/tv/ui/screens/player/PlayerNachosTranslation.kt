@@ -31,6 +31,7 @@ internal class NachosSubtitleSession {
     /** The providers were asked for this video (not when it has its own Hebrew subtitle). */
     var searched = false
     var watchJob: Job? = null
+    var useJob: Job? = null
     val chosen = NachosSubtitleRules.Chosen()
     /** The subtitles already shown for this video, so "try another" goes down the list. */
     val tried = mutableSetOf<String>()
@@ -67,6 +68,7 @@ internal fun PlayerRuntimeController.nachosSubtitlesForNewVideo() {
     session.fetchJob?.cancel()
     session.translationJob?.cancel()
     session.searched = false
+    nachosReportUseLater()
     session.tried.clear()
     session.fixTries.clear()
     _uiState.update { it.copy(nachosTranslationProgress = null, nachosSubtitleStatus = null) }
@@ -145,6 +147,8 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(evidence: N
     if (nachosHasOwnHebrew() || nachosHasFittingHebrew()) return
     if (nachosSpeaksHebrew()) return
     val nachos = nachosSubtitles() ?: return
+    // The backend knows better: the owner turned this title's translation off, say.
+    if (nachos.translationWanted == false) return
     val session = nachosSubtitleSession
     if (session.translationJob?.isActive == true) return
     val displayTitle = _uiState.value.contentName ?: title
@@ -305,9 +309,60 @@ internal fun PlayerRuntimeController.nachosKeepLastSubtitle() {
     nachosKeepScope.launch { runCatching { nachos.savePick(pick.subtitle, pick.filename, pick.lookup) } }
 }
 
+/**
+ * After two minutes of really watching, once for each video: which subtitle is on (or none), so the
+ * dashboard can say what people use. Only the kind, the language and the backend's own id are sent.
+ */
+private fun PlayerRuntimeController.nachosReportUseLater() {
+    val session = nachosSubtitleSession
+    session.useJob?.cancel()
+    session.useJob = scope.launch {
+        var watched = 0L
+        while (watched < NACHOS_USED_AFTER_MS) {
+            delay(NACHOS_WATCH_STEP_MS)
+            if (_uiState.value.isPlaying) watched += NACHOS_WATCH_STEP_MS
+        }
+        // Still being translated: what is on now isn't what will be watched.
+        while (session.translationJob?.isActive == true) delay(NACHOS_WATCH_STEP_MS)
+        val nachos = nachosSubtitles() ?: return@launch
+        val lookup = nachosUseLookup(nachos) ?: return@launch
+        val used = nachosUsedNow()
+        runCatching { nachos.reportUse(used, currentFilename, lookup) }
+            .onFailure { if (it is CancellationException) throw it }
+    }
+}
+
+/** The title being played; one with its own Hebrew subtitle was never searched for. */
+private fun PlayerRuntimeController.nachosUseLookup(nachos: NachosSubtitles): NachosSubtitles.Lookup? {
+    val request = buildSubtitleFetchRequest() ?: return nachos.currentLookup
+    return NachosSubtitles.Lookup.from(request.id, request.videoId, currentFilename) ?: nachos.currentLookup
+}
+
+private fun PlayerRuntimeController.nachosUsedNow(): NachosSubtitles.Used {
+    val state = _uiState.value
+    fun code(language: String?) = language?.takeIf { it.isNotBlank() }?.let(PlayerSubtitleUtils::normalizeLanguageCode).orEmpty()
+    state.selectedAddonSubtitle?.let { s ->
+        val ours = s.id.startsWith(NachosSubtitles.ID_PREFIX)
+        return NachosSubtitles.Used(
+            kind = when {
+                NachosSubtitles.isTranslation(s) -> "ai"
+                s.isStreamProvided -> "embedded" // the media server's own, beside the video
+                else -> "external"
+            },
+            lang = code(s.lang),
+            id = if (ours) s.id.removePrefix(NachosSubtitles.ID_PREFIX) else "",
+            provider = if (ours) NachosSubtitleRules.providerOf(s.id) else s.addonName,
+            release = if (ours) s.label.orEmpty() else ""
+        )
+    }
+    val inside = (state.subtitleTracks + state.serverSubtitleTracks).firstOrNull { it.isSelected }
+    return if (inside != null) NachosSubtitles.Used("embedded", code(inside.language)) else NachosSubtitles.Used("off", "")
+}
+
 private val nachosKeepScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 private const val NACHOS_TRACKS_WAIT_MS = 12_000L
 private const val NACHOS_TRACKS_STEP_MS = 250L
 private const val NACHOS_REFERENCE_MIN_LINES = 40
+private const val NACHOS_USED_AFTER_MS = 120_000L
 private const val NACHOS_WATCH_STEP_MS = 5_000L

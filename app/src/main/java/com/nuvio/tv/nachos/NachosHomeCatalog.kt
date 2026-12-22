@@ -149,13 +149,15 @@ class NachosHomeCatalog @Inject constructor(
         val layout = NachosKeys.homeLayout.value
         if (kidsProfile || layout == null) return builtInRows(kidsProfile)
         val builtIns = builtInRows(false).associateBy { it.id }
+        val language = nachosAppLanguage()
         return layout.rows.mapNotNull { spec ->
+            val name = spec.titleIn(language)
             when (val c = spec.content) {
-                is NachosHomeLayout.Content.Builtin -> builtIns[c.id]?.copy(label = spec.title)
+                is NachosHomeLayout.Content.Builtin -> builtIns[c.id]?.copy(label = name)
                 is NachosHomeLayout.Content.Tmdb -> Row(spec.id, R.string.nachos_row_for_you, c.series, c.path, c.params,
-                    maxPages = if (c.path.startsWith("trending")) 5 else MAX_PAGE, label = spec.title ?: spec.key)
-                is NachosHomeLayout.Content.Recent -> Row(spec.id, R.string.nachos_row_for_you, c.series, "", label = spec.title ?: spec.key, recent = true)
-                is NachosHomeLayout.Content.Custom -> Row(spec.id, R.string.nachos_row_for_you, spec.series, "", label = spec.title ?: spec.key, picked = c.items)
+                    maxPages = if (c.path.startsWith("trending")) 5 else MAX_PAGE, label = name ?: spec.key)
+                is NachosHomeLayout.Content.Recent -> Row(spec.id, R.string.nachos_row_for_you, c.series, "", label = name ?: spec.key, recent = true)
+                is NachosHomeLayout.Content.Custom -> Row(spec.id, R.string.nachos_row_for_you, spec.series, "", label = name ?: spec.key, picked = c.items)
             }
         }.distinctBy { it.id }
     }
@@ -190,13 +192,14 @@ class NachosHomeCatalog @Inject constructor(
     )
 
     /** The built-in source (none without a TMDB key); changes when a kids profile comes or goes. */
-    val addon: Flow<Addon?> = kotlinx.coroutines.flow.combine(kids.active, NachosKeys.homeLayout) { kidsProfile, layout -> kidsProfile to layout }.map { (kidsProfile, layout) ->
+    val addon: Flow<Addon?> = kotlinx.coroutines.flow.combine(kids.active, NachosKeys.homeLayout, com.nuvio.tv.LocaleCache.changes) { kidsProfile, layout, _ -> kidsProfile to layout }.map { (kidsProfile, layout) ->
         if (NachosKeys.tmdb.isBlank()) return@map null
         Addon(
             id = ADDON_ID,
             name = "Nachos",
             displayName = "Nachos",
-            version = if (kidsProfile) "kids" else "all:${layout?.version.orEmpty()}",
+            // (The language too: the rows' names and titles come in it.)
+            version = (if (kidsProfile) "kids" else "all:${layout?.version.orEmpty()}") + ":" + nachosAppLanguage(),
             description = null,
             logo = null,
             baseUrl = BASE_URL,
