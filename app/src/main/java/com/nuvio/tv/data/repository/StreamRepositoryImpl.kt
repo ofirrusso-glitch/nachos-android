@@ -37,6 +37,7 @@ import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.StreamRepository
 import com.nuvio.tv.livetv.model.SourceLookupReport
+import com.nuvio.tv.nachos.NachosStreamGram
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.serialization.encodeToString
@@ -175,7 +177,8 @@ class StreamRepositoryImpl @Inject constructor(
             }.map { result ->
                 // Cached results predate releases tried since: label and arrange them on every delivery.
                 if (result !is NetworkResult.Success) result
-                else NetworkResult.Success(BuiltInUsenetService.arrangeOutcomes(result.data, unplayable::contains, unplayable::played,
+                else NetworkResult.Success(BuiltInUsenetService.arrangeOutcomes(
+                    NachosStreamGram.onlyAsLastResort(result.data, sourceConfiguration.addons), unplayable::contains, unplayable::played,
                     sourceConfiguration.usenetSources.availableFirst, unplayable::sibling))
             }
         )
@@ -307,13 +310,15 @@ class StreamRepositoryImpl @Inject constructor(
         try {
             // A series started from a plugin keeps the next episode on that plugin.
             // Addon and server results are what the prefetch was selecting instead.
-            val streamAddons = if (continuePluginOnly) {
+            val allStreamAddons = if (continuePluginOnly) {
                 emptyList()
             } else {
                 addons.withIndex().filter { (index, addon) ->
                     attempt.includes("addon:$index") && addon.supportsStreamResource(type, videoId)
                 }
             }
+            // Nachos: StreamGram is the last source; see the end of this search.
+            val (lastAddons, streamAddons) = allStreamAddons.partition { NachosStreamGram.isStreamGram(it.value) }
             val retryServers = serverSources.withIndex().filter { attempt.includes("server:${it.index}") }
             val reportLabel = SourceLookupReport.label(type, season, episode)
             val search = addonSearchIds.incrementAndGet()
@@ -561,6 +566,18 @@ class StreamRepositoryImpl @Inject constructor(
                 }
             }
 
+            // Nachos: every other source has answered (or run out of time) and none of them can play this
+            // title: only now is StreamGram asked, while the screen goes on loading.
+            if (lastAddons.isNotEmpty() && !NachosStreamGram.anyPlayable(accumulatedResults + usenetResults)) {
+                lastAddons.forEach { (_, addon) ->
+                    val videos = nachosStreamGramVideos(addon, type, videoId)
+                    SourceLookupReport.record(reportLabel, "last source: ${videos.size} videos")
+                    if (videos.isEmpty()) return@forEach
+                    accumulatedResults += AddonStreams(addonName = addon.displayName, addonLogo = addon.logo, streams = videos)
+                    emit(NetworkResult.Success(accumulatedResults + usenetResults))
+                }
+            }
+
             // Emit final result (even if empty)
             if (accumulatedResults.isEmpty() && usenetResults.isEmpty()) {
                 val errorMessage = buildAggregateFailureMessage(
@@ -581,6 +598,17 @@ class StreamRepositoryImpl @Inject constructor(
             attempt()
             emit(NetworkResult.Error(e.message ?: context.getString(com.nuvio.tv.R.string.stream_error_fetch_failed)))
         }
+    }
+
+    /** An empty answer, an error (401, 502, 503…) or no answer in time all mean the same: no source. */
+    private suspend fun nachosStreamGramVideos(addon: Addon, type: String, videoId: String): List<Stream> = try {
+        val answer = withTimeoutOrNull(NachosStreamGram.TIMEOUT_MS) { getStreamsFromAddon(addon, type, videoId) }
+        NachosStreamGram.videos((answer as? NetworkResult.Success)?.data.orEmpty())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Last source failed: ${e.javaClass.simpleName}")
+        emptyList()
     }
 
     private fun buildSourceConfigurationKey(
@@ -863,7 +891,8 @@ class StreamRepositoryImpl @Inject constructor(
         val encodedType = encodePathSegment(type)
         val encodedVideoId = encodePathSegment(videoId)
         val streamUrl = "$basePath/stream/$encodedType/$encodedVideoId.json$baseQuery"
-        Log.d(TAG, "Fetching streams type=$type videoId=$videoId url=$streamUrl")
+        // (Not the address: an add-on's address can hold a personal token.)
+        Log.d(TAG, "Fetching streams type=$type videoId=$videoId addon=${addon.displayName}")
 
         // Display info comes from the installed addon the caller already holds. Calling
         // addonRepository.fetchAddon() here caused an unconditional manifest GET ahead of every
@@ -877,13 +906,13 @@ class StreamRepositoryImpl @Inject constructor(
                 val streams = result.data.streams?.map { 
                     it.toDomain(addonName, addonLogo) 
                 } ?: emptyList()
-                Log.d(TAG, "Streams success addon=$addonName count=${streams.size} url=$streamUrl")
+                Log.d(TAG, "Streams success addon=$addonName count=${streams.size}")
                 NetworkResult.Success(streams)
             }
             is NetworkResult.Error -> {
                 Log.w(
                     TAG,
-                    "Streams failed addon=$addonName code=${result.code} message=${result.message} url=$streamUrl"
+                    "Streams failed addon=$addonName code=${result.code} message=${result.message}"
                 )
                 result
             }
@@ -933,7 +962,7 @@ class StreamRepositoryImpl @Inject constructor(
         val encodedType = encodePathSegment(type)
         val encodedMetaId = encodePathSegment(metaId)
         val metaUrl = "$basePath/meta/$encodedType/$encodedMetaId.json$baseQuery"
-        Log.d(TAG, "Fetching inline streams via meta type=$type metaId=$metaId videoId=$videoId url=$metaUrl")
+        Log.d(TAG, "Fetching inline streams via meta type=$type metaId=$metaId videoId=$videoId addon=${addon.displayName}")
         return try {
             when (val result = safeApiCall(context) { api.getMeta(metaUrl) }) {
                 is NetworkResult.Success -> {

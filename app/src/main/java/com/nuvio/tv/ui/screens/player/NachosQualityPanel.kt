@@ -103,40 +103,16 @@ internal fun NachosQualityPanel(
     }
 }
 
-/** Nachos: shown while subtitles are being translated into Hebrew, with how far along it is. */
+/** Nachos: the one subtitle line ever shown over the picture, only while a translation is being made. */
 @Composable
 internal fun NachosTranslationBadge(progress: Float, modifier: Modifier = Modifier) {
-    Column(
+    val percent = (progress * 100).toInt().coerceIn(0, 99)
+    Text(
+        text = stringResource(R.string.nachos_translating) + if (percent > 0) "  $percent%" else "",
+        style = MaterialTheme.typography.bodySmall,
+        color = Color.White.copy(alpha = 0.85f),
         modifier = modifier
-            .width(320.dp)
-            .background(Color(0xD9101014), RoundedCornerShape(16.dp))
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = stringResource(R.string.nachos_translating),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White
-            )
-            if (progress > 0f) Text(
-                text = "${(progress * 100).toInt().coerceIn(0, 100)}%",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.8f)
-            )
-        }
-        androidx.compose.foundation.layout.Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(5.dp)
-                .background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
-        ) {
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress.coerceIn(0.03f, 1f))
-                    .height(5.dp)
-                    .background(Color.White, RoundedCornerShape(50))
-            )
-        }
-    }
+            .background(Color(0x99101014), RoundedCornerShape(50))
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    )
 }

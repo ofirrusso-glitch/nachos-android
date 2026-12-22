@@ -151,6 +151,8 @@ data class PlayerUiState(
     val addonSubtitles: List<Subtitle> = emptyList(),
     /** Nachos: Hebrew AI translation in progress (0..1; 0 while it starts). Null: none running. */
     val nachosTranslationProgress: Float? = null,
+    /** Nachos: where the subtitles stand, shown only inside the subtitle settings. */
+    val nachosSubtitleStatus: NachosSubtitleStatus? = null,
     val isLoadingAddonSubtitles: Boolean = false,
     val selectedAddonSubtitle: Subtitle? = null,
     val addonSubtitlesError: String? = null,

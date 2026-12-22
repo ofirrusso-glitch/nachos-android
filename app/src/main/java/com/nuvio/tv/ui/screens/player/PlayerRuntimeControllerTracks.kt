@@ -1521,7 +1521,7 @@ internal fun selectedAudioLanguageTarget(track: TrackInfo): String? {
     }?.code
 }
 
-private fun addonSubtitleIsForced(subtitle: Subtitle): Boolean {
+internal fun addonSubtitleIsForced(subtitle: Subtitle): Boolean {
     return listOf(subtitle.id, subtitle.url, subtitle.addonName).any {
         it.contains("forced", ignoreCase = true)
     }
@@ -1713,7 +1713,7 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
         val isPrimarySatisfied = primaryTarget != null && currentSelectedLang != null &&
             PlayerSubtitleUtils.matchesLanguageCode(currentSelectedLang, primaryTarget)
         val hasBetterAddonMatch = !isPrimarySatisfied && primaryTarget != null &&
-            state.addonSubtitles.any { PlayerSubtitleUtils.matchesLanguageCode(it.lang, primaryTarget) }
+            state.addonSubtitles.any { PlayerSubtitleUtils.matchesLanguageCode(it.lang, primaryTarget) && nachosMayAutoSelect(it) }
 
         if (!hasBetterAddonMatch) return
     }
@@ -1788,7 +1788,7 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
         if (matchedTargetPosition > 0 && addonSubtitlesLoaded) {
             val primaryTarget = targets.first()
             val primaryAddonMatch = state.addonSubtitles.firstOrNull { subtitle ->
-                PlayerSubtitleUtils.matchesLanguageCode(subtitle.lang, primaryTarget)
+                PlayerSubtitleUtils.matchesLanguageCode(subtitle.lang, primaryTarget) && nachosMayAutoSelect(subtitle)
             }
             if (primaryAddonMatch != null) {
                 autoSubtitleSelected = true
@@ -1892,7 +1892,9 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
         for (target in targets) {
             val match = state.addonSubtitles.firstOrNull { subtitle ->
                 (!useForcedSubtitles || !addonSubtitleIsForced(subtitle)) &&
-                    PlayerSubtitleUtils.matchesLanguageCode(subtitle.lang, target)
+                    PlayerSubtitleUtils.matchesLanguageCode(subtitle.lang, target) &&
+                    // Nachos: only one that belongs to this very file is shown without asking.
+                    nachosMayAutoSelect(subtitle)
             }
             if (match != null) {
                 Log.d(

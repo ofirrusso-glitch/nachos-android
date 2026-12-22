@@ -1129,31 +1129,22 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     /**
-     * Nachos: a movie's subtitles are looked up as soon as its page opens (Hebrew and English, all
-     * providers). The backend keeps the answer and fetches the best files ahead, so when Play is
-     * pressed the subtitle is there at once, with nothing shown while it happens.
+     * Nachos: the title and year go with the player's subtitle search (one of the providers searches by
+     * name). Nothing is searched from here: which subtitles fit depends on the video file, and one
+     * with Hebrew subtitles inside needs no search at all.
      */
-    private var nachosSubsPrefetched: String? = null
     private val NACHOS_EPISODES_WAIT_MS = 6_000L
-    private fun nachosPrefetchSubtitles(meta: Meta) {
+    private fun nachosRememberTitle(meta: Meta) {
         val imdb = listOfNotNull(meta.imdbId, meta.id).firstOrNull { Regex("^tt\\d{5,10}$").matches(it) } ?: return
         val year = meta.releaseInfo?.let { Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull() }
-        val subs = runCatching {
+        runCatching {
             dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.nachos.NachosSubtitlesEntryPoint::class.java)
                 .nachosSubtitles()
-        }.getOrNull() ?: return
-        // P1 The player's search sends the title and year too (Ktuvit searches by name).
-        subs.rememberTitle(imdb, meta.name, year)
-        if (meta.type != com.nuvio.tv.domain.model.ContentType.MOVIE) return
-        if (nachosSubsPrefetched == imdb) return
-        nachosSubsPrefetched = imdb
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { subs.search(com.nuvio.tv.nachos.NachosSubtitles.Lookup(imdb, null, null, null, meta.name, year), listOf("he", "en")) }
-        }
+        }.getOrNull()?.rememberTitle(imdb, meta.name, year)
     }
 
     private suspend fun applyMetaWithEnrichment(meta: Meta) {
-        nachosPrefetchSubtitles(meta)
+        nachosRememberTitle(meta)
         if (!isServerItem) loadMoreLikeThisAsync(meta)
         // Nachos: server titles get TMDB's details in the app's language too (cast photos, Hebrew
         // descriptions), when their TMDB or IMDb id is known.

@@ -1604,13 +1604,23 @@ internal suspend fun HomeViewModel.nachosServerFiltered(
 }
 
 /** Nachos Home order: see [com.nuvio.tv.nachos.NachosHomeArrange]. */
-internal fun nachosArrangeHomeRows(rows: List<HomeRow>): List<HomeRow> =
-    com.nuvio.tv.nachos.NachosHomeArrange.arrange(
-        rows,
+internal fun nachosArrangeHomeRows(
+    rows: List<HomeRow>,
+    layout: com.nuvio.tv.nachos.NachosHomeLayout? = com.nuvio.tv.nachos.NachosKeys.homeLayout.value
+): List<HomeRow> {
+    val placed = layout?.collections?.associateBy { it.id }
+    val positions = layout?.rows.orEmpty().associate { it.id to it.position }
+    // The owner's own name for a collection on Home, when there is one.
+    val named = if (placed == null) rows else rows.map { row ->
+        val title = (row as? HomeRow.CollectionRow)?.let { placed[it.collection.id]?.title }
+        if (title != null && title != row.collection.title) HomeRow.CollectionRow(row.collection.copy(title = title)) else row
+    }
+    return com.nuvio.tv.nachos.NachosHomeArrange.arrange(
+        named,
         kind = { row ->
             when (row) {
                 is HomeRow.CollectionRow ->
-                    if (row.collection.pinToTop) com.nuvio.tv.nachos.NachosHomeArrange.Kind.Fixed
+                    if (row.collection.pinToTop && placed == null) com.nuvio.tv.nachos.NachosHomeArrange.Kind.Fixed
                     else com.nuvio.tv.nachos.NachosHomeArrange.Kind.Collection
                 is HomeRow.Catalog ->
                     if (row.row.isLoading) com.nuvio.tv.nachos.NachosHomeArrange.Kind.Fixed
@@ -1623,5 +1633,14 @@ internal fun nachosArrangeHomeRows(rows: List<HomeRow>): List<HomeRow> =
         },
         withIds = { row, keep ->
             if (row is HomeRow.Catalog) HomeRow.Catalog(row.row.copy(items = row.row.items.filter { it.id in keep })) else row
+        },
+        position = if (placed == null) null else { row ->
+            when (row) {
+                is HomeRow.CollectionRow -> placed[row.collection.id]?.position
+                is HomeRow.Catalog -> positions[row.row.catalogId]
+                is HomeRow.PlaceholderCatalog -> positions[row.catalogId]
+                else -> null
+            }
         }
     )
+}

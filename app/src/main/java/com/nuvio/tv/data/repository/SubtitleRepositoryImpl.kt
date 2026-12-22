@@ -47,6 +47,8 @@ class SubtitleRepositoryImpl @Inject constructor(
         videoHash: String?,
         videoSize: Long?,
         filename: String?,
+        evidence: com.nuvio.tv.nachos.NachosSubtitles.Evidence?,
+        auto: Boolean,
         onProgress: ((completed: Int, total: Int, addonName: String?) -> Unit)?,
         onSubtitlesEmitted: ((List<Subtitle>) -> Unit)?
     ): List<Subtitle> {
@@ -61,12 +63,12 @@ class SubtitleRepositoryImpl @Inject constructor(
             lookupId = mapped.first
             lookupVideoId = mapped.second
         }
-        return withNachosSubtitles(type, lookupId, lookupVideoId, videoHash, videoSize, filename, onProgress, onSubtitlesEmitted)
+        return withNachosSubtitles(type, lookupId, lookupVideoId, videoHash, videoSize, filename, evidence, auto, onProgress, onSubtitlesEmitted)
     }
 
     /**
-     * Nachos: the built-in subtitles (OpenSubtitles, SubDL, Wizdom, Ktuvit through the backend,
-     * best match for the file first) are searched next to any add-ons and listed before them.
+     * Nachos: the built-in subtitles (through the backend, which checks which of them belong to
+     * this very file) are searched next to any add-ons and listed before them.
      */
     private suspend fun withNachosSubtitles(
         type: String,
@@ -75,6 +77,8 @@ class SubtitleRepositoryImpl @Inject constructor(
         videoHash: String?,
         videoSize: Long?,
         filename: String?,
+        evidence: com.nuvio.tv.nachos.NachosSubtitles.Evidence?,
+        auto: Boolean,
         onProgress: ((completed: Int, total: Int, addonName: String?) -> Unit)?,
         onSubtitlesEmitted: ((List<Subtitle>) -> Unit)?
     ): List<Subtitle> = coroutineScope {
@@ -86,7 +90,7 @@ class SubtitleRepositoryImpl @Inject constructor(
         val builtInJob = async {
             if (lookup == null) return@async emptyList<Subtitle>()
             val found = try {
-                nachosSubtitles.get().search(lookup, NACHOS_LANGUAGES)
+                nachosSubtitles.get().search(lookup, NACHOS_LANGUAGES, evidence, auto)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -103,12 +107,14 @@ class SubtitleRepositoryImpl @Inject constructor(
         val telegramJob = async {
             if (lookup == null) return@async emptyList<Subtitle>()
             // Already shared from Telegram (by this TV or another one): the system has them, ranked,
-            // so Telegram isn't searched again.
-            if (builtInJob.await().any { it.addonName == "Nachos · Telegram" }) return@async emptyList<Subtitle>()
+            // so Telegram isn't searched again. Nor when one that belongs to this file was already found.
+            val before = builtInJob.await()
+            if (before.any { it.id.startsWith("${com.nuvio.tv.nachos.NachosSubtitles.ID_PREFIX}tg:") }) return@async emptyList<Subtitle>()
+            if (auto && before.any { it.lang == "he" && it.suitable == true }) return@async emptyList<Subtitle>()
             val found = try {
                 kotlinx.coroutines.withTimeoutOrNull(25_000L) {
                     nachosTelegram.get().searchSubtitles(lookup.imdbId, lookup.season, lookup.episode, filename)
-                }.orEmpty()
+                }.orEmpty().map { it.copy(suitable = false) } // not checked against this file (yet)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -134,7 +140,7 @@ class SubtitleRepositoryImpl @Inject constructor(
                 emptySet()
             }
             val reRanked = if (shared.isNotEmpty()) {
-                runCatching { nachosSubtitles.get().search(lookup, NACHOS_LANGUAGES) }.getOrNull()?.takeIf { list -> list.isNotEmpty() }
+                runCatching { nachosSubtitles.get().search(lookup, NACHOS_LANGUAGES, evidence, auto) }.getOrNull()?.takeIf { list -> list.isNotEmpty() }
             } else null
             val ownCopies = if (reRanked != null) {
                 reRankedDone.set(true)

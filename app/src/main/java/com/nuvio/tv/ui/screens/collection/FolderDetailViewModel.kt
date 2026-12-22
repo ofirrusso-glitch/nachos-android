@@ -1270,6 +1270,7 @@ class FolderDetailViewModel @Inject constructor(
             source.limit?.let { append("_top").append(it) }
             source.top?.let { append("_chart_").append(it) }
             source.mdbList?.let { append("_mdb").append(it) }
+            source.picked?.let { append("_picked").append(it.hashCode().toUInt().toString(16)) }
             source.mdbMore?.let { append("_more").append(it.hashCode().toUInt().toString(16)) }
         }
     }

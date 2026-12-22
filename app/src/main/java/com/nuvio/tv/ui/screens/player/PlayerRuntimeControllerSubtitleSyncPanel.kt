@@ -121,6 +121,7 @@ private suspend fun PlayerRuntimeController.restoreLibassOriginalSubtitle(subtit
 }
 
 internal fun PlayerRuntimeController.selectInternalSubtitleByUser(index: Int) {
+    nachosChoiceMade(null)
     autoSubtitleSelected = true
     pendingAddonSubtitleLanguage = null
     pendingAddonSubtitleTrackId = null
@@ -137,6 +138,7 @@ internal fun PlayerRuntimeController.selectInternalSubtitleByUser(index: Int) {
 }
 
 internal fun PlayerRuntimeController.disableSubtitlesByUser() {
+    nachosChoiceMade(null)
     autoSubtitleSelected = true
     pendingAddonSubtitleLanguage = null
     pendingAddonSubtitleTrackId = null
@@ -150,6 +152,7 @@ internal fun PlayerRuntimeController.disableSubtitlesByUser() {
 }
 
 internal fun PlayerRuntimeController.selectAddonSubtitleByUser(subtitle: Subtitle) {
+    nachosChoiceMade(subtitle)
     invalidateAutomaticSubtitleSyncUserIntent() // AutoSync hook
     autoSubtitleSelected = true
     rememberAddonSubtitleSelection(subtitle)

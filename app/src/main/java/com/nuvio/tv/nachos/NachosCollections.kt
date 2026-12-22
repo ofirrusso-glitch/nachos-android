@@ -104,7 +104,7 @@ class NachosCollections @Inject constructor(
         val parsed = store.importFromJson(text)
         if (parsed.isEmpty()) return null
         return parsed.map { c ->
-            c.copy(id = "${ID_PREFIX}o-${c.id}", title = localizedTitle(c.title))
+            c.copy(id = "$OWNER_PREFIX${c.id}", title = localizedTitle(c.title))
         }
     }
 
@@ -126,24 +126,27 @@ class NachosCollections @Inject constructor(
     suspend fun ensure(profileId: Int) = lock.withLock {
         val ownerVersion = ownerVersion()
         val builtIn = BUILT_IN_TOKEN + if (NachosMdbList.enabled) "+mdb" else ""
-        val token = if (ownerVersion.isNotEmpty()) "owner:$ownerVersion" else builtIn
+        // The owner's own replace the built-in ones, except those given a place on Home in the dashboard.
+        val keep = if (ownerVersion.isEmpty()) emptySet() else NachosKeys.homeLayout.value?.collections.orEmpty()
+            .map { it.id }.filterNot { it.startsWith(OWNER_PREFIX) }.toSet()
+        val token = if (ownerVersion.isEmpty()) builtIn
+            else "owner:$ownerVersion" + if (keep.isEmpty()) "" else "+$builtIn:${keep.sorted().joinToString(",")}"
         val key = "applied_p$profileId"
         if (prefs.getString(key, null) == token) return@withLock
         val owner = ownerCollections()
-        if (owner == null && NachosKeys.tmdb.isBlank()) return@withLock
+        if ((owner == null || keep.isNotEmpty()) && NachosKeys.tmdb.isBlank()) return@withLock
         val current = runCatching { store.getCurrentCollections() }.getOrNull()?.filterNot { it.id.startsWith(ID_PREFIX) }
             ?: return@withLock
-        val mine = owner ?: run {
-            val awards = runCatching { awardsCollection() }.getOrNull()
-            listOfNotNull(
-                runCatching { servicesCollection() }.getOrNull(),
-                runCatching { studiosCollection() }.getOrNull(),
-                runCatching { genresCollection() }.getOrNull(),
-                runCatching { themesCollection() }.getOrNull(),
-                awards,
-                runCatching { decadesCollection() }.getOrNull()
-            ).filter { it.folders.isNotEmpty() }
-        }
+        suspend fun ofTheApp(id: String, make: suspend () -> Collection): Collection? =
+            if (owner != null && "$ID_PREFIX$id" !in keep) null else runCatching { make() }.getOrNull()
+        val mine = owner.orEmpty() + listOfNotNull(
+            ofTheApp("services") { servicesCollection() },
+            ofTheApp("studios") { studiosCollection() },
+            ofTheApp("genres") { genresCollection() },
+            ofTheApp("themes") { themesCollection() },
+            ofTheApp("awards") { awardsCollection() },
+            ofTheApp("decades") { decadesCollection() }
+        ).filter { it.folders.isNotEmpty() }
         runCatching { store.setCollections(current + mine) }
             .onSuccess { prefs.edit().putString(key, if (owner == null) builtIn else token).apply() }
             .onFailure { Log.w(TAG, "Collections not added: ${it.javaClass.simpleName}") }
@@ -457,6 +460,8 @@ class NachosCollections @Inject constructor(
     companion object {
         private const val TAG = "NachosCollections"
         const val ID_PREFIX = "nachos-"
+        /** The owner's collections (from the dashboard). */
+        const val OWNER_PREFIX = "${ID_PREFIX}o-"
         private const val KEY_OWNER_VERSION = "owner_version"
         private const val BUILT_IN_TOKEN = "builtin:v8"
     }

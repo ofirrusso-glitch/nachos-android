@@ -3685,7 +3685,12 @@
     <string name="nachos_quality_loading">מחפש איכויות נוספות…</string>
     <string name="nachos_quality_none">אין איכות נוספת לכותר הזה.</string>
     <string name="nachos_subtitle_fix">לא מסונכרן? לתיקון</string>
+    <string name="nachos_subtitle_next">לנסות כתוביות אחרות</string>
+    <string name="nachos_subtitle_next_again">אלה היו האחרונות. חוזרים להתאמה הטובה ביותר.</string>
+    <string name="nachos_subtitle_next_none">אין כתוביות אחרות בשפה הזו.</string>
+    <string name="nachos_translation_quota">מכסת התרגום החינמית להיום נגמרה. היא מתחדשת מחר.</string>
+    <string name="nachos_subs_checking">מחפש כתוביות מתאימות…</string>
+    <string name="nachos_subs_unconfirmed">לא הצלחנו לוודא שהכתוביות האלה מתאימות לקובץ. ייתכן שהתזמון לא מדויק.</string>
+    <string name="nachos_subs_none">לא נמצאו כתוביות בעברית שמתאימות לקובץ הזה.</string>
     <string name="nachos_translating">מתרגם כתוביות לעברית…</string>
-    <string name="nachos_translation_failed">לא הצלחנו לתרגם את הכתוביות כרגע.</string>
-    <string name="nachos_translation_failed_reason">לא הצלחנו לתרגם את הכתוביות כרגע (%1$s).</string>
 </resources>

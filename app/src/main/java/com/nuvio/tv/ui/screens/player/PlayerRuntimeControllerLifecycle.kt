@@ -15,6 +15,7 @@ internal fun PlayerRuntimeController.releasePlayer(
     flushPlaybackState: Boolean,
     keepTorrentStream: Boolean = false
 ) {
+    if (flushPlaybackState) nachosKeepLastSubtitle()
     pauseWatchStatsPlayback()
     watchStatsMpvMediaRequested = false
     movieStartupAttempt?.mark(MovieStartupStep.STOP)

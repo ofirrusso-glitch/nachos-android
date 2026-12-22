@@ -32,8 +32,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Built-in subtitles for everyone (no add-ons, no keys on the device): the backend searches
- * OpenSubtitles, SubDL, Wizdom and Ktuvit, ranks them against the video file, and can translate
- * a subtitle into Hebrew with AI when no Hebrew one exists. The player then times the chosen
+ * the providers, checks which subtitles belong to the video file, and can translate one that does
+ * into Hebrew with AI when no fitting Hebrew one exists. The player then times the chosen
  * subtitle to the video with its automatic sync (embedded subtitles, then the audio).
  */
 @Singleton
@@ -72,7 +72,24 @@ class NachosSubtitles @Inject constructor(
         }
     }
 
-    /** Ranked subtitles (best match first) in the person's languages, ready for the player. */
+    /**
+     * What is known about the video file itself, so the backend can tell which subtitles belong to it.
+     * [referenceStarts]: when each line of one of the video's own subtitle tracks begins (ms), the
+     * strongest evidence there is. Times only; no text leaves the device with it.
+     */
+    data class Evidence(
+        val durationMs: Long? = null,
+        val audioLanguage: String? = null,
+        /** Languages of the video's own full subtitle tracks (not the forced ones). */
+        val embedded: List<String> = emptyList(),
+        val referenceLanguage: String? = null,
+        val referenceStarts: List<Long> = emptyList()
+    )
+
+    /** The Hebrew subtitle to show only when nothing that fits could be found or translated. */
+    @Volatile var lastResortId: String? = null
+        private set
+
     /** The title being played (from its subtitle search), so a translation can find another source. */
     @Volatile var currentLookup: Lookup? = null
         private set
@@ -86,13 +103,21 @@ class NachosSubtitles @Inject constructor(
         knownTitles[imdbId] = title to year
     }
 
-    suspend fun search(lookupIn: Lookup, languages: List<String>): List<Subtitle> = withContext(Dispatchers.IO) {
+    /** The subtitles of a title, the one to show first; [auto]: the app is choosing on its own. */
+    suspend fun search(
+        lookupIn: Lookup,
+        languages: List<String>,
+        evidence: Evidence? = null,
+        auto: Boolean = true
+    ): List<Subtitle> = withContext(Dispatchers.IO) {
         val known = knownTitles[lookupIn.imdbId]
         val lookup = if (known != null && lookupIn.title.isNullOrBlank()) lookupIn.copy(title = known.first, year = lookupIn.year ?: known.second) else lookupIn
         if (lookup.filename != null || currentLookup?.imdbId != lookup.imdbId) currentLookup = lookup
+        lastResortId = null
         val access = account.backendAccess(FUNCTION) ?: return@withContext emptyList()
         val body = buildJsonObject {
             put("action", "search")
+            put("auto", auto)
             put("imdb", lookup.imdbId)
             put("type", if (lookup.isEpisode) "series" else "movie")
             lookup.season?.let { put("season", it) }
@@ -101,61 +126,75 @@ class NachosSubtitles @Inject constructor(
             lookup.title?.takeIf { it.isNotBlank() }?.let { put("title", it) }
             lookup.year?.let { put("year", it) }
             put("languages", buildJsonArray { languages.forEach { add(JsonPrimitive(it)) } })
+            putEvidence(evidence)
         }
         val result = post(access, body) ?: return@withContext emptyList()
         val list = (result["results"] as? JsonArray).orEmpty()
+        // A backend from before the check doesn't send "autoSelect": its list is used as it always was.
+        val checks = "autoSelect" in result
+        val first = result.string("autoSelect")
+        lastResortId = result.string("fallback")?.let { ID_PREFIX + it }
         list.mapNotNull { element ->
             val o = element as? JsonObject ?: return@mapNotNull null
             val id = o.string("id") ?: return@mapNotNull null
             val lang = o.string("lang") ?: return@mapNotNull null
-            val provider = o.string("provider").orEmpty()
-            val release = o.string("release").orEmpty()
             Subtitle(
                 id = ID_PREFIX + id,
-                url = fileUrl(access, id, lookup),
+                url = fileUrl(access, id, lookup, o.string("shiftMs"), o.string("rate")),
                 lang = lang,
-                addonName = if (provider.isBlank()) "Nachos" else "Nachos · $provider",
+                addonName = SOURCE_NAME,
                 addonLogo = null,
                 headers = access.headers,
-                label = release.takeIf { it.isNotBlank() }?.take(120)
+                label = o.string("release")?.takeIf { it.isNotBlank() }?.take(120),
+                suitable = if (checks) id == first || o.string("suitable") == "true" else null
             )
-        }
+        }.sortedByDescending { it.id == ID_PREFIX + first }
+    }
+
+    private fun kotlinx.serialization.json.JsonObjectBuilder.putEvidence(evidence: Evidence?) {
+        if (evidence == null) return
+        evidence.durationMs?.takeIf { it > 0 }?.let { put("durationMs", it) }
+        evidence.audioLanguage?.takeIf { it.isNotBlank() }?.let { put("audioLanguage", it) }
+        if (evidence.embedded.isNotEmpty()) put("embedded", buildJsonArray { evidence.embedded.forEach { add(JsonPrimitive(it)) } })
+        if (evidence.referenceStarts.isNotEmpty()) put("reference", buildJsonObject {
+            evidence.referenceLanguage?.let { put("lang", it) }
+            put("starts", buildJsonArray { evidence.referenceStarts.take(MAX_REFERENCE_LINES).forEach { add(JsonPrimitive(it)) } })
+        })
     }
 
     /**
-     * Translates one of the built-in subtitles into Hebrew (shared and cached on the backend, so
-     * a film is translated once for everyone). Returns the Hebrew subtitle, or null if it failed.
+     * Makes a Hebrew subtitle with AI for the title being played, or returns null ([lastError] says
+     * why). The backend looks for the source itself (Arabic, then English, then others) and only takes
+     * one that belongs to this file. [own]: the text and language of a subtitle that came with the
+     * video itself. The result is shared and cached, so a film is translated once for everyone.
+     * [onProgress] is called only while a translation is really being made.
      */
     suspend fun translateToHebrew(
-        source: Subtitle,
         title: String?,
-        /** The subtitle's text, for one that isn't from the built-in search (server or add-on). */
-        sourceText: String? = null,
-        /** The video's length, so a subtitle made for another cut isn't used. */
-        durationMs: Long? = null,
+        evidence: Evidence?,
+        own: Pair<String, String>? = null,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
     ): Subtitle? = withContext(Dispatchers.IO) {
-        val sourceId = source.id.removePrefix(ID_PREFIX).takeIf { source.id.startsWith(ID_PREFIX) }
-        // The title being played: when this subtitle can't be used, the server finds another one.
-        val lookup = currentLookup
-        if (sourceId == null && sourceText.isNullOrBlank() && lookup == null) return@withContext null
-        // The episode (for a series) travels in the source's address.
-        val season = Regex("[?&]season=(\\d+)").find(source.url)?.groupValues?.get(1)?.toIntOrNull()
-        val episode = Regex("[?&]episode=(\\d+)").find(source.url)?.groupValues?.get(1)?.toIntOrNull()
+        lastError = null
+        val lookup = currentLookup ?: return@withContext null
         var failures = 0
-        repeat(MAX_TRANSLATE_CALLS) { _ ->
+        // A long film takes many calls: it goes on as long as the count goes up.
+        var best = -1
+        var still = 0
+        while (still < MAX_CALLS_WITHOUT_PROGRESS) {
             val access = account.backendAccess(FUNCTION) ?: return@withContext null
             val body = buildJsonObject {
                 put("action", "translate")
-                if (sourceId != null) put("source", sourceId) else if (!sourceText.isNullOrBlank()) put("sourceText", sourceText)
-                (season ?: lookup?.season)?.let { put("season", it) }
-                (episode ?: lookup?.episode)?.let { put("episode", it) }
-                lookup?.let { l ->
-                    put("imdb", l.imdbId)
-                    l.filename?.takeIf { it.isNotBlank() }?.let { put("filename", it.substringAfterLast('/').take(300)) }
-                    l.year?.let { put("year", it) }
+                own?.let { (text, language) ->
+                    put("sourceText", text)
+                    put("sourceLang", language)
                 }
-                durationMs?.takeIf { it > 0 }?.let { put("durationMs", it) }
+                put("imdb", lookup.imdbId)
+                lookup.season?.let { put("season", it) }
+                lookup.episode?.let { put("episode", it) }
+                lookup.filename?.takeIf { it.isNotBlank() }?.let { put("filename", it.substringAfterLast('/').take(300)) }
+                lookup.year?.let { put("year", it) }
+                putEvidence(evidence)
                 title?.takeIf { it.isNotBlank() }?.let { put("title", it.take(200)) }
             }
             val result = post(access, body)
@@ -166,32 +205,37 @@ class NachosSubtitles @Inject constructor(
                 failures++
                 if (failures >= MAX_TRANSLATE_FAILURES) return@withContext null
                 delay(RETRY_WAIT_MS * failures)
-                return@repeat
+                continue
             }
             failures = 0
             val status = result.string("status")
             val file = result.string("file")
             val done = (result["done"] as? JsonPrimitive)?.intOrNull ?: 0
             val total = (result["total"] as? JsonPrimitive)?.intOrNull ?: 0
-            onProgress(done, total)
+            if (status != "done") onProgress(done, total)
+            if (done > best) { best = done; still = 0 } else still++
             // Another TV is translating the same subtitle right now: wait for it instead of
             // translating the same lines twice (the server answers "waiting").
             if (status == "waiting") {
                 delay(WORKING_WAIT_MS)
-                return@repeat
+                continue
             }
             if (status == "done" && file != null) {
                 return@withContext Subtitle(
                     id = ID_PREFIX + file,
-                    url = "${access.url}?file=${enc(file)}",
+                    url = "${access.url}?file=${enc(file)}${moved(result.string("shiftMs"), result.string("rate"))}",
                     lang = "he",
-                    addonName = "Nachos · AI",
+                    addonName = SOURCE_NAME,
                     addonLogo = null,
                     headers = access.headers,
-                    label = TRANSLATED_LABEL
+                    label = TRANSLATED_LABEL,
+                    suitable = true
                 )
             }
+            // No new part this time (a passing problem on the AI's side): not asked again at once.
+            if (still > 0) delay(WORKING_WAIT_MS)
         }
+        lastError = "translation_slow"
         null
     }
 
@@ -239,9 +283,35 @@ class NachosSubtitles @Inject constructor(
         Unit
     }
 
-    private fun fileUrl(access: NachosBackendAccess, id: String, lookup: Lookup): String {
+    /**
+     * This subtitle was found good for this video file: everyone who plays the same file (or the same
+     * release) gets it first from now on. No name or device is kept with it.
+     */
+    suspend fun savePick(subtitle: Subtitle, filename: String?, lookup: Lookup? = currentLookup) = withContext(Dispatchers.IO) {
+        val id = subtitle.id.removePrefix(ID_PREFIX).takeIf { subtitle.id.startsWith(ID_PREFIX) } ?: return@withContext
+        val name = filename?.takeIf { it.isNotBlank() } ?: return@withContext
+        if (lookup == null) return@withContext
+        val access = account.backendAccess(FUNCTION) ?: return@withContext
+        post(access, buildJsonObject {
+            put("action", "pick_save")
+            put("imdb", lookup.imdbId)
+            lookup.season?.let { put("season", it) }
+            lookup.episode?.let { put("episode", it) }
+            put("filename", name.take(300))
+            put("lang", subtitle.lang)
+            put("file", id)
+        })
+        Unit
+    }
+
+    /** How far the backend found the file has to be moved to fit this video (it sends it corrected). */
+    private fun moved(shiftMs: String?, rate: String?): String =
+        shiftMs?.toDoubleOrNull()?.takeIf { it != 0.0 }?.let { "&shift=${it.toLong()}" }.orEmpty() +
+            rate?.toDoubleOrNull()?.takeIf { it != 1.0 && it > 0 }?.let { "&rate=$it" }.orEmpty()
+
+    private fun fileUrl(access: NachosBackendAccess, id: String, lookup: Lookup, shiftMs: String?, rate: String?): String {
         val episodePart = if (lookup.isEpisode) "&season=${lookup.season}&episode=${lookup.episode}" else ""
-        return "${access.url}?file=${enc(id)}$episodePart"
+        return "${access.url}?file=${enc(id)}$episodePart${moved(shiftMs, rate)}"
     }
 
     private fun post(access: NachosBackendAccess, body: JsonObject): JsonObject? {
@@ -280,7 +350,9 @@ class NachosSubtitles @Inject constructor(
 
     /** Errors that won't go away by asking again (no AI key on the server, a subtitle that can't be read…). */
     private fun finalError(code: String?): Boolean = code in setOf(
-        "translation_not_configured", "translation_key_invalid", "translation_model_unavailable", "source_unusable", "source_too_big",
+        "translation_not_configured", "translation_key_invalid", "translation_model_unavailable",
+        // The day's free AI allowance is used up, or the AI left too much untranslated: not today.
+        "translation_quota", "translation_incomplete", "source_unusable", "source_too_big",
         "bad_file", "not_allowed", "unknown_action", "http_401", "http_403", "http_404"
     )
 
@@ -292,7 +364,10 @@ class NachosSubtitles @Inject constructor(
         private const val FUNCTION = "subtitles"
         const val ID_PREFIX = "nachos:"
         const val TRANSLATED_LABEL = "AI"
-        private const val MAX_TRANSLATE_CALLS = 40
+        /** Where a subtitle came from is never shown; every built-in one is simply Nachos'. */
+        const val SOURCE_NAME = "Nachos"
+        private const val MAX_REFERENCE_LINES = 3000
+        private const val MAX_CALLS_WITHOUT_PROGRESS = 20
         private const val RETRY_WAIT_MS = 8_000L
         private const val MAX_TRANSLATE_FAILURES = 5
         private val JSON_TYPE = "application/json".toMediaType()

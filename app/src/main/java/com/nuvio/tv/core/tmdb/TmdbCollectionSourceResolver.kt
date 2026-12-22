@@ -110,7 +110,8 @@ class TmdbCollectionSourceResolver @Inject constructor(
     /** One page of the source, with Netflix's chart first (page 1) and narrowed to the server. */
     private suspend fun narrowedPage(source: TmdbCollectionSource, page: Int): CatalogRow {
         val language = tmdbSettingsDataStore.settings.first().language
-        var row = if (source.mdbList != null) resolveMdbList(source, page) else when (source.sourceType) {
+        var row = if (source.picked != null) resolvePicked(source, language, page)
+        else if (source.mdbList != null) resolveMdbList(source, page) else when (source.sourceType) {
             TmdbCollectionSourceType.LIST -> resolveList(source, language, page)
             TmdbCollectionSourceType.COLLECTION -> resolveCollection(source, language)
             TmdbCollectionSourceType.PERSON,
@@ -140,6 +141,14 @@ class TmdbCollectionSourceResolver @Inject constructor(
             dagger.hilt.android.EntryPointAccessors.fromApplication(appContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java).nachosKids()
         }.getOrNull()
         return if (kids != null && kids.active.value) onServer.copy(items = kids.filterForKids(onServer.items)) else onServer
+    }
+
+    /** Nachos: titles picked by hand in the dashboard, in their order, all at once. */
+    private suspend fun resolvePicked(source: TmdbCollectionSource, language: String, page: Int): CatalogRow {
+        val series = source.mediaType == TmdbCollectionMediaType.TV
+        val titles = if (page > 1) emptyList()
+            else com.nuvio.tv.nachos.nachosPickedTitles(source.picked.orEmpty().map { series to it }, language)
+        return row(source = source, page = page, hasMore = false, items = titles)
     }
 
     /**
@@ -578,6 +587,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
             limit?.let { append("_top").append(it) }
             top?.let { append("_chart_").append(it) }
             mdbList?.let { append("_mdb").append(it) }
+            picked?.let { append("_picked").append(it.hashCode().toUInt().toString(16)) }
             mdbMore?.let { append("_more").append(it.hashCode().toUInt().toString(16)) }
         }
     }

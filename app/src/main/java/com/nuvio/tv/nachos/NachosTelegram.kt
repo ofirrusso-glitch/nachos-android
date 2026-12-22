@@ -288,10 +288,10 @@ class NachosTelegram @Inject constructor(
     private fun buildQueries(info: TitleInfo, season: Int?, episode: Int?): List<String> {
         val names = listOfNotNull(info.english, info.hebrew).filter { it.isNotBlank() }.distinct()
         return if (season != null && episode != null) {
-            names.map { "$it S%02dE%02d".format(season, episode) } + names.map { "$it S%02d".format(season) }
+            names.map { "$it S%02dE%02d".format(season, episode) } + names.map { "$it S%02d".format(season) } + names
         } else {
             names.flatMap { n -> listOfNotNull(info.year?.let { "$n $it" }, n) }
-        }.distinct().take(4)
+        }.distinct().take(6)
     }
 
     /** The file's name has every word of the title (English or Hebrew), and the episode when there is one. */
@@ -322,8 +322,9 @@ class NachosTelegram @Inject constructor(
         return s
     }
 
+    // "Don't" and "Dont" are the same word: file names leave the apostrophe out.
     private fun words(text: String): Set<String> =
-        text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() && it !in STOP_WORDS }.toSet()
+        text.lowercase().replace(Regex("['\u2019\u2018`\u05F3\u05F4\"]"), "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() && it !in STOP_WORDS }.toSet()
 
     private suspend fun toSubtitle(c: Candidate, season: Int?, episode: Int?): Subtitle? {
         val file = call(TdApi.DownloadFile().apply {

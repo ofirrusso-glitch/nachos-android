@@ -3771,7 +3771,12 @@
     <string name="nachos_quality_loading">Looking for other qualities…</string>
     <string name="nachos_quality_none">No other quality for this title.</string>
     <string name="nachos_subtitle_fix">Out of sync? Fix it</string>
+    <string name="nachos_subtitle_next">Try another subtitle</string>
+    <string name="nachos_subtitle_next_again">That was the last one. Back to the best match.</string>
+    <string name="nachos_subtitle_next_none">There is no other subtitle in this language.</string>
+    <string name="nachos_translation_quota">Today\'s free AI translation allowance is used up. It starts again tomorrow.</string>
+    <string name="nachos_subs_checking">Checking for matching subtitles…</string>
+    <string name="nachos_subs_unconfirmed">These subtitles couldn\'t be confirmed for this file. The timing may be off.</string>
+    <string name="nachos_subs_none">No Hebrew subtitles that fit this file were found.</string>
     <string name="nachos_translating">Translating subtitles to Hebrew…</string>
-    <string name="nachos_translation_failed">Couldn\'t translate the subtitles right now.</string>
-    <string name="nachos_translation_failed_reason">Couldn\'t translate the subtitles right now (%1$s).</string>
 </resources>

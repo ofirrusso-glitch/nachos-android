@@ -2269,6 +2269,7 @@ fun PlayerScreen(
             subtitleDelayMs = uiState.subtitleDelayMs,
             installedSubtitleAddonOrder = uiState.installedSubtitleAddonOrder,
             isLoadingAddons = uiState.isLoadingAddonSubtitles,
+            nachosStatus = uiState.nachosSubtitleStatus,
             useLibass = uiState.useLibass,
             isUsingMpv = uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER,
             onInternalTrackSelected = { viewModel.onEvent(PlayerEvent.OnSelectSubtitleTrack(it)) },
@@ -2277,6 +2278,7 @@ fun PlayerScreen(
             isSyncPanelOpen = uiState.subtitleSyncPanel != null,
             onOpenSyncPanel = { viewModel.onEvent(PlayerEvent.OnOpenSubtitleSyncPanel) },
             onFixSync = { viewModel.controller.nachosFixSubtitle() },
+            onTryAnother = { viewModel.controller.nachosTryAnotherSubtitle() },
             onEvent = { viewModel.onEvent(it) },
             onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay) },
             modifier = Modifier

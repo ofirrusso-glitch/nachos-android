@@ -244,8 +244,13 @@ class CollectionsDataStore @Inject constructor(
         val limit: Int? = null,
         val top: String? = null,
         val mdbList: Long? = null,
-        val mdbMore: String? = null
+        val mdbMore: String? = null,
+        /** provider "nachos": titles picked by hand in the dashboard. */
+        val items: List<SerializablePick>? = null
     )
+
+    @androidx.annotation.Keep
+    private data class SerializablePick(val id: Int? = null)
 
     @androidx.annotation.Keep
     private data class SerializableTmdbFilters(
@@ -321,7 +326,12 @@ class CollectionsDataStore @Inject constructor(
                 catalogId = catalogId,
                 genre = genre
             )
-            is TmdbCollectionSource -> SerializableSource(
+            is TmdbCollectionSource -> if (picked != null) SerializableSource(
+                provider = "nachos",
+                title = title,
+                mediaType = mediaType.name,
+                items = picked.map { SerializablePick(it) }
+            ) else SerializableSource(
                 provider = "tmdb",
                 tmdbSourceType = sourceType.name,
                 title = title,
@@ -429,6 +439,16 @@ class CollectionsDataStore @Inject constructor(
                     top = top,
                     mdbList = mdbList,
                     mdbMore = mdbMore
+                )
+            }
+            "nachos" -> {
+                val ids = items.orEmpty().mapNotNull { it.id?.takeIf { id -> id > 0 } }.distinct().take(500)
+                if (ids.isEmpty()) return null
+                TmdbCollectionSource(
+                    sourceType = TmdbCollectionSourceType.DISCOVER,
+                    title = title.orEmpty(),
+                    mediaType = if (mediaType.equals("TV", ignoreCase = true)) TmdbCollectionMediaType.TV else TmdbCollectionMediaType.MOVIE,
+                    picked = ids
                 )
             }
             "trakt" -> {

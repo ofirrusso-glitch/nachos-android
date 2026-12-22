@@ -2,8 +2,8 @@
 <resources>
     <string name="nachos_kids_on">Kids profile: On</string>
     <string name="nachos_kids_off">Kids profile: Off</string>
-    <string name="nachos_qr_title">Or scan with your phone</string>
-    <string name="nachos_qr_body">Scan the code, enter your name and password on the phone, and this TV signs in by itself.</string>
+    <string name="nachos_qr_title">Quicker with your phone</string>
+    <string name="nachos_qr_body">Scan the code and sign in there. The TV follows by itself.</string>
     <string name="nachos_qr_offline">Can\'t reach Nachos right now. Trying again…</string>
     <string name="nachos_taste_like">I like this</string>
     <string name="nachos_taste_dislike">Not for me</string>
@@ -74,7 +74,7 @@
     <string name="nachos_row_in_theaters">In theaters</string>
     <string name="nachos_row_on_the_air">On the air</string>
     <string name="nachos_row_latest_digital">Latest digital releases</string>
-    <string name="nachos_translation_not_configured">Hebrew AI translation is not working on the server. The owner can check it in the dashboard (Settings → Test translation).</string>
+    <string name="nachos_translation_not_configured">Hebrew AI translation is not working on the server. The owner can check it in the dashboard (Settings → Test the key).</string>
     <string name="nachos_telegram_title">Telegram subtitles</string>
     <string name="nachos_telegram_subtitle">Sign in with your Telegram account to add subtitles from Telegram channels. The sign-in stays on this TV.</string>
     <string name="nachos_telegram_sign_in">Sign in to Telegram</string>
@@ -90,5 +90,4 @@
     <string name="nachos_telegram_unsupported">This account can only sign in with a code on a phone. Sign in to Telegram on a phone first, then scan again.</string>
     <string name="nachos_telegram_unavailable">Telegram isn\'t available in this version of the app.</string>
     <string name="nachos_telegram_failed">Couldn\'t sign in to Telegram. Try again.</string>
-    <string name="nachos_translation_ready">Hebrew subtitles are ready</string>
 </resources>

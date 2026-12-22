@@ -139,6 +139,7 @@ internal fun PlayerRuntimeController.selectServerAudio(index: Int) {
 
 internal fun PlayerRuntimeController.selectServerSubtitle(index: Int) {
     if (_uiState.value.serverSubtitleTracks.any { it.isSelected && it.index == index }) return
+    nachosChoiceMade(null)
     disableSubtitles()
     isUserExplicitSubtitleSelection = true
     persistedTrackPreference = persistedTrackPreference?.copy(subtitle = null)

@@ -2,8 +2,8 @@
 <resources>
     <string name="nachos_kids_on">פרופיל ילדים: פועל</string>
     <string name="nachos_kids_off">פרופיל ילדים: כבוי</string>
-    <string name="nachos_qr_title">או סרקו עם הטלפון</string>
-    <string name="nachos_qr_body">סרקו את הקוד, הכניסו בטלפון שם משתמש וסיסמה, והטלוויזיה תתחבר לבד.</string>
+    <string name="nachos_qr_title">מהר יותר עם הטלפון</string>
+    <string name="nachos_qr_body">סורקים את הקוד ומתחברים בטלפון. הטלוויזיה תתחבר לבד.</string>
     <string name="nachos_qr_offline">אין חיבור ל-Nachos כרגע. מנסה שוב…</string>
     <string name="nachos_taste_like">אהבתי</string>
     <string name="nachos_taste_dislike">לא בשבילי</string>
@@ -74,7 +74,7 @@
     <string name="nachos_row_in_theaters">עכשיו בקולנוע</string>
     <string name="nachos_row_on_the_air">משודרות עכשיו</string>
     <string name="nachos_row_latest_digital">חדשים בדיגיטל</string>
-    <string name="nachos_translation_not_configured">תרגום הכתוביות לעברית לא עובד בשרת. אפשר לבדוק בלוח הניהול (הגדרות ← בדיקת תרגום).</string>
+    <string name="nachos_translation_not_configured">תרגום הכתוביות לעברית לא עובד בשרת. אפשר לבדוק בלוח הניהול (הגדרות ← בדיקת המפתח).</string>
     <string name="nachos_telegram_title">כתוביות מטלגרם</string>
     <string name="nachos_telegram_subtitle">התחברו עם חשבון הטלגרם שלכם כדי להוסיף כתוביות מערוצי טלגרם. ההתחברות נשמרת רק בטלוויזיה הזו.</string>
     <string name="nachos_telegram_sign_in">התחברות לטלגרם</string>
@@ -90,5 +90,4 @@
     <string name="nachos_telegram_unsupported">החשבון הזה יכול להתחבר רק עם קוד בטלפון. התחברו קודם לטלגרם בטלפון ואז סרקו שוב.</string>
     <string name="nachos_telegram_unavailable">טלגרם לא זמין בגרסה הזו של האפליקציה.</string>
     <string name="nachos_telegram_failed">לא הצלחנו להתחבר לטלגרם. נסו שוב.</string>
-    <string name="nachos_translation_ready">הכתוביות בעברית מוכנות</string>
 </resources>

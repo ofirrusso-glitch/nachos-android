@@ -8,7 +8,18 @@ import org.json.JSONObject
  * with what names and contents. Every app shows the same one; personal rows (Continue Watching,
  * For you, Because you watched) stay personal. Null layout: the built-in Home.
  */
-data class NachosHomeLayout(val version: String, val rows: List<RowSpec>) {
+data class NachosHomeLayout(
+    val version: String,
+    val rows: List<RowSpec>,
+    /**
+     * Where the collections stand, when the owner placed them (the visible ones; empty = all hidden).
+     * Null: the owner never placed any, so they are spread between the rows as always.
+     */
+    val collections: List<PlacedCollection>? = null
+) {
+    /** [id]: a collection's id in the app; [position]: its place among all the layout's rows. */
+    data class PlacedCollection(val id: String, val title: String?, val position: Int)
+
 
     sealed interface Content {
         /** One of the app's built-in rows (for_you, because_you_watched, top100_movies …). */
@@ -21,7 +32,7 @@ data class NachosHomeLayout(val version: String, val rows: List<RowSpec>) {
         data class Custom(val items: List<Pair<Boolean, Int>>) : Content
     }
 
-    data class RowSpec(val key: String, val title: String?, val content: Content) {
+    data class RowSpec(val key: String, val title: String?, val content: Content, val position: Int = 0) {
         /** Stable row id in the app (the built-in id for built-in rows). */
         val id: String get() = (content as? Content.Builtin)?.id ?: "layout_$key"
         val series: Boolean get() = when (content) {
@@ -43,10 +54,24 @@ data class NachosHomeLayout(val version: String, val rows: List<RowSpec>) {
             return runCatching {
                 val o = JSONObject(json)
                 val rows = o.optJSONArray("rows") ?: return null
-                val specs = (0 until rows.length()).mapNotNull { i -> row(rows.optJSONObject(i)) }
-                NachosHomeLayout(o.optString("version"), specs.take(40))
+                val all = (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { i to it } }
+                val specs = all.mapNotNull { (i, r) -> row(r)?.copy(position = i) }
+                val placed = all.filter { it.second.optString("type") == "collection" }
+                NachosHomeLayout(o.optString("version"), specs.take(40),
+                    if (placed.isEmpty()) null else placed.mapNotNull { (i, r) -> collection(i, r) }.distinctBy { it.id })
             }.getOrNull()
         }
+
+        /** "builtin:services" is one of the app's own; anything else is the owner's (see NachosCollections). */
+        private fun collection(position: Int, r: JSONObject): PlacedCollection? {
+            if (r.optBoolean("hidden")) return null
+            val id = r.optString("id").trim().takeIf { it.isNotEmpty() && it.length <= 200 } ?: return null
+            val appId = if (id.startsWith(BUILT_IN)) NachosCollections.ID_PREFIX + id.removePrefix(BUILT_IN)
+                else NachosCollections.OWNER_PREFIX + id
+            return PlacedCollection(appId, r.optString("title").trim().take(80).ifBlank { null }, position)
+        }
+
+        private const val BUILT_IN = "builtin:"
 
         private fun row(r: JSONObject?): RowSpec? {
             if (r == null || r.optBoolean("hidden")) return null

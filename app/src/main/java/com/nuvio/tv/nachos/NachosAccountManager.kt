@@ -385,7 +385,7 @@ class NachosAccountManager @Inject constructor(
             })
         }.onFailure { Log.w(TAG, "Pictures not applied: ${it.javaClass.simpleName}") }
         // The MDBList key adds curated lists to the built-in collections, so they are rebuilt when it changes.
-        val listsChanged = NachosKeys.setMdbList(context, app.mdblistKey)
+        NachosKeys.setMdbList(context, app.mdblistKey)
         // Telegram subtitles: the owner's Telegram app id and the channels to search.
         runCatching { NachosKeys.setTelegram(context, app.telegramApiId, app.telegramApiHash, app.telegramSubChannels) }
         // The Home screen the owner published: a new version puts its row order on this TV
@@ -395,7 +395,7 @@ class NachosAccountManager @Inject constructor(
             if (NachosKeys.setHomeLayout(context, layout)) layoutPrefs.get().setHomeCatalogOrderKeys(emptyList())
         }
         // The owner's collections, fetched only when they changed.
-        runCatching { applyCollections(session, app.collectionsVersion, listsChanged) }
+        runCatching { applyCollections(session, app.collectionsVersion) }
             .onFailure { Log.w(TAG, "Collections not applied: ${it.javaClass.simpleName}") }
         if (NachosKeys.tmdb.isBlank()) return
         // Everything from TMDB, always in the app's own language.
@@ -410,12 +410,13 @@ class NachosAccountManager @Inject constructor(
         if (current.language != language) tmdbSettings.setLanguage(language)
     }
 
-    private suspend fun applyCollections(session: NachosSession, version: String, listsChanged: Boolean) {
+    private suspend fun applyCollections(session: NachosSession, version: String) {
         val collections = dagger.hilt.android.EntryPointAccessors.fromApplication(
             context.applicationContext, NachosKidsEntryPoint::class.java
         ).nachosCollections()
         if (version == collections.ownerVersion()) {
-            if (listsChanged) collections.ensure(profileManager.get().activeProfileId.value)
+            // (Cheap when nothing changed; a new Home layout can ask for other built-in collections.)
+            collections.ensure(profileManager.get().activeProfileId.value)
             return
         }
         val text = if (version.isEmpty()) null else client.collections(session)

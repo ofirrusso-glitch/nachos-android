@@ -11,6 +11,8 @@ interface SubtitleRepository {
      * @param videoHash Optional OpenSubtitles file hash
      * @param videoSize Optional video file size in bytes
      * @param filename Optional video filename
+     * @param evidence Nachos: what is known about the video file itself, to find subtitles that belong to it
+     * @param auto Nachos: the app is choosing on its own (nobody opened the list)
      * @return List of subtitles from all addons
      */
     suspend fun getSubtitles(
@@ -20,6 +22,8 @@ interface SubtitleRepository {
         videoHash: String? = null,
         videoSize: Long? = null,
         filename: String? = null,
+        evidence: com.nuvio.tv.nachos.NachosSubtitles.Evidence? = null,
+        auto: Boolean = true,
         onProgress: ((completed: Int, total: Int, addonName: String?) -> Unit)? = null,
         onSubtitlesEmitted: ((List<Subtitle>) -> Unit)? = null
     ): List<Subtitle>

@@ -2128,6 +2128,7 @@ fun PlayerRuntimeController.onEvent(
         PlayerEvent.OnDismissSubtitleSyncPanel -> _uiState.update { it.copy(subtitleSyncPanel = null) }
         is PlayerEvent.OnApplySubtitleSyncAction -> applySubtitleSyncAction(event.action)
         PlayerEvent.OnShowSubtitleOverlay -> {
+            nachosLoadFullSubtitleList()
             _uiState.update {
                 it.copy(
                     subtitleSyncPanel = null,

@@ -40,6 +40,8 @@ internal fun PlayerRuntimeController.buildSubtitleFetchRequest(): SubtitleFetchR
 }
 
 internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
+    evidence: com.nuvio.tv.nachos.NachosSubtitles.Evidence? = null,
+    auto: Boolean = true,
     onProgress: ((completed: Int, total: Int, addonName: String?) -> Unit)? = null,
     onSubtitlesEmitted: ((List<Subtitle>) -> Unit)? = null
 ): List<Subtitle> {
@@ -112,6 +114,8 @@ internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
             videoHash = currentVideoHash,
             videoSize = currentVideoSize,
             filename = currentFilename,
+            evidence = evidence,
+            auto = auto,
             onProgress = onProgress,
             onSubtitlesEmitted = { currentList ->
                 onSubtitlesEmitted?.invoke(withStreamSidecarSubtitles(currentList))
@@ -120,13 +124,15 @@ internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
     )
 }
 
-internal fun PlayerRuntimeController.fetchAddonSubtitles() {
+/** [auto]: the app is looking on its own; false when the person opened the subtitle settings. */
+internal fun PlayerRuntimeController.fetchAddonSubtitles(auto: Boolean = true) {
     if (buildSubtitleFetchRequest() == null) {
         publishStreamSidecarSubtitlesWithoutAddonFetch()
         return
     }
 
-    scope.launch {
+    nachosSubtitleSession.fetchJob?.cancel()
+    nachosSubtitleSession.fetchJob = scope.launch {
         _uiState.update {
             it.copy(
                 isLoadingAddonSubtitles = true,
@@ -140,7 +146,19 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
         }
 
         try {
+            // Nachos: first the subtitles inside the video. With a full Hebrew one there, nothing is
+            // searched for (until the person opens the subtitle settings).
+            val evidence = nachosWaitForVideoTracks()
+            if (auto && nachosUsesOwnHebrew()) {
+                _uiState.update { it.copy(isLoadingAddonSubtitles = false, nachosSubtitleStatus = null) }
+                tryAutoSelectPreferredSubtitleFromAvailableTracks()
+                return@launch
+            }
+            nachosSubtitleSession.searched = true
+            _uiState.update { it.copy(nachosSubtitleStatus = NachosSubtitleStatus.CHECKING) }
             val subtitles = fetchAddonSubtitlesNow(
+                evidence = evidence,
+                auto = auto,
                 onSubtitlesEmitted = { currentList ->
                     com.nuvio.tv.ui.screens.player.audiosync.AudioSyncFallback.offerSubtitles(this@fetchAddonSubtitles, currentList)
                     _uiState.update { it.copy(addonSubtitles = currentList) }
@@ -152,13 +170,14 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
             _uiState.update {
                 it.copy(
                     addonSubtitles = visibleSubtitles,
-                    isLoadingAddonSubtitles = false
+                    isLoadingAddonSubtitles = false,
+                    nachosSubtitleStatus = null
                 )
             }
             val pendingAddon = pendingRestoredAddonSubtitle
             if (pendingAddon != null) {
                 val match = visibleSubtitles.firstOrNull { it.id == pendingAddon.id }
-                    ?: visibleSubtitles.firstOrNull { PlayerSubtitleUtils.matchesLanguageCode(it.lang, pendingAddon.lang) }
+                    ?: visibleSubtitles.firstOrNull { PlayerSubtitleUtils.matchesLanguageCode(it.lang, pendingAddon.lang) && nachosMayAutoSelect(it) }
                 if (match != null) {
                     autoSubtitleSelected = true
                     selectAddonSubtitle(match)
@@ -172,13 +191,22 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
                 audioTracks = _uiState.value.audioTracks,
                 subtitleTracks = _uiState.value.subtitleTracks
             )
+            // A choice kept from the previous episode that found nothing here must not block the rest.
+            if (visibleSubtitles.isEmpty() && subtitleAddonRestoredByPersistedPreference && _uiState.value.selectedAddonSubtitle == null) {
+                autoSubtitleSelected = false
+                isUserExplicitSubtitleSelection = false
+                subtitleAddonRestoredByPersistedPreference = false
+            }
             tryAutoSelectPreferredSubtitleFromAvailableTracks()
-            // Nachos: nothing in Hebrew anywhere? Translate the best English subtitle with AI.
-            maybeTranslateSubtitlesToHebrew(visibleSubtitles)
+            // Nachos: nothing in Hebrew that belongs to this file? Then a translation is made.
+            maybeTranslateSubtitlesToHebrew(evidence)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             _uiState.update {
                 it.copy(
                     isLoadingAddonSubtitles = false,
+                    nachosSubtitleStatus = null,
                     addonSubtitlesError = e.message,
                     addonSubtitles = if (streamSubtitles.isNotEmpty()) {
                         filterToVisibleAddonSubtitles(streamSubtitles)
@@ -204,6 +232,7 @@ private fun PlayerRuntimeController.publishStreamSidecarSubtitlesWithoutAddonFet
 }
 
 internal fun PlayerRuntimeController.refreshSubtitlesForCurrentEpisode() {
+    nachosSubtitlesForNewVideo()
     val keepDisabled = subtitleDisabledByPersistedPreference ||
         (rememberedTrackPreference?.subtitle == PlayerRuntimeController.RememberedSubtitleSelection.Disabled)
     if (!isUserExplicitSubtitleSelection && !keepDisabled) {

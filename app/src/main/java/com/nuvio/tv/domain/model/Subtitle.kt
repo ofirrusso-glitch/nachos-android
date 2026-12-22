@@ -12,7 +12,9 @@ data class Subtitle(
     val addonLogo: String?,
     val isStreamProvided: Boolean = false,
     val headers: Map<String, String>? = null,
-    val label: String? = null
+    val label: String? = null,
+    /** Nachos: true/false = the backend checked whether it belongs to the video file being played. */
+    val suitable: Boolean? = null
 ) {
     fun getDisplayLanguage(): String = languageCodeToName(lang)
 

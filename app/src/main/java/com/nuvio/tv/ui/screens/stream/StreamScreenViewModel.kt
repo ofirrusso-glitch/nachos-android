@@ -2573,32 +2573,23 @@ class StreamScreenViewModel @Inject constructor(
                 videoId = metadata.videoId,
                 videoHash = playbackInfo.videoHash,
                 videoSize = playbackInfo.videoSize,
-                filename = playbackInfo.filename,
-                onProgress = { completed, total, addonName ->
-                    val msg = if (completed == 0) {
-                        context.getString(R.string.player_loading_subtitles_from, total)
-                    } else if (addonName != null) {
-                        context.getString(R.string.player_loading_subtitles_addon, addonName, completed, total)
-                    } else {
-                        context.getString(R.string.player_loading_subtitles_progress, completed, total)
-                    }
-                    if (showLoadingStatus) {
-                        updateUiStateIfChanged { it.copy(directAutoPlayMessage = msg) }
-                    }
-                }
+                filename = playbackInfo.filename
             )
             val allSubtitles = (
                 StreamSidecarSubtitles.forUrl(playbackUrlFor(playbackInfo).orEmpty()) + addonSubtitles
             ).distinctBy { "${it.id}|${it.url}" }
 
             // Filter to preferred languages only
-            val filtered = allSubtitles.filter { subtitle ->
+            val inLanguage = allSubtitles.filter { subtitle ->
                 preferredLanguages.any { lang ->
                     com.nuvio.tv.ui.screens.player.PlayerSubtitleUtils.matchesLanguageCode(
                         subtitle.lang, lang
                     )
                 }
             }
+            // Nachos: the other player shows the first one, so one that belongs to another file never
+            // goes along with (or instead of) one that belongs to this file.
+            val filtered = inLanguage.filter { it.suitable != false }
 
             if (filtered.isEmpty()) {
                 Log.d(TAG, "No subtitles found for preferred languages: $preferredLanguages")
@@ -2608,7 +2599,7 @@ class StreamScreenViewModel @Inject constructor(
                 val inputs = filtered.map { subtitle ->
                     com.nuvio.tv.core.player.SubtitleInput(
                         url = subtitle.url,
-                        name = "${subtitle.getDisplayLanguage()} - ${subtitle.addonName}",
+                        name = subtitle.getDisplayLanguage(),
                         lang = subtitle.lang
                     )
                 }

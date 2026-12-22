@@ -36,7 +36,9 @@ data class TmdbCollectionSource(
     /** Nachos: titles from this public MDBList list instead of TMDB (the media type picks movies or shows). */
     val mdbList: Long? = null,
     /** Nachos: more MDBList lists joined into this row (ids separated by commas), e.g. every Oscar category. */
-    val mdbMore: String? = null
+    val mdbMore: String? = null,
+    /** Nachos: titles picked by hand (TMDB ids, in this order) instead of a list. */
+    val picked: List<Int>? = null
 ) : CollectionSource
 
 @Immutable

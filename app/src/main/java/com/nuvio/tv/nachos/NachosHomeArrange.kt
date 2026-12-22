@@ -8,7 +8,8 @@ package com.nuvio.tv.nachos
  *  - In the rows that stay, titles already shown above are taken out, as long as the row keeps
  *    enough titles; ranked rows (Top 10) keep every title so their numbers stay right.
  *  - Collections that aren't pinned to the top are spread between the content rows
- *    (row, row, collection, row, collection, …) instead of piling up at the end.
+ *    (row, row, collection, row, collection, …) instead of piling up at the end;
+ *    unless the owner gave each its place in the dashboard ([place]).
  */
 object NachosHomeArrange {
 
@@ -33,8 +34,10 @@ object NachosHomeArrange {
     /**
      * @param kind tells what each row is.
      * @param withIds builds a copy of a content row that keeps only the given ids.
+     * @param position each row's place in the owner's layout (null: not in it), when the owner placed the
+     *   collections; collections without one are then left out.
      */
-    fun <T> arrange(rows: List<T>, kind: (T) -> Kind, withIds: (T, Set<String>) -> T): List<T> {
+    fun <T> arrange(rows: List<T>, kind: (T) -> Kind, withIds: (T, Set<String>) -> T, position: ((T) -> Int?)? = null): List<T> {
         val seen = HashSet<String>()
         val pinnedTop = ArrayList<T>()
         val content = ArrayList<T>()
@@ -59,6 +62,7 @@ object NachosHomeArrange {
                 }
             }
         }
+        if (position != null) return place(pinnedTop + content, collections, position)
         if (collections.isEmpty()) return pinnedTop + content
         val result = ArrayList<T>(rows.size)
         result += pinnedTop
@@ -70,6 +74,21 @@ object NachosHomeArrange {
             if (due && nextCollection < collections.size) result += collections[nextCollection++]
         }
         while (nextCollection < collections.size) result += collections[nextCollection++]
+        return result
+    }
+
+    /**
+     * Each collection right after the nearest row above it in the owner's layout that is really on the
+     * screen (a row can be missing: still loading, empty, or dropped as a repeat). Rows that aren't in
+     * the layout, such as Continue Watching, keep their places.
+     */
+    private fun <T> place(rows: List<T>, collections: List<T>, position: (T) -> Int?): List<T> {
+        val result = rows.toMutableList()
+        collections.mapNotNull { c -> position(c)?.let { it to c } }.sortedBy { it.first }.forEach { (at, collection) ->
+            val above = result.indexOfLast { row -> position(row)?.let { it < at } == true }
+            val below = result.indexOfFirst { row -> position(row)?.let { it > at } == true }
+            result.add(if (above >= 0) above + 1 else if (below >= 0) below else result.size, collection)
+        }
         return result
     }
 }

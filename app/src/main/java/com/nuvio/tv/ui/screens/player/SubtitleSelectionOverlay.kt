@@ -109,6 +109,8 @@ internal fun SubtitleSelectionOverlay(
     subtitleDelayMs: Int,
     installedSubtitleAddonOrder: List<String>,
     isLoadingAddons: Boolean,
+    /** Nachos: where the subtitles stand; only ever shown here, never over the picture. */
+    nachosStatus: NachosSubtitleStatus? = null,
     useLibass: Boolean = false,
     isUsingMpv: Boolean = false,
     onInternalTrackSelected: (Int) -> Unit,
@@ -118,12 +120,15 @@ internal fun SubtitleSelectionOverlay(
     onOpenSyncPanel: () -> Unit = {},
     /** Nachos: "out of sync?" — sync again by the audio, then try the next subtitle of that language. */
     onFixSync: () -> Unit = {},
+    /** Nachos: "try another subtitle" — the next best one of that language. */
+    onTryAnother: () -> Unit = {},
     onEvent: (PlayerEvent) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val autoSyncEnabled by AutoSyncPreferences.enabled.collectAsState()
     nachosFixLabel = stringResource(R.string.nachos_subtitle_fix)
+    nachosNextLabel = stringResource(R.string.nachos_subtitle_next)
     val noneLabel = stringResource(R.string.subtitle_none)
     val unknownLabel = stringResource(R.string.subtitle_language_unknown)
     val builtInLabel = stringResource(R.string.subtitle_built_in)
@@ -305,7 +310,7 @@ internal fun SubtitleSelectionOverlay(
         val selectedOption = subtitleOptions.firstOrNull { it.id == selectedOptionId }
         val isAss = when (selectedOption?.kind) {
             SubtitleOptionKind.INTERNAL, SubtitleOptionKind.ADDON -> selectedOption.formatBadge == "ASS"
-            SubtitleOptionKind.FIX -> false
+            SubtitleOptionKind.FIX, SubtitleOptionKind.NEXT -> false
             null -> sessionSelectedAddonSubtitle?.subtitleFormatBadge()?.let { it == "ASS" }
                 ?: (sessionInternalTracks.getOrNull(sessionSelectedInternalIndex)?.subtitleFormatBadge() == "ASS")
         }
@@ -506,8 +511,16 @@ internal fun SubtitleSelectionOverlay(
                 text = stringResource(R.string.subtitle_dialog_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = Color.White,
-                modifier = Modifier.padding(bottom = NuvioTheme.spacing.md)
+                modifier = Modifier.padding(bottom = if (nachosStatus == null) NuvioTheme.spacing.md else NuvioTheme.spacing.xs)
             )
+            if (nachosStatus != null) {
+                Text(
+                    text = stringResource(nachosStatus.text),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NuvioTheme.colors.TextSecondary,
+                    modifier = Modifier.padding(bottom = NuvioTheme.spacing.md)
+                )
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 SubtitleLanguageRail(
@@ -606,6 +619,7 @@ internal fun SubtitleSelectionOverlay(
                             revealStyleRail = true
                         },
                         onFixSync = onFixSync,
+                        onTryAnother = onTryAnother,
                         onOptionLongPressed = { optionId ->
                             activeOptionFocusId = optionId
                             activeRail = OverlayFocusRail.OPTION
@@ -751,7 +765,8 @@ private fun SubtitleOptionsRail(
     onInternalTrackSelected: (String, Int) -> Unit,
     onAddonSubtitleSelected: (String, Subtitle) -> Unit,
     onOptionLongPressed: (String) -> Unit,
-    onFixSync: () -> Unit = {}
+    onFixSync: () -> Unit = {},
+    onTryAnother: () -> Unit = {}
 ) {
     LaunchedEffect(focusToken) {
         if (focusToken <= 0) return@LaunchedEffect
@@ -840,6 +855,7 @@ private fun SubtitleOptionsRail(
                                     }
 
                                     SubtitleOptionKind.FIX -> onFixSync()
+                                    SubtitleOptionKind.NEXT -> onTryAnother()
                                 }
                             },
                             onLongClick = { onOptionLongPressed(option.id) }
@@ -2024,7 +2040,9 @@ private enum class SubtitleOptionKind {
     INTERNAL,
     ADDON,
     /** Nachos: the "out of sync?" action under the chosen subtitle. */
-    FIX
+    FIX,
+    /** Nachos: "try another subtitle" under the chosen one. */
+    NEXT
 }
 
 private data class SubtitleOptionRailItem(
@@ -2188,12 +2206,19 @@ private fun buildSubtitleOptionRailItems(
     val all = internalItems + streamProvidedItems + addonFetchedItems
     if (com.nuvio.tv.NachosFeatures.TECHNICAL_SETTINGS || all.isEmpty()) return all
     // Nachos: one subtitle per language (the chosen one, or the best match), no source names;
-    // under the chosen one, an "out of sync?" action that fixes it or finds a better one.
+    // under the chosen one, "try another subtitle" (the next best one) and "out of sync?".
     val chosen = all.firstOrNull { it.isSelected } ?: all.first()
     val languageName = Subtitle.languageCodeToName(selectedLanguageKey)
     val single = chosen.copy(title = languageName.ifBlank { chosen.title }, sourceLabel = "", meta = null, formatBadge = null)
     return if (chosen.isSelected) {
-        listOf(single, SubtitleOptionRailItem(
+        listOfNotNull(single, SubtitleOptionRailItem(
+            id = NACHOS_NEXT_OPTION_ID,
+            kind = SubtitleOptionKind.NEXT,
+            title = nachosNextLabel,
+            sourceLabel = "",
+            meta = null,
+            isSelected = false
+        ).takeIf { all.size > 1 }, SubtitleOptionRailItem(
             id = NACHOS_FIX_OPTION_ID,
             kind = SubtitleOptionKind.FIX,
             title = nachosFixLabel,
@@ -2205,9 +2230,11 @@ private fun buildSubtitleOptionRailItems(
 }
 
 private const val NACHOS_FIX_OPTION_ID = "nachos:fix"
+private const val NACHOS_NEXT_OPTION_ID = "nachos:next"
 
 /** Set from resources when the overlay is shown (this list is built outside composition). */
 internal var nachosFixLabel: String = "Out of sync?"
+internal var nachosNextLabel: String = "Try another subtitle"
 
 private fun selectedSubtitleLanguageKey(
     internalTracks: List<TrackInfo>,

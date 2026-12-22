@@ -631,6 +631,8 @@ class PlayerRuntimeController(
     internal var pendingRestoredAddonSubtitle: com.nuvio.tv.domain.model.Subtitle? = null
     internal var attachedAddonSubtitleKeys: Set<String> = emptySet()
     internal var hasScannedTextTracksOnce: Boolean = false
+    /** Nachos: where the automatic subtitles of this video stand. */
+    internal val nachosSubtitleSession = NachosSubtitleSession()
     internal var streamReuseLastLinkEnabled: Boolean = false
     internal var autoSwitchInternalPlayerOnErrorEnabled: Boolean = false
     internal var startupEngineFailoverTriggered: Boolean = false

@@ -56,6 +56,73 @@ import org.junit.Test
 import retrofit2.Response
 
 class StreamRepositoryPluginIsolationTest {
+    // Nachos: StreamGram is the last source.
+    private val streamGram get() = compatibleAddon().copy(
+        id = "community.telegram-stream-addon", name = "StreamGram", displayName = "StreamGram", baseUrl = "https://gram.example/token")
+    private val gramUrl = "https://gram.example/token/stream/movie/tt1341338.json"
+    private suspend fun Harness.movie() =
+        repository.getStreamsFromAllAddons("movie", "tt1341338").toList()
+    private fun answer(vararg urls: String) =
+        Response.success(StreamResponseDto(streams = urls.map { StreamDto(name = "1080p", url = it) }))
+
+    @Test fun `streamgram is not asked when another add-on has the title`() = runTest {
+        val harness = newHarness(emptyList(), addons = listOf(streamGram, compatibleAddon()))
+        val last = harness.movie().last() as NetworkResult.Success
+        assertEquals(listOf("Fast Addon"), last.data.map { it.addonName })
+        coVerify(exactly = 0) { harness.api.getStreams(gramUrl) }
+    }
+
+    @Test fun `streamgram is not asked when the media server has the title`() = runTest {
+        val server = ServerStreamSource("My server", false) {
+            listOf(com.nuvio.tv.domain.model.Stream("1080p", null, null, "https://server.example/v.mkv", null, null, null, null, null, "My server", null))
+        }
+        val harness = newHarness(emptyList(), addons = listOf(streamGram), serverSources = listOf(server))
+        val last = harness.movie().last() as NetworkResult.Success
+        assertEquals(listOf("My server"), last.data.map { it.addonName })
+        coVerify(exactly = 0) { harness.api.getStreams(any()) }
+    }
+
+    @Test fun `streamgram is asked last and its tag links are never listed`() = runTest {
+        val harness = newHarness(emptyList(), addons = listOf(streamGram, compatibleAddon()))
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        coEvery { harness.api.getMeta(any()) } returns Response.success(MetaResponseDto())
+        coEvery { harness.api.getStreams(any()) } answers {
+            asked += firstArg<String>()
+            if (firstArg<String>() == gramUrl) answer("https://gram.example/token/video/1.mkv", "https://gram.example/token/tag/1?x=1")
+            else Response.success(StreamResponseDto(streams = emptyList()))
+        }
+        val results = harness.movie()
+        assertEquals(gramUrl, asked.last())
+        assertTrue("goes on loading until then", results.dropLast(1).all { it is NetworkResult.Loading })
+        val last = results.last() as NetworkResult.Success
+        assertEquals(listOf("https://gram.example/token/video/1.mkv"), last.data.single().streams.map { it.url })
+    }
+
+    @Test fun `streamgram errors and empty answers mean no source`() = runTest {
+        for (reply in listOf<() -> Response<StreamResponseDto>>(
+            { answer() }, { Response.error(401, "x".toResponseBody()) }, { Response.error(502, "x".toResponseBody()) },
+            { Response.error(503, "x".toResponseBody()) }, { throw java.net.SocketTimeoutException("slow") },
+            { answer("https://gram.example/token/tag/1") }
+        )) {
+            val harness = newHarness(emptyList(), addons = listOf(streamGram))
+            coEvery { harness.api.getStreams(any()) } answers { reply() }
+            val last = harness.movie().last()
+            assertTrue("$last", last !is NetworkResult.Loading && (last as? NetworkResult.Success)?.data.orEmpty().isEmpty())
+        }
+    }
+
+    @Test fun `streamgram gives way when a failed source comes back`() = runTest {
+        val generation = MutableStateFlow(0L)
+        val harness = newHarness(emptyList(), addons = listOf(streamGram, compatibleAddon()), networkGeneration = generation)
+        val other = "https://addon.example/stream/movie/tt1341338.json"
+        coEvery { harness.api.getStreams(gramUrl) } returns answer("https://gram.example/token/video/1.mkv")
+        coEvery { harness.api.getStreams(other) } throws java.io.IOException("down")
+        assertEquals(listOf("StreamGram"), (harness.movie().last() as NetworkResult.Success).data.map { it.addonName })
+        generation.value++
+        coEvery { harness.api.getStreams(other) } returns answer("https://addon.example/v.mp4")
+        assertEquals(listOf("Fast Addon"), (harness.movie().last() as NetworkResult.Success).data.map { it.addonName })
+    }
+
     @Test fun `episode report distinguishes empty and failed requests without exposing source details`() = runTest {
         val slots = listOf("good", "empty", "missing", "unavailable", "timeout", "meta-failure")
         val addons = slots.map { slot ->
