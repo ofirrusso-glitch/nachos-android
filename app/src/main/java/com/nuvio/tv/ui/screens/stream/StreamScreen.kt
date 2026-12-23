@@ -327,9 +327,34 @@ fun StreamScreen(
         onBackPress()
     }
 
-    LaunchedEffect(uiState.autoPlayStream) {
-        if (downloadMode) return@LaunchedEffect
-        val stream = uiState.autoPlayStream ?: return@LaunchedEffect
+    // Nachos: a regular and a Hebrew-dubbed copy both exist: the person picks before anything plays.
+    var nachosDubbedChoice by remember(uiState.autoPlayStream) { mutableStateOf<Boolean?>(null) }
+    val nachosAsk = !downloadMode && uiState.autoPlayStream != null && !uiState.nachosHoldPlay &&
+        nachosDubbedChoice == null && com.nuvio.tv.nachos.NachosDub.hasBoth(uiState.allStreams)
+    if (nachosAsk) {
+        NachosVersionDialog(
+            onDismiss = {
+                viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
+                onBackPress()
+            },
+            onChoose = { dubbed ->
+                com.nuvio.tv.nachos.NachosDub.preferDubbed = dubbed
+                nachosDubbedChoice = dubbed
+            }
+        )
+    }
+
+    LaunchedEffect(uiState.autoPlayStream, uiState.nachosHoldPlay, nachosDubbedChoice) {
+        if (downloadMode || uiState.nachosHoldPlay || nachosAsk) return@LaunchedEffect
+        val selected = uiState.autoPlayStream ?: return@LaunchedEffect
+        val dub = com.nuvio.tv.nachos.NachosDub
+        // The chosen version: the selected stream if it is one, otherwise the best of that version.
+        val stream = nachosDubbedChoice?.let { wantDubbed ->
+            selected.takeIf { dub.isDubbed(it) == wantDubbed } ?: com.nuvio.tv.core.player.NachosStreamChoice.pick(
+                (if (wantDubbed) dub.dubbed(uiState.allStreams) else dub.regular(uiState.allStreams))
+                    .filter(com.nuvio.tv.nachos.NachosStreamGram::playable)
+            )
+        } ?: selected
         // User aborted the auto-next chain that navigated here — don't auto-launch; show the list.
         if (viewModel.isAutoNextContinuationAborted()) {
             viewModel.consumeAbortedAutoNextContinuation()
@@ -1747,5 +1772,26 @@ internal fun PlayerChoiceDialog(
                 }
             }
         }
+    }
+}
+
+/** Nachos: which version to play, when a Hebrew-dubbed copy exists beside the regular one. */
+@Composable
+private fun NachosVersionDialog(onDismiss: () -> Unit, onChoose: (dubbed: Boolean) -> Unit) {
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    com.nuvio.tv.ui.components.NuvioDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.nachos_version_title),
+        width = 420.dp
+    ) {
+        androidx.tv.material3.Button(
+            onClick = { onChoose(false) },
+            modifier = Modifier.fillMaxWidth().focusRequester(first)
+        ) { androidx.tv.material3.Text(stringResource(R.string.nachos_version_regular)) }
+        androidx.tv.material3.Button(
+            onClick = { onChoose(true) },
+            modifier = Modifier.fillMaxWidth()
+        ) { androidx.tv.material3.Text(stringResource(R.string.nachos_version_dubbed)) }
+        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     }
 }

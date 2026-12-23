@@ -37,6 +37,7 @@ import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.StreamRepository
 import com.nuvio.tv.livetv.model.SourceLookupReport
+import com.nuvio.tv.nachos.NachosDub
 import com.nuvio.tv.nachos.NachosStreamGram
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -317,7 +318,7 @@ class StreamRepositoryImpl @Inject constructor(
                     attempt.includes("addon:$index") && addon.supportsStreamResource(type, videoId)
                 }
             }
-            // Nachos: StreamGram is the last source; see the end of this search.
+            // Nachos: StreamGram is asked alongside, its answer kept until the others have answered.
             val (lastAddons, streamAddons) = allStreamAddons.partition { NachosStreamGram.isStreamGram(it.value) }
             val retryServers = serverSources.withIndex().filter { attempt.includes("server:${it.index}") }
             val reportLabel = SourceLookupReport.label(type, season, episode)
@@ -337,14 +338,29 @@ class StreamRepositoryImpl @Inject constructor(
             // Accumulate results as they arrive
             val accumulatedResults = mutableListOf<AddonStreams>()
             var usenetResults = emptyList<AddonStreams>()
+            val lastGroups = java.util.concurrent.ConcurrentLinkedQueue<AddonStreams>()
 
             coroutineScope {
                 // Channel to receive results as they complete
                 val resultChannel = Channel<StreamSourceUpdate>(if (addonSlots == null) Channel.UNLIMITED else 2)
                 
                 // Track number of pending jobs
-                val totalJobs = streamAddons.size + 2 + retryServers.size
+                val totalJobs = streamAddons.size + 2 + retryServers.size + lastAddons.size
                 val completedJobs = java.util.concurrent.atomic.AtomicInteger(0)
+
+                lastAddons.forEach { (_, addon) ->
+                    launch {
+                        try {
+                            val videos = nachosStreamGramVideos(addon, type, videoId)
+                            SourceLookupReport.record(reportLabel, "Telegram: ${videos.size} videos")
+                            if (videos.isNotEmpty()) {
+                                lastGroups.add(AddonStreams(addonName = addon.displayName, addonLogo = addon.logo, streams = videos))
+                            }
+                        } finally {
+                            if (completedJobs.incrementAndGet() >= totalJobs) resultChannel.close()
+                        }
+                    }
+                }
 
                 launch {
                     try {
@@ -566,16 +582,15 @@ class StreamRepositoryImpl @Inject constructor(
                 }
             }
 
-            // Nachos: every other source has answered (or run out of time) and none of them can play this
-            // title: only now is StreamGram asked, while the screen goes on loading.
-            if (lastAddons.isNotEmpty() && !NachosStreamGram.anyPlayable(accumulatedResults + usenetResults)) {
-                lastAddons.forEach { (_, addon) ->
-                    val videos = nachosStreamGramVideos(addon, type, videoId)
-                    SourceLookupReport.record(reportLabel, "last source: ${videos.size} videos")
-                    if (videos.isEmpty()) return@forEach
-                    accumulatedResults += AddonStreams(addonName = addon.displayName, addonLogo = addon.logo, streams = videos)
-                    emit(NetworkResult.Success(accumulatedResults + usenetResults))
+            // Nachos: now Telegram's answer joins: all of it when nothing else can play this title,
+            // only the Hebrew-dubbed copies when something can.
+            if (lastGroups.isNotEmpty()) {
+                val othersPlay = NachosStreamGram.anyPlayable(accumulatedResults + usenetResults)
+                lastGroups.forEach { group ->
+                    val videos = if (othersPlay) NachosDub.dubbed(group.streams) else group.streams
+                    if (videos.isNotEmpty()) accumulatedResults += group.copy(streams = videos)
                 }
+                emit(NetworkResult.Success(accumulatedResults + usenetResults))
             }
 
             // Emit final result (even if empty)
@@ -602,12 +617,14 @@ class StreamRepositoryImpl @Inject constructor(
 
     /** An empty answer, an error (401, 502, 503…) or no answer in time all mean the same: no source. */
     private suspend fun nachosStreamGramVideos(addon: Addon, type: String, videoId: String): List<Stream> = try {
-        val answer = withTimeoutOrNull(NachosStreamGram.TIMEOUT_MS) { getStreamsFromAddon(addon, type, videoId) }
+        val answer = withTimeoutOrNull(NachosStreamGram.waitMs()) { getStreamsFromAddon(addon, type, videoId) }
+        NachosStreamGram.answered(answer is NetworkResult.Success)
         NachosStreamGram.videos((answer as? NetworkResult.Success)?.data.orEmpty())
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.w(TAG, "Last source failed: ${e.javaClass.simpleName}")
+        NachosStreamGram.answered(false)
+        Log.w(TAG, "Telegram source failed: ${e.javaClass.simpleName}")
         emptyList()
     }
 

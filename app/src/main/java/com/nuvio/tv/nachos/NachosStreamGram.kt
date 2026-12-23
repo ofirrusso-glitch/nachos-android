@@ -5,13 +5,20 @@ import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.Stream
 
 /**
- * StreamGram (videos from the owner's Telegram channels) is the last source: it is asked only when no
- * other source has the title, and its videos are used only when there are no others.
+ * StreamGram (videos from the owner's Telegram channels) is a backup: its videos are used only when no
+ * other source has the title. The exception is a "Hebrew Dubbed" copy, which is always offered.
  */
 object NachosStreamGram {
     const val ADDON_ID = "community.telegram-stream-addon"
-    /** Asked last, so nobody waits long for it. */
-    const val TIMEOUT_MS = 20_000L
+    /** Asked alongside the other sources; this is the longest anyone waits for it. */
+    const val TIMEOUT_MS = 12_000L
+    /** After it didn't answer (the computer it runs on is asleep, say), wait much less for a while. */
+    private const val SHORT_TIMEOUT_MS = 3_000L
+    private const val SHORT_FOR_MS = 10 * 60_000L
+    @Volatile private var silentAt = 0L
+
+    fun waitMs(now: Long = System.currentTimeMillis()): Long = if (now - silentAt < SHORT_FOR_MS) SHORT_TIMEOUT_MS else TIMEOUT_MS
+    fun answered(ok: Boolean, now: Long = System.currentTimeMillis()) { silentAt = if (ok) 0L else now }
 
     fun isStreamGram(addon: Addon): Boolean = addon.id == ADDON_ID
 
@@ -36,6 +43,11 @@ object NachosStreamGram {
         val names = addons.filter(::isStreamGram).map { it.displayName }.toSet()
         if (names.isEmpty() || groups.none { it.addonName in names }) return groups
         val others = groups.filterNot { it.addonName in names }
-        return if (anyPlayable(others)) others else groups
+        if (!anyPlayable(others)) return groups
+        // Telegram stays a backup, except its Hebrew-dubbed copies: they are another version.
+        return groups.mapNotNull { group ->
+            if (group.addonName !in names) group
+            else NachosDub.dubbed(group.streams).takeIf { it.isNotEmpty() }?.let { group.copy(streams = it) }
+        }
     }
 }

@@ -34,6 +34,8 @@ data class StreamScreenUiState(
     val availableAddons: List<String> = emptyList(),
     val sourceChips: List<SourceChipItem> = emptyList(),
     val autoPlayStream: Stream? = null,
+    /** Nachos: Telegram hasn't answered yet, so Play waits to know whether there's a dubbed copy. */
+    val nachosHoldPlay: Boolean = false,
     val autoPlayPlaybackInfo: StreamPlaybackInfo? = null,
     val error: String? = null,
     /** A short line under the source chips, e.g. when add-ons didn't answer and only On Demand is listed. */

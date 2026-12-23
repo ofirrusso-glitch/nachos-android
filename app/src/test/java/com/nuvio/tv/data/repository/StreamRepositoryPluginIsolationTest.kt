@@ -56,7 +56,7 @@ import org.junit.Test
 import retrofit2.Response
 
 class StreamRepositoryPluginIsolationTest {
-    // Nachos: StreamGram is the last source.
+    // Nachos: StreamGram is a backup, except its Hebrew-dubbed copies.
     private val streamGram get() = compatibleAddon().copy(
         id = "community.telegram-stream-addon", name = "StreamGram", displayName = "StreamGram", baseUrl = "https://gram.example/token")
     private val gramUrl = "https://gram.example/token/stream/movie/tt1341338.json"
@@ -65,24 +65,37 @@ class StreamRepositoryPluginIsolationTest {
     private fun answer(vararg urls: String) =
         Response.success(StreamResponseDto(streams = urls.map { StreamDto(name = "1080p", url = it) }))
 
-    @Test fun `streamgram is not asked when another add-on has the title`() = runTest {
+    @Test fun `streamgram regular copies are hidden when another add-on has the title`() = runTest {
         val harness = newHarness(emptyList(), addons = listOf(streamGram, compatibleAddon()))
         val last = harness.movie().last() as NetworkResult.Success
         assertEquals(listOf("Fast Addon"), last.data.map { it.addonName })
-        coVerify(exactly = 0) { harness.api.getStreams(gramUrl) }
+        coVerify(exactly = 1) { harness.api.getStreams(gramUrl) }
     }
 
-    @Test fun `streamgram is not asked when the media server has the title`() = runTest {
+    @Test fun `a hebrew dubbed copy is listed beside the other source`() = runTest {
+        val harness = newHarness(emptyList(), addons = listOf(streamGram, compatibleAddon()))
+        val dubbed = "https://gram.example/token/watch/channel/1/-2/3"
+        coEvery { harness.api.getStreams(any()) } answers {
+            if (firstArg<String>() == gramUrl) Response.success(StreamResponseDto(streams = listOf(
+                StreamDto(name = "StreamGram", title = "Film.2020.Hebrew.Dubbed.mkv", url = dubbed),
+                StreamDto(name = "StreamGram", title = "Film.2020.mkv", url = "https://gram.example/token/watch/channel/1/-2/4"))))
+            else answer("https://addon.example/v.mp4")
+        }
+        val last = harness.movie().last() as NetworkResult.Success
+        assertEquals(listOf("Fast Addon", "StreamGram"), last.data.map { it.addonName })
+        assertEquals(listOf(dubbed), last.data.last().streams.map { it.url })
+    }
+
+    @Test fun `streamgram regular copies are hidden when the media server has the title`() = runTest {
         val server = ServerStreamSource("My server", false) {
             listOf(com.nuvio.tv.domain.model.Stream("1080p", null, null, "https://server.example/v.mkv", null, null, null, null, null, "My server", null))
         }
         val harness = newHarness(emptyList(), addons = listOf(streamGram), serverSources = listOf(server))
         val last = harness.movie().last() as NetworkResult.Success
         assertEquals(listOf("My server"), last.data.map { it.addonName })
-        coVerify(exactly = 0) { harness.api.getStreams(any()) }
     }
 
-    @Test fun `streamgram is asked last and its tag links are never listed`() = runTest {
+    @Test fun `streamgram is the backup and its tag links are never listed`() = runTest {
         val harness = newHarness(emptyList(), addons = listOf(streamGram, compatibleAddon()))
         val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
         coEvery { harness.api.getMeta(any()) } returns Response.success(MetaResponseDto())
@@ -92,7 +105,7 @@ class StreamRepositoryPluginIsolationTest {
             else Response.success(StreamResponseDto(streams = emptyList()))
         }
         val results = harness.movie()
-        assertEquals(gramUrl, asked.last())
+        assertTrue(gramUrl in asked)
         assertTrue("goes on loading until then", results.dropLast(1).all { it is NetworkResult.Loading })
         val last = results.last() as NetworkResult.Success
         assertEquals(listOf("https://gram.example/token/video/1.mkv"), last.data.single().streams.map { it.url })

@@ -376,6 +376,7 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun updateNextToWatch(nextToWatch: NextToWatch) {
+        nextToWatch.nextVideoId?.takeIf { nextToWatch.nextEpisode != null }?.let { nachosCheckDubbed("series", it) }
         _uiState.value.meta?.let { meta ->
             metaDetailsSessionState.putNextToWatch(
                 profileId = profileManager.activeProfileId.value,
@@ -1138,8 +1139,25 @@ class MetaDetailsViewModel @Inject constructor(
         }.getOrNull()?.rememberTitle(imdb, meta.name, year)
     }
 
+    private var nachosDubAsked: String? = null
+
+    private fun nachosCheckDubbed(type: String, videoId: String) {
+        if (nachosDubAsked == videoId) return
+        nachosDubAsked = videoId
+        _uiState.update { it.copy(nachosDubbed = false) }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val found = runCatching {
+                val entry = dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.nachos.NachosDubEntryPoint::class.java)
+                val installed = entry.addonRepository().getInstalledAddons().first().filter { it.enabled }
+                com.nuvio.tv.nachos.NachosDub.available(entry.addonRepository(), entry.streamRepository(), installed, type, videoId)
+            }.getOrDefault(false)
+            if (nachosDubAsked == videoId) _uiState.update { it.copy(nachosDubbed = found) }
+        }
+    }
+
     private suspend fun applyMetaWithEnrichment(meta: Meta) {
         nachosRememberTitle(meta)
+        if (meta.type == com.nuvio.tv.domain.model.ContentType.MOVIE) nachosCheckDubbed("movie", meta.id)
         if (!isServerItem) loadMoreLikeThisAsync(meta)
         // Nachos: server titles get TMDB's details in the app's language too (cast photos, Hebrew
         // descriptions), when their TMDB or IMDb id is known.

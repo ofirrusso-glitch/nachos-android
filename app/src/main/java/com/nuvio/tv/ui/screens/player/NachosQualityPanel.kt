@@ -39,9 +39,11 @@ internal fun NachosQualityPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val streams = uiState.sourceAllStreams
+    val current = uiState.sourceAllStreams.firstOrNull { !uiState.currentStreamUrl.isNullOrBlank() && it.getStreamUrl() == uiState.currentStreamUrl }
+    // Changing quality stays in the version being watched (regular or Hebrew dubbed).
+    val streams = com.nuvio.tv.nachos.NachosDub.prefer(uiState.sourceAllStreams,
+        current?.let(com.nuvio.tv.nachos.NachosDub::isDubbed) ?: com.nuvio.tv.nachos.NachosDub.preferDubbed)
     val qualities = NachosStreamChoice.qualities(streams)
-    val current = streams.firstOrNull { !uiState.currentStreamUrl.isNullOrBlank() && it.getStreamUrl() == uiState.currentStreamUrl }
     val currentQuality = NachosStreamChoice.qualityOf(current)
     Column(
         modifier = modifier

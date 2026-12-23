@@ -210,6 +210,7 @@ internal fun PlayerRuntimeController.nachosLoadFullSubtitleList() {
 
 /** After the search: nothing Hebrew belongs to this file, so one is translated from one that does. */
 internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(evidence: NachosSubtitles.Evidence) {
+    if (com.nuvio.tv.nachos.NachosDub.isTelegram(currentStreamUrl)) return
     if (!wantsHebrewFirst()) return
     if (nachosHasOwnHebrew() || nachosHasFittingHebrew()) return
     if (nachosSpeaksHebrew()) return

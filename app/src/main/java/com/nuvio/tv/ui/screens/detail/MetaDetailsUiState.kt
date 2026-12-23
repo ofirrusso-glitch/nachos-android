@@ -30,6 +30,8 @@ data class MetaDetailsUiState(
     val isLoading: Boolean = true,
     val meta: Meta? = null,
     val error: String? = null,
+    /** Nachos: Telegram has a Hebrew-dubbed copy of this film, or of the episode Play would start. */
+    val nachosDubbed: Boolean = false,
     val selectedSeason: Int = 1,
     val seasons: List<Int> = emptyList(),
     val episodesForSeason: List<Video> = emptyList(),

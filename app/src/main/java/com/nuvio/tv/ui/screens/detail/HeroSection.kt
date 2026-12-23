@@ -118,6 +118,7 @@ private const val MAX_VISIBLE_HERO_GENRES = 6
 @Composable
 fun HeroContentSection(
     meta: Meta,
+    nachosDubbed: Boolean = false,
     nextEpisode: Video?,
     nextToWatch: NextToWatch?,
     onPlayClick: () -> Unit,
@@ -304,6 +305,13 @@ fun HeroContentSection(
                 ) {
                     // Nachos (Apple TV style): genres, year, rating and runtime right under the
                     // title, then the buttons, then the description.
+                    if (nachosDubbed) {
+                        Text(
+                            text = stringResource(R.string.nachos_dubbed_available),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NuvioTheme.colors.Secondary
+                        )
+                    }
                     MetaInfoRow(
                         meta = meta,
                         hideImdbRating = hideMetaInfoImdb,

@@ -130,6 +130,9 @@ object StreamAutoPlaySelector {
         qualityRules: com.nuvio.tv.domain.model.DebridStreamPreferences? = null,
         lowQualityGroups: LowQualityGroups = LowQualityGroups.PUSH_DOWN
     ): Stream? {
+        // Nachos: with a regular and a Hebrew-dubbed copy, choose inside the version the person wants.
+        @Suppress("NAME_SHADOWING")
+        val streams = com.nuvio.tv.nachos.NachosDub.prefer(streams)
         if (streams.isEmpty()) return null
 
         val effectiveSource = if (!AppFeaturePolicy.pluginsEnabled && source == StreamAutoPlaySource.ENABLED_PLUGINS_ONLY) {

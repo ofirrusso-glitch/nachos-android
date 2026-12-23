@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nachos_version_title">איזו גרסה?</string>
+    <string name="nachos_version_regular">גרסה רגילה</string>
+    <string name="nachos_version_dubbed">מדובב לעברית</string>
+    <string name="nachos_dubbed_available">קיים דיבוב לעברית</string>
+</resources>

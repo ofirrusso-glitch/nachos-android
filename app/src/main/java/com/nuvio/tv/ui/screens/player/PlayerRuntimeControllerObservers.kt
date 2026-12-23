@@ -131,6 +131,17 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles(auto: Boolean = true) {
         return
     }
 
+    // Nachos: Telegram videos carry their own subtitles. Nothing is searched or translated unless the
+    // person opens the subtitle settings (auto = false).
+    val nachosTelegramVideo = com.nuvio.tv.nachos.NachosDub.isTelegram(currentStreamUrl)
+    if (auto && nachosTelegramVideo) {
+        nachosSubtitleSession.fetchJob?.cancel()
+        publishStreamSidecarSubtitlesWithoutAddonFetch()
+        _uiState.update { it.copy(isLoadingAddonSubtitles = false, nachosSubtitleStatus = null) }
+        tryAutoSelectPreferredSubtitleFromAvailableTracks()
+        return
+    }
+
     nachosSubtitleSession.fetchJob?.cancel()
     nachosSubtitleSession.fetchJob = scope.launch {
         _uiState.update {
@@ -199,6 +210,8 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles(auto: Boolean = true) {
                 isUserExplicitSubtitleSelection = false
                 subtitleAddonRestoredByPersistedPreference = false
             }
+            // A list asked for by hand on a Telegram video only lists: the person picks.
+            if (nachosTelegramVideo) return@launch
             tryAutoSelectPreferredSubtitleFromAvailableTracks()
             // Nachos: nothing in Hebrew that belongs to this file? Then a translation is made.
             maybeTranslateSubtitlesToHebrew(evidence)

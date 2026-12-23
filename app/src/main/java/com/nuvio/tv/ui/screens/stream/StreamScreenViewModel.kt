@@ -586,7 +586,14 @@ class StreamScreenViewModel @Inject constructor(
                 }
             }
 
-            if (!autoPlayHandledForSession && playerSettings.streamReuseLastLinkEnabled) {
+            // Nachos: only a title with a Hebrew-dubbed copy changes anything below. Without StreamGram
+            // this asks nothing.
+            val nachosHasDubbed = !downloadMode && com.nuvio.tv.nachos.NachosDub.available(
+                addonRepository, streamRepository,
+                addonRepository.getInstalledAddons().first().enabledAddons(), contentType, videoId
+            )
+            // A remembered link would skip the choice of version.
+            if (!autoPlayHandledForSession && playerSettings.streamReuseLastLinkEnabled && !nachosHasDubbed) {
                 val cached = streamLinkCacheDataStore.getValid(
                     contentKey = streamCacheKey,
                     maxAgeMs = playerSettings.streamReuseLastLinkCacheHours * 60L * 60L * 1000L
@@ -968,6 +975,7 @@ class StreamScreenViewModel @Inject constructor(
                 }
             }
 
+            if (nachosHasDubbed) updateUiStateIfChanged { it.copy(nachosHoldPlay = true) }
             val streamLoadInner = launch {
                 val catalogSources = streamRepository.getStreamsFromAllAddons(
                     type = contentType,
@@ -1116,7 +1124,10 @@ class StreamScreenViewModel @Inject constructor(
                 }
             }
 
-            streamLoadInner.invokeOnCompletion { collectionCompleted.complete(Unit) }
+            streamLoadInner.invokeOnCompletion {
+                updateUiStateIfChanged { state -> state.copy(nachosHoldPlay = false) }
+                collectionCompleted.complete(Unit)
+            }
 
             // Timeout semantics:
             // - 0 (instant): timeoutElapsed immediately, first addon response
