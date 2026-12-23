@@ -137,6 +137,14 @@ fun AboutSettingsContent(
                                     .focusable()
                             )
 
+                            // TheTVDB asks to be named wherever its information may be shown.
+                            if (com.nuvio.tv.NachosFeatures.TVDB) Text(
+                                text = stringResource(R.string.nachos_tvdb_credit),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NuvioTheme.colors.TextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+
                             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
 
                             if (AppFeaturePolicy.inAppUpdatesEnabled) {

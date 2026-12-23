@@ -609,6 +609,17 @@ class NachosAccountManager @Inject constructor(
         return client.cards(session, titles, language, onlyRating)
     }
 
+    /** What TheTVDB adds to an Israeli title, as JSON text; null when nobody is signed in. */
+    suspend fun tvdbTitle(title: String, language: String): String? {
+        val session = currentSession() ?: return null
+        return client.tvdbTitle(session, title, language)
+    }
+
+    suspend fun tvdbSearch(query: String): String? {
+        val session = currentSession() ?: return null
+        return client.tvdbSearch(session, query)
+    }
+
     /** Where this profile stands with its titles, and its taste, as JSON text. */
     suspend fun my(profileId: Int, language: String): String? {
         val session = currentSession() ?: return null

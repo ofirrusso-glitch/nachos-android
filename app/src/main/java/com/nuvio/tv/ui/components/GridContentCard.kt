@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.components
 
 import com.nuvio.tv.nachos.nachosPoster
+import com.nuvio.tv.nachos.nachosPosterCard
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -87,16 +88,19 @@ fun GridContentCard(
     val density = LocalDensity.current
     val globalLandscape = LocalLandscapePosterMode.current
     val effectivePosterShape = if (globalLandscape) PosterShape.LANDSCAPE else item.posterShape
+    // The design with its line under the poster needs a narrower card: asked here, so that no screen
+    // can forget it and have the line cut off.
+    val style = if (effectivePosterShape == PosterShape.POSTER) posterCardStyle.nachosPosterCard() else posterCardStyle
 
     // Derive card height from item's posterShape aspect ratio while keeping width from posterCardStyle.
     // This ensures grids and rows display landscape/square shapes correctly.
     val cardHeight = when (effectivePosterShape) {
         PosterShape.POSTER -> posterCardStyle.height
         PosterShape.LANDSCAPE -> {
-            val landscapeWidth = if (globalLandscape) posterCardStyle.height else posterCardStyle.width
+            val landscapeWidth = if (globalLandscape) posterCardStyle.height else style.width
             landscapeWidth / PosterShape.LANDSCAPE.aspectRatio()
         }
-        PosterShape.SQUARE -> posterCardStyle.width
+        PosterShape.SQUARE -> style.width
     }
 
     // Items that are already landscape (e.g. More Like This, Collections, Trailers)
@@ -104,7 +108,7 @@ fun GridContentCard(
     // fillMaxWidth only makes sense inside a grid where cells constrain width.
     val isNativelyLandscape = item.posterShape == PosterShape.LANDSCAPE
 
-    val landscapeCardWidth = if (globalLandscape && !isNativelyLandscape) posterCardStyle.height else posterCardStyle.width
+    val landscapeCardWidth = if (globalLandscape && !isNativelyLandscape) posterCardStyle.height else style.width
 
     val requestCardWidth = landscapeCardWidth
     val requestWidthPx = remember(density, requestCardWidth) { with(density) { requestCardWidth.roundToPx() }.coerceAtLeast(1) }
@@ -129,7 +133,7 @@ fun GridContentCard(
             modifier = Modifier
                 .then(
                     if (globalLandscape) Modifier.fillMaxWidth().aspectRatio(PosterShape.LANDSCAPE.aspectRatio())
-                    else Modifier.width(posterCardStyle.width).height(cardHeight)
+                    else Modifier.width(style.width).height(cardHeight)
                 )
                 .then(
                     if (focusRequester != null) Modifier.focusRequester(focusRequester)
@@ -370,7 +374,7 @@ fun GridContentCard(
                 style = MaterialTheme.typography.titleMedium,
                 color = NuvioTheme.colors.TextPrimary,
                 modifier = Modifier
-                    .then(if (globalLandscape) Modifier.fillMaxWidth() else Modifier.width(posterCardStyle.width))
+                    .then(if (globalLandscape) Modifier.fillMaxWidth() else Modifier.width(style.width))
                     .padding(top = NuvioTheme.spacing.sm, start = NuvioTheme.spacing.xxs, end = NuvioTheme.spacing.xxs)
             )
             item.releaseInfo?.takeIf { showReleaseInfo }?.let { info ->
@@ -380,7 +384,7 @@ fun GridContentCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = NuvioTheme.extendedColors.textSecondary,
                     modifier = Modifier
-                        .then(if (globalLandscape) Modifier.fillMaxWidth() else Modifier.width(posterCardStyle.width))
+                        .then(if (globalLandscape) Modifier.fillMaxWidth() else Modifier.width(style.width))
                         .padding(top = 2.dp, start = NuvioTheme.spacing.xxs, end = NuvioTheme.spacing.xxs)
                 )
             }

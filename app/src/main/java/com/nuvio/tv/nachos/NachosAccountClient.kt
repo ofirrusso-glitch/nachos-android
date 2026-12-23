@@ -209,6 +209,13 @@ class NachosAccountClient @Inject constructor() {
             put("titles", kotlinx.serialization.json.JsonArray(titles.map(::JsonPrimitive)))
         }, session.accessToken).toString()
 
+    /** TheTVDB, for Israeli titles: the server holds its key. */
+    suspend fun tvdbTitle(session: NachosSession, title: String, language: String): String =
+        post("/functions/v1/nachos", buildJsonObject { put("action", "tvdb_title"); put("title", title); put("language", language) }, session.accessToken).toString()
+
+    suspend fun tvdbSearch(session: NachosSession, query: String): String =
+        post("/functions/v1/nachos", buildJsonObject { put("action", "tvdb_search"); put("query", query) }, session.accessToken).toString()
+
     suspend fun my(session: NachosSession, profileId: Int, language: String): String =
         post("/functions/v1/nachos", buildJsonObject { put("action", "my"); put("profile", profileId); put("language", language) }, session.accessToken).toString()
 

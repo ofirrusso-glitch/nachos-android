@@ -240,7 +240,8 @@ class NachosSubtitles @Inject constructor(
                     addonName = SOURCE_NAME,
                     addonLogo = null,
                     headers = access.headers,
-                    label = TRANSLATED_LABEL,
+                    // The server may hand back a Hebrew subtitle that already existed instead.
+                    label = if (result.string("existing") == "true") result.string("release")?.take(120) else TRANSLATED_LABEL,
                     suitable = true
                 )
             }

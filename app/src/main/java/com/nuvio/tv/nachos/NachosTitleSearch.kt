@@ -58,7 +58,8 @@ class NachosServerSearch @Inject constructor(
     private val repository: ServerRepository,
     private val tmdbApi: TmdbApi,
     private val tmdb: TmdbService,
-    private val claims: NachosClaims
+    private val claims: NachosClaims,
+    private val tvdb: NachosTvdb
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val titles = ConcurrentHashMap<String, ServerTitle>()
@@ -129,7 +130,11 @@ class NachosServerSearch @Inject constructor(
         val hitsDone = MutableStateFlow(false)
         launch { library.value = connections.map { c -> async { everything(c) } }.awaitAll().flatten() }
         launch {
-            val answer = withTimeoutOrNull(TMDB_WAIT_MS) { tmdbHits(run.query) }.orEmpty()
+            // TheTVDB knows Israeli titles by names TMDB doesn't have.
+            val israeli = async { withTimeoutOrNull(TMDB_WAIT_MS) { tvdb.search(run.query) }.orEmpty() }
+            val fromTmdb = withTimeoutOrNull(TMDB_WAIT_MS) { tmdbHits(run.query) }.orEmpty()
+            hits.value = fromTmdb
+            val answer = NachosTvdb.join(fromTmdb, israeli.await())
             hits.value = answer
             // Titles the server knows only by IMDb: the first answers' IMDb ids tell which they are.
             val onlyImdb = library.filterNotNull().first().any { it.entry.ids.tmdb == null && it.entry.ids.imdb != null }

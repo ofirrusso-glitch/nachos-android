@@ -214,6 +214,8 @@ internal fun PlayerRuntimeController.maybeTranslateSubtitlesToHebrew(evidence: N
     if (nachosHasOwnHebrew() || nachosHasFittingHebrew()) return
     if (nachosSpeaksHebrew()) return
     if (nachosShowServerDrawnHebrew()) return
+    // The person chose a subtitle, or none: nothing is made behind their back.
+    if (isUserExplicitSubtitleSelection || subtitleDisabledByPersistedPreference) return
     val nachos = nachosSubtitles() ?: return
     // The backend knows better: the owner turned this title's translation off, say.
     if (nachos.translationWanted == false) return

@@ -72,6 +72,7 @@ import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.nachos.nachosPoster
+import com.nuvio.tv.nachos.nachosPosterCard
 import com.nuvio.tv.ui.theme.NuvioTheme
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -121,8 +122,11 @@ fun ContentCard(
     val cardDepthStyle = LocalCardDepthStyle.current
     val globalLandscape = LocalLandscapePosterMode.current
     val effectivePosterShape = if (globalLandscape) PosterShape.LANDSCAPE else item.posterShape
+    // The design with its line under the poster needs a narrower card: asked here, so that no screen
+    // can forget it and have the line cut off.
+    val style = if (effectivePosterShape == PosterShape.POSTER) posterCardStyle.nachosPosterCard() else posterCardStyle
     val baseCardWidth = when (effectivePosterShape) {
-        PosterShape.POSTER -> posterCardStyle.width
+        PosterShape.POSTER -> style.width
         PosterShape.LANDSCAPE -> posterCardStyle.height
         PosterShape.SQUARE -> 170.dp
     }

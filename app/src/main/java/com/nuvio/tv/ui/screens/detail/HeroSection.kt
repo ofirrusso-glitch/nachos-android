@@ -463,6 +463,7 @@ fun HeroContentSection(
                                 .padding(bottom = NuvioTheme.spacing.md)
                         )
                     }
+                    com.nuvio.tv.nachos.NachosTvdbCredit(meta.id)
                 }
             }
         }

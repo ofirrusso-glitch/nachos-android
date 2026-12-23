@@ -1899,6 +1899,13 @@ class MetaDetailsViewModel @Inject constructor(
             )
         }
 
+        // Nachos: what TMDB lacks in Hebrew about an Israeli title comes from TheTVDB.
+        if (enrichment != null && settings.useBasicInfo && (enrichment.language == "he" || enrichment.countries?.contains("IL") == true)) {
+            runCatching {
+                dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.nachos.NachosTvdbEntryPoint::class.java).nachosTvdb()
+            }.getOrNull()?.let { updated = it.fill(updated, tmdbId, isSeries, settings.language) }
+        }
+
         if (enrichment?.collectionId != null) {
             loadCollectionAsync(enrichment.collectionId, enrichment.collectionName, settings)
         }

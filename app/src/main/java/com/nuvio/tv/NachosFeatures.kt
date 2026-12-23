@@ -74,6 +74,9 @@ object NachosFeatures {
     /** Downloading movies and episodes. Off on TV: downloads are for phones and tablets only. */
     const val DOWNLOADS = false
 
+    /** TheTVDB for Israeli titles: built, and switched off until the owner wants it (the server has its own switch). */
+    const val TVDB = false
+
     /** Live TV: OK while watching opens the channel list (off: OK shows the bar; Left/Right open the list). */
     const val LIVE_OK_CHANNEL_LIST = false
 
