@@ -44,7 +44,8 @@ class NachosHomeCatalog @Inject constructor(
     private val matcher: com.nuvio.tv.data.mediaserver.ServerMatcher,
     private val profiles: com.nuvio.tv.core.profile.ProfileManager,
     private val serverRepository: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerRepository>,
-    private val serverCatalog: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerCatalog>
+    private val serverCatalog: dagger.Lazy<com.nuvio.tv.data.mediaserver.ServerCatalog>,
+    private val titleCards: dagger.Lazy<NachosTitleCards>
 ) {
     private val store = NachosRowStore(java.io.File(context.filesDir, "nachos_rows"))
     private val extrasGate = kotlinx.coroutines.sync.Semaphore(8)
@@ -104,13 +105,20 @@ class NachosHomeCatalog @Inject constructor(
 
     /**
      * What TMDB's list didn't have: an English description where there's no Hebrew one (the top of Home
-     * always has text), and the IMDb id. One small request per title, once; the row is on screen meanwhile,
-     * and its cards keep the names they were shown with.
+     * always has text), the title's logo and the IMDb id. All of a row in one request to the Nachos server;
+     * the row is on screen meanwhile, and its cards keep the names they were shown with.
      */
     private suspend fun completed(items: List<MetaPreview>): List<MetaPreview> = kotlinx.coroutines.coroutineScope {
+        fun number(item: MetaPreview) = item.id.removePrefix("tmdb:").toIntOrNull() ?: item.imdbId?.let { NachosIds.title(item.rawType, it)?.substringAfterLast(':')?.toIntOrNull() }
+        fun full(item: MetaPreview) = item.imdbId != null && !item.description.isNullOrBlank()
+        fun title(item: MetaPreview) = (if (item.rawType == "series") "series" else "movie") + ":tmdb:" + number(item)
+        val cards = titleCards.get().of(items.filter { !full(it) && number(it) != null }.map(::title), nachosAppLanguage())
         items.map { item ->
-            val number = item.id.removePrefix("tmdb:").toIntOrNull() ?: item.imdbId?.let { NachosIds.title(item.rawType, it)?.substringAfterLast(':')?.toIntOrNull() }
-            if (number == null || item.imdbId != null && !item.description.isNullOrBlank()) return@map async { item }
+            val number = number(item)
+            if (number == null || full(item)) return@map async { item }
+            cards[title(item)]?.let { card ->
+                return@map async { item.copy(imdbId = item.imdbId ?: card.imdbId, description = item.description?.takeIf { it.isNotBlank() } ?: card.description, logo = item.logo ?: card.logo) }
+            }
             async {
                 val kind = if (item.rawType == "series") "tv" else "movie"
                 val key = "$kind:$number"
@@ -283,7 +291,7 @@ class NachosHomeCatalog @Inject constructor(
         val language = nachosAppLanguage()
         val now = System.currentTimeMillis()
         if (row.recent) return recentRow(row, catalogName, skip)?.let { NachosRowContent(it.items, it.hasMore, now) }
-        row.picked?.let { picked -> return NachosRowContent(if (skip > 0) emptyList() else nachosPickedTitles(picked, language), false, now) }
+        row.picked?.let { picked -> return NachosRowContent(if (skip > 0) emptyList() else pickedTitles(picked, language), false, now) }
         if (row.id == BECAUSE) {
             val found = if (skip > 0) null else recommendations.becauseYouWatched(language)
             return NachosRowContent(found?.second.orEmpty(), false, now, found?.first?.let { nachosLocalized(context).getString(R.string.nachos_row_because, it) })
@@ -321,6 +329,12 @@ class NachosHomeCatalog @Inject constructor(
             // A page that didn't come: shown as it is, but asked for again next time.
             NachosRowContent(items.distinctBy { it.id }, hasMore, if (pages.any { it == null }) 0L else now)
         }
+    }
+
+    private suspend fun pickedTitles(picked: List<Pair<Boolean, Int>>, language: String): List<MetaPreview> {
+        val wanted = picked.map { (series, id) -> "${if (series) "series" else "movie"}:tmdb:$id" }
+        val cards = titleCards.get().of(wanted, language)
+        return wanted.mapNotNull(cards::get)
     }
 
     /** Newest on the media server(s): each library's own newest-first list, taken in turns. */

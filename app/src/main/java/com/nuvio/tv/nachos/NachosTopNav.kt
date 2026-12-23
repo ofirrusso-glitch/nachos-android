@@ -115,16 +115,21 @@ fun NachosTopNavScaffold(
         onExitApp()
     }
 
-    Box(Modifier.fillMaxSize()) {
+    // Home's and My Nachos' pictures run up behind the bar (it floats on its own soft shade); the other
+    // pages start below it, on one background that is painted here for the whole screen.
+    val live = currentRoute == com.nuvio.tv.ui.navigation.Screen.LiveTv.route
+    val ownTop = currentRoute == com.nuvio.tv.ui.navigation.Screen.Home.route || currentRoute == com.nuvio.tv.ui.navigation.Screen.Library.route ||
+        live && com.nuvio.tv.livetv.ui.ModernLook.on
+    val pageTop = if (showBar && !ownTop) NachosTopBarSpace else 0.dp
+
+    Box(Modifier.fillMaxSize().then(if (pageTop > 0.dp) Modifier.nachosPage() else Modifier)) {
         Box(
             Modifier
                 .fillMaxSize()
-                // Home's picture runs up behind the bar (it floats on its own soft shade); the other
-                // pages start below it.
-                .padding(top = if (showBar && currentRoute != com.nuvio.tv.ui.navigation.Screen.Home.route &&
-                    !(currentRoute == com.nuvio.tv.ui.navigation.Screen.LiveTv.route && com.nuvio.tv.livetv.ui.ModernLook.on)) NachosTopBarSpace else 0.dp)
+                .padding(top = pageTop)
         ) {
             CompositionLocalProvider(
+                LocalNachosPageTop provides pageTop,
                 LocalSidebarExpanded provides barHasFocus,
                 LocalContentFocusRequester provides contentFocus,
                 LocalOpenSidebar provides { focusBarRequest++ }
@@ -140,9 +145,9 @@ fun NachosTopNavScaffold(
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             Box(Modifier.fillMaxWidth().height(NachosTopBarSpace)) {
-                // A soft dark fade behind the bar, so it reads over bright artwork.
-                // (Not on Live TV: its own background runs behind the bar in one colour.)
-                if (!(currentRoute == com.nuvio.tv.ui.navigation.Screen.LiveTv.route && com.nuvio.tv.livetv.ui.ModernLook.on)) {
+                // A soft dark fade behind the bar, so it reads over bright artwork. Only where there is
+                // artwork: over the plain page it ended in a line that cut the page in two.
+                if (pageTop == 0.dp && !live) {
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))))
                 }
                 Row(

@@ -174,8 +174,9 @@ object SeekThumbs {
         val app = context.applicationContext
         val settings = SeekThumbSettings.load(app)
         // Nachos: Jellyfin's ready-made trickplay pictures, when the server has them.
-        if (source is Source.Remote) JellyfinTrickplay.prepare(owner, source.url) { _version.value++ }
-        else JellyfinTrickplay.clear(owner)
+        // (Also for a video the server converts while it plays: that one comes as a stream of pieces.)
+        val address = when (source) { is Source.Remote -> source.url; is Source.Hls -> source.url; else -> null }
+        if (address != null) JellyfinTrickplay.prepare(owner, address) { _version.value++ } else JellyfinTrickplay.clear(owner)
         synchronized(sessions) {
             if (JellyfinTrickplay.ready(owner)) {
                 // The server's pictures are used: nothing needs to be made on this TV.
@@ -183,6 +184,8 @@ object SeekThumbs {
                 setMessage(owner, null)
                 return
             }
+            // Still asking the server: nothing is read from the video for nothing meanwhile.
+            if (JellyfinTrickplay.asking(owner)) return
             if (!settings.enabled || durationMs < 30_000L) {
                 sessions.remove(owner)?.stop()
                 setMessage(owner, null)

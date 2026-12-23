@@ -1,5 +1,6 @@
 package com.nuvio.tv.livetv.ui
 
+import com.nuvio.tv.nachos.nachosPage
 import com.nuvio.tv.remote.RemoteAction
 import com.nuvio.tv.remote.RemoteScreen
 import com.nuvio.tv.remote.host.RemoteActionHost
@@ -234,7 +235,7 @@ fun LiveTvGuideScreen(
         startupChecked = true
     }
     if (!settingsLoaded || !startupChecked || (!menuLoaded && !startFullscreen)) {
-        Box(Modifier.fillMaxSize().background(NuvioTheme.colors.Background))
+        Box(Modifier.fillMaxSize().nachosPage())
         return
     }
     // Modern Interface: the guide reads its grays through NuvioTheme.colors, so one wrapper restyles it.
@@ -2217,6 +2218,7 @@ private fun LiveTvGuideScreenBody(
         if (!fullscreen && pb != null && rb != null && pb.width > 1f) {
             val bg = NuvioTheme.colors.Background
             val backdropResolved = resolveBackdrop(settings.guideBackdrop)
+            val page = com.nuvio.tv.nachos.rememberNachosPagePaint()
             val accent = NuvioTheme.colors.Secondary
             val glowTop = NuvioTheme.colors.BackgroundElevated
             val showGlow = !ModernLook.on && !com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK && (settings.showProgramDetails || settings.showPreview)
@@ -2235,7 +2237,7 @@ private fun LiveTvGuideScreenBody(
                 ) {
                     // Exactly what's behind the window: the guide's freeform backdrop.
                     translate(-left, -top) {
-                        drawGuideBackdrop(backdropResolved, rootW, rb.height)
+                        drawGuideBackdrop(backdropResolved, rootW, rb.height, page)
                         if (showGlow) drawThemeGlow(accent, glowTop, rootW, glowH, backdropResolved)
                         // The preview sits on the header's glass panel; paint that too.
                         val gb = headerGlassBounds.takeUnless { com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK }

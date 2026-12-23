@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import android.widget.Toast
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
@@ -67,7 +66,6 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.nuvio.tv.LocaleCache
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.AppIconOption
 import com.nuvio.tv.domain.model.AppTheme
@@ -78,7 +76,6 @@ import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.ThemeColors
 import com.nuvio.tv.ui.theme.accentBrush
 import com.nuvio.tv.ui.theme.getFontFamily
-import kotlinx.coroutines.delay
 import java.util.Locale
 
 @Composable
@@ -99,8 +96,10 @@ fun ThemeSettingsScreen(
 @Composable
 fun ThemeSettingsContent(
     viewModel: ThemeSettingsViewModel = hiltViewModel(),
-    initialFocusRequester: FocusRequester? = null
+    initialFocusRequester: FocusRequester? = null,
+    shared: NachosSettingsViewModel = hiltViewModel()
 ) {
+    val sharedValues by shared.values.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val appIconState by viewModel.appIconState.collectAsStateWithLifecycle()
     var showFontDialog by remember { mutableStateOf(false) }
@@ -109,16 +108,12 @@ fun ThemeSettingsContent(
     var showCustomThemeDialog by remember(uiState.customThemeGradientEnabled) { mutableStateOf(false) }
     var restoreCustomThemeFocus by remember { mutableStateOf(false) }
     var appIconConfirmation by remember { mutableStateOf<AppIconOption?>(null) }
-    var pendingLanguageRestart by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val strLanguageSystem = stringResource(R.string.appearance_language_system)
     val supportedLocales = remember(strLanguageSystem) {
-        val tags = listOf(
-            "en", "ru", "ar", "bg", "bs", "da", "de", "el", "es", "es-419", "hu", "fr", "in", "it",
-            "no", "pl", "pt-PT", "pt-BR", "tr", "uk", "cs", "sk", "sl", "sq", "sr-Latn", "sv", "ta", "ro", "ja",
-            "nl", "vi", "hi", "lt", "he", "zh-CN", "zh-TW", "bn", "hr"
-        )
+        // Nachos speaks Hebrew and English, on every device.
+        val tags = listOf("he", "en")
         listOf(null to strLanguageSystem) + tags.map { tag ->
             val locale = Locale.forLanguageTag(tag)
             tag to locale.getDisplayName(locale).replaceFirstChar { it.uppercase() }
@@ -131,17 +126,6 @@ fun ThemeSettingsContent(
         )
     }
     val currentLocaleName = supportedLocales.firstOrNull { it.first == selectedTag }?.second ?: stringResource(R.string.appearance_language_system)
-    val strRestartHint = stringResource(R.string.appearance_language_restart_hint)
-
-    LaunchedEffect(pendingLanguageRestart, showLanguageDialog) {
-        if (pendingLanguageRestart && !showLanguageDialog) {
-            // Let the dialog window detach before recreating the Activity to avoid focus/window ANRs.
-            delay(150)
-            context.findActivity()?.recreate()
-                ?: Toast.makeText(context, strRestartHint, Toast.LENGTH_LONG).show()
-            pendingLanguageRestart = false
-        }
-    }
 
     val styleFocusRequesters = remember { SettingsUiStyle.entries.associateWith { FocusRequester() } }
     val firstThemeFocusRequester = remember { FocusRequester() }
@@ -273,6 +257,7 @@ fun ThemeSettingsContent(
                     value = currentLocaleName,
                     onClick = { showLanguageDialog = true }
                 )
+                NachosPosterSizeRow(sharedValues) { shared.set("look.posterSize", it) }
             }
         }
         SettingsVerticalScrollIndicators(state = themeScrollState)
@@ -316,14 +301,11 @@ fun ThemeSettingsContent(
             selectedValue = selectedTag,
             onOptionSelected = { tag ->
                 val previousTag = selectedTag
-                val newTag = tag ?: ""
-                context.getSharedPreferences("app_locale", android.content.Context.MODE_PRIVATE)
-                    .edit().putString("locale_tag", newTag).apply()
-                LocaleCache.localeTag = newTag
                 selectedTag = tag
                 showLanguageDialog = false
                 if (previousTag != tag) {
-                    pendingLanguageRestart = true
+                    // The dialog's window goes away first; then the screens are built again in the language.
+                    shared.set("app.language", tag ?: "system", afterMs = 150)
                 }
             },
             onDismiss = { showLanguageDialog = false },

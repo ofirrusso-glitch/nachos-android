@@ -60,7 +60,8 @@ class NachosHistorySync @Inject constructor(
     private val tmdb: TmdbService,
     private val servers: dagger.Lazy<ServerCatalog>,
     private val details: TmdbMetadataService,
-    private val saved: NachosSavedSync
+    private val saved: NachosSavedSync,
+    private val settings: dagger.Lazy<NachosSettings>
 ) {
     private class State(
         var user: String = "",
@@ -94,7 +95,7 @@ class NachosHistorySync @Inject constructor(
         loop = scope.launch {
             launch {
                 // Something was watched, marked or removed on this TV, or the profile changed.
-                merge(progress.allRawProgress, watched.allItems, library.libraryItems, profiles.activeProfileId).drop(1).collect { wake.trySend(Unit) }
+                merge(progress.allRawProgress, watched.allItems, library.libraryItems, profiles.activeProfileId, settings.get().changes).drop(1).collect { wake.trySend(Unit) }
             }
             while (isActive) {
                 withTimeoutOrNull(EVERY_MS) { wake.receive() }
@@ -148,6 +149,8 @@ class NachosHistorySync @Inject constructor(
     private suspend fun sync(profileId: Int) {
         val user = account.signedInUserId() ?: return
         exchange(profileId, user)
+        // An older backend keeps no settings yet; nothing else waits for them.
+        try { settings.get().sync(profileId, user) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Settings not synced: ${e.javaClass.simpleName}") }
         val unknown = unknown(profileId)
         for (part in unknown.chunked(LOOK_UP_AT_ONCE)) {
             if (profiles.activeProfileId.value != profileId) return
@@ -155,6 +158,18 @@ class NachosHistorySync @Inject constructor(
             if (found.any { it != null }) exchange(profileId, user)
         }
         fillNames(profileId)
+    }
+
+    /** Sends what this TV knows and fetches what is new, right now: before the backend is asked something about the profile. */
+    suspend fun now(profileId: Int) {
+        val user = account.signedInUserId() ?: return
+        try {
+            withTimeoutOrNull(LOOK_UP_MS) { exchange(profileId, user) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "History not synced: ${e.javaClass.simpleName}")
+        }
     }
 
     /** This TV's titles whose shared name isn't known, the last watched first. */

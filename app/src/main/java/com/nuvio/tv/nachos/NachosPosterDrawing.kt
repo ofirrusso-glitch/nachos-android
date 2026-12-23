@@ -92,8 +92,20 @@ fun PosterCardStyle.nachosPosterCard(): PosterCardStyle {
 }
 
 /** What is drawn on one poster. */
-data class NachosPosterLook(val style: NachosPosterStyle, val words: NachosPosterStyle.Words, val hebrew: Boolean) {
-    val key: String get() = "|np1:${style.look}:$hebrew:${words.tag}:${words.genre}:${words.rating}"
+data class NachosPosterLook(
+    val style: NachosPosterStyle, val words: NachosPosterStyle.Words, val hebrew: Boolean,
+    /** A list's title that isn't on the server: darker, and the tab says so. */
+    val away: Boolean = false
+) {
+    val key: String get() = "|np1:${style.look}:$hebrew:$away:${words.tag}:${words.genre}:${words.rating}"
+
+    companion object {
+        /** Without the dashboard's design a poster is left alone, but a title that isn't here still says so. */
+        fun awayOnly(style: NachosPosterStyle, hebrew: Boolean) =
+            NachosPosterLook(style.copy(under = false, color = NachosPosterStyle.Tone.DARK), NachosPosterStyle.Words(away(hebrew), "", ""), hebrew, away = true)
+
+        fun away(hebrew: Boolean) = if (hebrew) "לא בשרת" else "Not on the server"
+    }
 }
 
 /** The design for [item]'s poster on a card, or null when [address] isn't its poster or the design is off. */
@@ -101,26 +113,38 @@ data class NachosPosterLook(val style: NachosPosterStyle, val words: NachosPoste
 fun rememberNachosPoster(item: MetaPreview?, address: String?, numbered: Boolean = false): NachosPosterLook? {
     val style = NachosPosters.style
     if (item == null || address.isNullOrBlank() || address != item.poster || item.posterShape != PosterShape.POSTER) return null
-    if (style.mode != NachosPosterStyle.Mode.DESIGN || address == com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL) return null
+    if (address == com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL) return null
+    if (style.mode != NachosPosterStyle.Mode.DESIGN) return if (item.onServer == false) NachosPosterLook.awayOnly(style, nachosAppLanguage() == "he") else null
     val type = item.apiType
     if (type != "movie" && type != "series") return null
     val hebrew = nachosAppLanguage() == "he"
     val place = NachosPosters.place(type, item.id, item.imdbId)
-    return remember(style, item.imdbRating, item.voteCount, item.genres, item.released, place, numbered, hebrew) { nachosPosterLook(item, address, numbered) }
+    val facts = NachosFacts.of(titleOf(item), complete = item.genres.isEmpty() || item.released == null)
+    return remember(style, item.imdbRating, item.voteCount, item.genres, item.released, place, numbered, hebrew, facts, item.onServer) { nachosPosterLook(item, address, numbered) }
 }
+
+private fun titleOf(item: MetaPreview): String? = NachosIds.title(item.apiType, item.id) ?: item.imdbId?.let { NachosIds.title(item.apiType, it) }
 
 /** The same for a picture that is loaded before its card is drawn, so the card finds it ready. */
 fun nachosPosterLook(item: MetaPreview?, address: String?, numbered: Boolean): NachosPosterLook? {
     val style = NachosPosters.style
     if (item == null || address.isNullOrBlank() || address != item.poster || item.posterShape != PosterShape.POSTER) return null
-    if (style.mode != NachosPosterStyle.Mode.DESIGN || address == com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL) return null
+    if (address == com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL) return null
+    if (style.mode != NachosPosterStyle.Mode.DESIGN) return if (item.onServer == false) NachosPosterLook.awayOnly(style, nachosAppLanguage() == "he") else null
     val type = item.apiType
     if (type != "movie" && type != "series") return null
     val hebrew = nachosAppLanguage() == "he"
+    val known = NachosFacts.of(titleOf(item), complete = item.genres.isEmpty() || item.released == null)
+    val fact = (known as? NachosFacts.Known.Yes)?.fact
+    // The title's own facts first, the same in every row; what this row happens to know fills in.
     val words = style.words(
-        item.imdbRating?.toDouble(), item.voteCount, NachosGenres.first(item.genres, hebrew), item.released,
-        NachosPosters.place(type, item.id, item.imdbId), numbered, hebrew
+        score = if (known == NachosFacts.Known.Nobody) item.imdbRating?.toDouble() else fact?.rating,
+        votes = fact?.votes ?: item.voteCount,
+        genre = fact?.genres?.firstOrNull()?.let { NachosGenres.name(it, hebrew) } ?: NachosGenres.first(item.genres, hebrew),
+        released = fact?.released ?: item.released,
+        place = NachosPosters.place(type, item.id, item.imdbId), numbered = numbered, hebrew = hebrew, combined = fact != null
     )
+    if (item.onServer == false) return NachosPosterLook(style, words.copy(tag = NachosPosterLook.away(hebrew)), hebrew, away = true)
     return NachosPosterLook(style, words, hebrew)
 }
 
@@ -151,6 +175,8 @@ class NachosPosterDrawing(private val look: NachosPosterLook) : Transformation()
         canvas.drawBitmap(poster, cropped(poster, area.width() / area.height()), area, smooth)
         if (style.under) shade(canvas, fade, picture * 0.96f, picture, width, height.toFloat(), 1f)
         else if (look.words.genre.isNotEmpty() || look.words.rating.isNotEmpty()) shade(canvas, fade, height * 0.76f, height * 0.97f, width, height.toFloat(), style.strength / 100f)
+
+        if (look.away) canvas.drawRect(area, Paint().apply { color = AWAY })
 
         val text = height * 0.054f
         val middle = if (style.under) (picture + height) / 2f - height * 0.004f else height * 0.895f
@@ -230,7 +256,7 @@ class NachosPosterDrawing(private val look: NachosPosterLook) : Transformation()
             else -> height * 0.03f
         }
         val shape = Path().apply { addRoundRect(RectF(left, -corner * 2, left + wide, high), floatArrayOf(0f, 0f, 0f, 0f, corner, corner, corner, corner), Path.Direction.CW) }
-        canvas.drawPath(shape, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = opaque(rgb) })
+        canvas.drawPath(shape, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (look.away) AWAY_TAB else opaque(rgb) })
         canvas.drawText(look.words.tag, left + side, high * 0.49f - (paint.ascent() + paint.descent()) / 2f, paint)
     }
 
@@ -246,6 +272,8 @@ class NachosPosterDrawing(private val look: NachosPosterLook) : Transformation()
     private companion object {
         const val STAR = 0.80f
         const val DOT = 0.72f
+        const val AWAY = 0x8C060A14.toInt()
+        const val AWAY_TAB = 0xF01B2233.toInt()
         val BOLD: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
         val SEMIBOLD: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }

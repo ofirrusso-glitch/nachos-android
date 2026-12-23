@@ -95,7 +95,7 @@ internal fun PlayerRuntimeController.preparePlaybackBeforeStart(
             )
         }
         contentId?.takeIf { it.isNotBlank() }?.let { id ->
-            trackPreferenceDataStore.loadPlaybackSpeed(id)?.let { speed ->
+            (trackPreferenceDataStore.loadPlaybackSpeed(id) ?: com.nuvio.tv.nachos.NachosPlay.values.value.speed.takeIf { it != 1f })?.let { speed ->
                 _uiState.update { it.copy(playbackSpeed = speed) }
             }
         }

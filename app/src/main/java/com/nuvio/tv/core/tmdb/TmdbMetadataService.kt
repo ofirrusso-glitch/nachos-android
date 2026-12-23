@@ -518,49 +518,19 @@ class TmdbMetadataService(
         tmdbType: String,
         preferredLanguage: String
     ): List<MetaTrailer> {
-        val localizedResults = when (tmdbType) {
-            "tv" -> runCatching {
-                tmdbApi.getTvVideos(tmdbId, TMDB_API_KEY, preferredLanguage).body()?.results.orEmpty()
-            }.getOrElse {
-                Log.w(TAG, "Failed to fetch localized TV trailers for $tmdbId: ${it.message}")
-                emptyList()
-            }
+        val own = preferredLanguage.substringBefore('-').lowercase(Locale.US)
+        suspend fun ask(language: String, also: String?): List<TmdbVideoResult> = runCatching {
+            if (tmdbType == "tv") tmdbApi.getTvVideos(tmdbId, TMDB_API_KEY, language, also) else tmdbApi.getMovieVideos(tmdbId, TMDB_API_KEY, language, also)
+        }.onFailure {
+            if (it is CancellationException) throw it
+            Log.w(TAG, "Failed to fetch $tmdbType videos for $tmdbId: ${it.message}")
+        }.getOrNull()?.body()?.results.orEmpty()
 
-            else -> runCatching {
-                tmdbApi.getMovieVideos(tmdbId, TMDB_API_KEY, preferredLanguage).body()?.results.orEmpty()
-            }.getOrElse {
-                Log.w(TAG, "Failed to fetch localized movie trailers for $tmdbId: ${it.message}")
-                emptyList()
-            }
-        }
+        // One request for all languages; a second only when it brought nothing in English.
+        val asked = ask(preferredLanguage, listOf(own, "en", "null").distinct().joinToString(","))
+        val mergedResults = if (own == "en" || asked.any { it.iso6391 == "en" }) asked else asked + ask(TMDB_TRAILER_FALLBACK_LANGUAGE, null)
 
-        val mergedResults = if (
-            localizedResults.isNotEmpty() ||
-            preferredLanguage.equals(TMDB_TRAILER_FALLBACK_LANGUAGE, ignoreCase = true)
-        ) {
-            localizedResults
-        } else {
-            val fallbackResults = when (tmdbType) {
-                "tv" -> runCatching {
-                    tmdbApi.getTvVideos(tmdbId, TMDB_API_KEY, TMDB_TRAILER_FALLBACK_LANGUAGE)
-                        .body()?.results.orEmpty()
-                }.getOrElse {
-                    Log.w(TAG, "Failed to fetch fallback TV trailers for $tmdbId: ${it.message}")
-                    emptyList()
-                }
-
-                else -> runCatching {
-                    tmdbApi.getMovieVideos(tmdbId, TMDB_API_KEY, TMDB_TRAILER_FALLBACK_LANGUAGE)
-                        .body()?.results.orEmpty()
-                }.getOrElse {
-                    Log.w(TAG, "Failed to fetch fallback movie trailers for $tmdbId: ${it.message}")
-                    emptyList()
-                }
-            }
-            localizedResults + fallbackResults
-        }
-
-        return rankTmdbTrailers(mergedResults)
+        return rankTmdbTrailers(mergedResults, own)
             .mapNotNull { video ->
                 val ytId = video.key?.trim()?.takeIf { YOUTUBE_VIDEO_ID_REGEX.matches(it) } ?: return@mapNotNull null
                 MetaTrailer(
@@ -574,15 +544,7 @@ class TmdbMetadataService(
             .distinctBy { it.ytId }
     }
 
-    private fun rankTmdbTrailers(results: List<TmdbVideoResult>): List<TmdbVideoResult> {
-        fun typePriority(type: String?): Int = when (type?.trim()?.lowercase(Locale.US)) {
-            "trailer" -> 0
-            "teaser" -> 1
-            "clip" -> 2
-            "featurette" -> 3
-            else -> 4
-        }
-
+    private fun rankTmdbTrailers(results: List<TmdbVideoResult>, language: String): List<TmdbVideoResult> {
         return results
             .asSequence()
             .filter { video ->
@@ -590,7 +552,8 @@ class TmdbMetadataService(
                     !video.key.isNullOrBlank()
             }
             .sortedWith(
-                compareBy<TmdbVideoResult> { typePriority(it.type) }
+                compareBy<TmdbVideoResult> { com.nuvio.tv.nachos.NachosVideoRules.place(it.type) }
+                    .thenBy { if (it.iso6391 == language) 0 else 1 }
                     .thenByDescending { it.official == true }
                     .thenByDescending { it.publishedAt.orEmpty() }
             )

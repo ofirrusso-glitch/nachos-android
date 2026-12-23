@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
@@ -183,6 +184,7 @@ private fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec
     SettingsCategory.LAYOUT -> SettingsSectionSpec(category, stringResource(R.string.settings_layout), Icons.Default.GridView, destination = SettingsSectionDestination.Inline)
     SettingsCategory.CONTENT_DISCOVERY -> SettingsSectionSpec(category, stringResource(R.string.settings_content_discovery), Icons.Default.Explore, destination = SettingsSectionDestination.Inline)
     SettingsCategory.PLAYBACK -> SettingsSectionSpec(category, stringResource(R.string.settings_playback), Icons.Rounded.PlayArrow, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.SUBTITLES -> SettingsSectionSpec(category, stringResource(R.string.nachos_set_subtitles), Icons.Default.Subtitles, destination = SettingsSectionDestination.Inline)
     SettingsCategory.INTEGRATION -> SettingsSectionSpec(category, stringResource(R.string.settings_integration), Icons.Default.Link, destination = SettingsSectionDestination.Inline)
     SettingsCategory.TRACKING -> SettingsSectionSpec(category, stringResource(R.string.settings_tracking_title), Icons.Default.Sync, destination = SettingsSectionDestination.Inline)
     SettingsCategory.VPN -> SettingsSectionSpec(category, stringResource(com.nuvio.vpn.android.R.string.vpn_profiles_title), Icons.Default.Shield, destination = SettingsSectionDestination.Inline)
@@ -286,6 +288,7 @@ fun SettingsScreen(
             SettingsCategory.CALENDAR to FocusRequester(),
             SettingsCategory.REMOTE_BUTTONS to FocusRequester(),
             SettingsCategory.PLAYBACK to FocusRequester(),
+            SettingsCategory.SUBTITLES to FocusRequester(),
             SettingsCategory.ADVANCED to FocusRequester(),
             SettingsCategory.ABOUT to FocusRequester(),
             SettingsCategory.ACCOUNT to FocusRequester()
@@ -1081,7 +1084,14 @@ private fun SettingsDetailPane(
             },
             essentialMode = isEssentialMode
         )
-        SettingsCategory.PLAYBACK -> if (isEssentialMode) {
+        SettingsCategory.SUBTITLES -> NachosSubtitlesPage(
+            initialFocusRequester = if (allowDetailAutofocus) contentFocusRequesters[SettingsCategory.SUBTITLES] else null
+        )
+        SettingsCategory.PLAYBACK -> if (!com.nuvio.tv.NachosFeatures.TECHNICAL_SETTINGS) {
+            NachosPlaybackPage(
+                initialFocusRequester = if (allowDetailAutofocus) contentFocusRequesters[SettingsCategory.PLAYBACK] else null
+            )
+        } else if (isEssentialMode) {
             EssentialPlaybackSettingsContent(
                 initialFocusRequester = if (allowDetailAutofocus) {
                     contentFocusRequesters[SettingsCategory.PLAYBACK]

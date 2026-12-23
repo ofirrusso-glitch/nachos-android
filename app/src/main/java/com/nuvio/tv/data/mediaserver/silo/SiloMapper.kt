@@ -221,7 +221,7 @@ internal fun CatalogItemWire.externalIds(): TrackingExternalIds {
         tmdb = tmdbId?.let { LEADING_DIGITS.find(it)?.value?.toLongOrNull() },
         tvdb = tvdbId?.let { LEADING_DIGITS.find(it)?.value }
     )
-    return fromDetail.mergeMissing(contentIdExternalIds(contentId))
+    return com.nuvio.tv.nachos.NachosWrongIds.corrected(siloKind(type), fromDetail.mergeMissing(contentIdExternalIds(contentId)), year)
 }
 
 /** Silo names items after the id they were first matched with, e.g. movie-tmdb-603 or series-tvdb-121361. */

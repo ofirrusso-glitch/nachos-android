@@ -8,36 +8,25 @@ import org.junit.Test
 class SettingsCatalogTest {
 
     @Test
-    fun `primary profile in advanced debug build sees every category in group order`() {
+    fun `the pages come in the order every Nachos app has`() {
         val categories = visibleSettingsCategories(
             isPrimaryProfile = true,
             isEssentialMode = false,
-            isDebugBuild = true
+            isDebugBuild = false,
+            canManageSources = false
         )
 
         assertEquals(
             listOf(
                 SettingsCategory.SEARCH,
                 SettingsCategory.ACCOUNT,
-                SettingsCategory.SHARING,
                 SettingsCategory.APPEARANCE,
-                SettingsCategory.LAYOUT,
-                SettingsCategory.SIDE_MENU,
-                SettingsCategory.CONTENT_DISCOVERY,
                 SettingsCategory.PLAYBACK,
-                SettingsCategory.REMOTE_BUTTONS,
+                SettingsCategory.SUBTITLES,
                 SettingsCategory.LIVE_TV,
-                SettingsCategory.ON_DEMAND,
-                SettingsCategory.SPORTS,
-                SettingsCategory.MUSIC,
-                SettingsCategory.NUTUBE,
-                SettingsCategory.CALENDAR,
-                SettingsCategory.VPN,
-                SettingsCategory.INTEGRATION,
-                SettingsCategory.TRACKING,
-                SettingsCategory.ADVANCED,
-                SettingsCategory.ABOUT,
-                SettingsCategory.DEBUG
+                SettingsCategory.LAYOUT,
+                SettingsCategory.REMOTE_BUTTONS,
+                SettingsCategory.ABOUT
             ),
             categories
         )
@@ -53,7 +42,7 @@ class SettingsCatalogTest {
 
         assertFalse(SettingsCategory.ACCOUNT in categories)
         assertFalse(SettingsCategory.PROFILES in categories)
-        assertEquals(listOf(SettingsCategory.SEARCH, SettingsCategory.SHARING), categories.take(2))
+        assertEquals(listOf(SettingsCategory.SEARCH, SettingsCategory.APPEARANCE), categories.take(2))
     }
 
     @Test
@@ -102,8 +91,7 @@ class SettingsCatalogTest {
                 SettingsCategory.APPEARANCE,
                 SettingsCategory.CONTENT_DISCOVERY,
                 SettingsCategory.LIVE_TV,
-                SettingsCategory.INTEGRATION,
-                SettingsCategory.ADVANCED
+                SettingsCategory.LAYOUT
             ),
             dividerBefore
         )
@@ -130,7 +118,7 @@ class SettingsCatalogTest {
             assertFalse(SettingsCategory.WATCH_PARTY in unavailable)
         }
         assertEquals(
-            listOf(SettingsCategory.SEARCH, SettingsCategory.ACCOUNT, SettingsCategory.SHARING, SettingsCategory.WATCH_PARTY),
+            listOf(SettingsCategory.SEARCH, SettingsCategory.ACCOUNT, SettingsCategory.WATCH_PARTY, SettingsCategory.APPEARANCE),
             visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true).take(4)
         )
     }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,7 +38,7 @@ private val PreviewShape = RoundedCornerShape(10.dp)
 private val PreviewBack = Color(0xF20E1218)
 
 /**
- * The seek thumbnail above the seek bar: the picture (or why there's none) and the time.
+ * The seek thumbnail above the seek bar: the picture, when there is one, and the time.
  * Put it in a Box over the bar with [fraction] = where on the bar the seek is; it takes no room,
  * so nothing on screen moves. Shows nothing while seek thumbnails are off.
  */
@@ -53,13 +54,8 @@ fun SeekThumbAbove(
     val settings by SeekThumbSettings.values.collectAsState()
     if (!settings.enabled || !visible) return
     val version by SeekThumbs.version.collectAsState()
-    val messages by SeekThumbs.messages.collectAsState()
     LaunchedEffect(owner, positionMs) { SeekThumbs.want(owner, positionMs) }
     val bitmap = remember(owner, positionMs, version) { SeekThumbs.frame(owner, positionMs) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val message = messages[owner]?.let { seekThumbMessageText(context, it) }
-    // Nothing to say and no picture: the player has no session (e.g. live) and gave no reason.
-    if (bitmap == null && message == null) return
     Layout(
         content = {
             Column(
@@ -69,35 +65,20 @@ fun SeekThumbAbove(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Box(
-                    Modifier.size(width = 192.dp, height = 108.dp).clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = 0.55f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = remember(bitmap) { bitmap.asImageBitmap() },
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Text(
-                            message.orEmpty(),
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        )
-                    }
-                }
+                // No picture here (yet, or never): only the time, and nothing about why.
+                if (bitmap != null) Image(
+                    bitmap = remember(bitmap) { bitmap.asImageBitmap() },
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(width = 192.dp, height = 108.dp).clip(RoundedCornerShape(7.dp)).background(Color.Black.copy(alpha = 0.55f))
+                )
                 Text(
                     timeLabel,
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().height(18.dp)
+                    modifier = Modifier.widthIn(min = if (bitmap != null) 192.dp else 64.dp).height(18.dp)
                 )
             }
         },
@@ -108,7 +89,8 @@ fun SeekThumbAbove(
         layout(width, 0) {
             val x = (width * fraction.coerceIn(0f, 1f) - p.width / 2f).roundToInt()
                 .coerceIn(0, (width - p.width).coerceAtLeast(0))
-            p.place(x, -p.height - 14.dp.roundToPx())
+            // (Mirrored where the bar is: in Hebrew Live TV's bar runs from the right.)
+            p.placeRelative(x, -p.height - 14.dp.roundToPx())
         }
     }
 }
@@ -120,29 +102,4 @@ fun seekThumbTime(ms: Long): String {
     val m = (s % 3600) / 60
     val sec = s % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
-}
-
-/** The seek bar's thumbnail messages in the app's language (anything not listed shows as is). */
-private fun seekThumbMessageText(context: android.content.Context, message: String): String {
-    val res = when (message) {
-        SeekThumbs.MSG_MAKING -> R.string.iptv_thumbs_msg_making
-        SeekThumbs.MSG_LOW_MEMORY -> R.string.iptv_thumbs_msg_low_memory
-        SeekThumbs.MSG_LIVE -> R.string.iptv_thumbs_msg_live
-        SeekThumbs.MSG_STREAMED -> R.string.iptv_thumbs_msg_dash
-        SeekThumbs.MSG_CATCHUP_SAVE -> R.string.iptv_thumbs_msg_catchup_save
-        SeekThumbs.MSG_PROTECTED -> R.string.iptv_thumbs_msg_protected
-        SeekThumbs.MSG_TORRENT -> R.string.iptv_thumbs_msg_torrent
-        SeekThumbs.MSG_ONE_DECODER -> R.string.iptv_thumbs_msg_one_decoder
-        SeekThumbs.MSG_YOUTUBE -> R.string.iptv_thumbs_msg_youtube
-        "No thumbnails for this kind of link" -> R.string.iptv_thumbs_msg_link_kind
-        "This stream couldn't be read for thumbnails" -> R.string.iptv_thumbs_msg_unreadable
-        "This stream's pieces are too large for thumbnails" -> R.string.iptv_thumbs_msg_pieces_large
-        "Thumbnails stopped working for this video" -> R.string.iptv_thumbs_msg_stopped
-        "The server didn't send thumbnail pictures" -> R.string.iptv_thumbs_msg_no_pictures
-        "This video's format can't make thumbnails on this device" -> R.string.iptv_thumbs_msg_format
-        "This video couldn't be opened for thumbnails" -> R.string.iptv_thumbs_msg_open_failed
-        "No thumbnails for this catch-up stream" -> R.string.iptv_thumbs_msg_catchup_stream
-        else -> return message
-    }
-    return context.getString(res)
 }

@@ -287,7 +287,8 @@ fun CatalogRowSection(
             }
         } else Modifier
     )) {
-        Row(
+        // Nachos: a row that stands under a heading of its own (My Nachos' status) keeps no place for another.
+        if (catalogTitle.isNotBlank() || catalogRow.addonId != "nachos-my") Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.md),

@@ -55,7 +55,9 @@ data class NachosAppSettings(
     /** The Home screen the owner published in the dashboard (rows and their order); null: built-in. */
     val homeLayout: kotlinx.serialization.json.JsonElement? = null,
     /** The design of every poster (dashboard → Posters); null: the app's own. */
-    val posterStyle: kotlinx.serialization.json.JsonElement? = null
+    val posterStyle: kotlinx.serialization.json.JsonElement? = null,
+    /** "all" or "server"; a server from before v30 says nothing, and then it's as it was. */
+    val collectionTitles: String = "server"
 )
 
 /** What this person may do. Missing (an older server): everything. */

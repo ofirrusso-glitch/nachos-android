@@ -38,6 +38,15 @@ object NachosKeys {
         private set
 
     /** The Home screen the owner published (dashboard → Home); null: the built-in one. */
+    /** Collections show every title of their lists, also ones that aren't on the media server (dashboard → Home screen). */
+    @Volatile var allCollectionTitles: Boolean = false
+        private set
+
+    fun setCollectionTitles(context: Context, wanted: String) {
+        allCollectionTitles = wanted == "all"
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("collection_titles_all", allCollectionTitles).apply()
+    }
+
     val homeLayout = kotlinx.coroutines.flow.MutableStateFlow<NachosHomeLayout?>(null)
 
     /** Saves the published Home layout; true when it changed (a new version). */
@@ -60,6 +69,7 @@ object NachosKeys {
         telegramApiHash = prefs.getString(TG_HASH, "").orEmpty()
         telegramChannels = parseChannels(prefs.getString(TG_CHANNELS, "").orEmpty())
         homeLayout.value = NachosHomeLayout.parse(prefs.getString(HOME_LAYOUT, null))
+        allCollectionTitles = prefs.getBoolean("collection_titles_all", false)
         NachosPosterLibrary.load(context)
         NachosPosters.load(context)
         NachosDownloads.load(context)

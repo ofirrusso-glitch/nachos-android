@@ -896,6 +896,8 @@ private fun VideoLayer(
     val backdropResolved = com.nuvio.tv.livetv.ui.resolveBackdrop(backdrop)
     val accent = NuvioTheme.colors.Secondary
     val glowTop = NuvioTheme.colors.BackgroundElevated
+    val page = com.nuvio.tv.nachos.rememberNachosPagePaint()
+    val glow = !com.nuvio.tv.livetv.ui.ModernLook.on && !com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK
     Box(
         place
             .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
@@ -905,8 +907,8 @@ private fun VideoLayer(
                 val dx = slot!!.left - root!!.left
                 val dy = slot.top - root.top
                 translate(-dx, -dy) {
-                    drawGuideBackdrop(backdropResolved, root.width, root.height)
-                    if (!com.nuvio.tv.livetv.ui.ModernLook.on) drawThemeGlow(accent, glowTop, root.width, SPORTS_GLOW_HEIGHT.toPx(), backdropResolved)
+                    drawGuideBackdrop(backdropResolved, root.width, root.height, page)
+                    if (glow) drawThemeGlow(accent, glowTop, root.width, SPORTS_GLOW_HEIGHT.toPx(), backdropResolved)
                 }
                 drawRoundRect(
                     color = Color.Black,

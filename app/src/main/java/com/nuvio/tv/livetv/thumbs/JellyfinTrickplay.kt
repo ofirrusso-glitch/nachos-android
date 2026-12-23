@@ -35,6 +35,8 @@ internal object JellyfinTrickplay {
 
     private val infos = ConcurrentHashMap<SeekThumbs.Owner, Info>()
     private val preparing = ConcurrentHashMap<SeekThumbs.Owner, String>()
+    /** Which video's answer is still awaited. */
+    private val waiting = ConcurrentHashMap<SeekThumbs.Owner, String>()
     private val tiles = LruCache<String, ByteArray>(8)
     private val frames = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
@@ -54,6 +56,7 @@ internal object JellyfinTrickplay {
         if (preparing[owner] == key) return
         preparing[owner] = key
         infos.remove(owner)
+        waiting[owner] = key
         val base = m.groupValues[1]
         val itemId = m.groupValues[2]
         val mediaSourceId = queryValue(url, "mediaSourceId") ?: queryValue(url, "MediaSourceId")
@@ -61,6 +64,7 @@ internal object JellyfinTrickplay {
             val info = runCatching { fetchInfo(base, itemId, token, mediaSourceId) }
                 .onFailure { Log.d(TAG, "No trickplay: ${it.javaClass.simpleName}") }
                 .getOrNull()
+            waiting.remove(owner, key)
             if (info != null && preparing[owner] == key) {
                 infos[owner] = info
                 onReady()
@@ -71,8 +75,11 @@ internal object JellyfinTrickplay {
 
     fun clear(owner: SeekThumbs.Owner) {
         preparing.remove(owner)
+        waiting.remove(owner)
         infos.remove(owner)
     }
+
+    fun asking(owner: SeekThumbs.Owner): Boolean = waiting.containsKey(owner)
 
     fun ready(owner: SeekThumbs.Owner): Boolean = infos.containsKey(owner)
 

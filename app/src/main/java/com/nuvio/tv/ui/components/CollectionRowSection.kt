@@ -6,6 +6,8 @@
 
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.nachos.NachosKindMark
+import com.nuvio.tv.nachos.nachosKindOf
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
 
@@ -368,6 +370,8 @@ private fun FolderCard(
                     onSuccess = { gifLoaded = true }
                 )
             }
+
+            NachosKindMark(remember(folder) { nachosKindOf(folder) })
 
             if (!folder.hideTitle) {
                 Box(

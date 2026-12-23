@@ -87,6 +87,9 @@ interface ServerProvider {
             )
         }, it.externalIds) } }
 
+    /** Nachos: the trailers and extras that lie next to this item, ready to play. */
+    suspend fun extras(session: ServerSession, itemId: String): List<com.nuvio.tv.domain.model.MetaTrailer> = emptyList()
+
     suspend fun externalIdIndex(
         session: ServerSession,
         library: ServerLibrary,

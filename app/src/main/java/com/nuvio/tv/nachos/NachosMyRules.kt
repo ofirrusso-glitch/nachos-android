@@ -56,6 +56,16 @@ object NachosMyRules {
         return best.map { it.key to it.value / top }
     }
 
+    /** [item] with where the profile stands in it under its name: "S2 E5 · 12/62", or how much of a movie was seen. */
+    fun standing(item: MetaPreview, s: NachosStanding): MetaPreview {
+        val parts = listOfNotNull(
+            if (s.episode > 0 && s.progress != null) "S${s.season} E${s.episode}" else null,
+            if (s.title.startsWith("series:")) (if (s.watched > 0) s.episodes?.let { "${s.watched.coerceAtMost(it)}/$it" } else null) else s.progress?.let { "${(it * 100).toInt()}%" }
+        )
+        // (Left to right also inside a Hebrew line: 12/62 is not 62/12.)
+        return if (parts.isEmpty()) item else item.copy(releaseInfo = "\u2066" + parts.joinToString(" · ") + "\u2069")
+    }
+
     /** One name for a title under all its ids. */
     fun name(type: String?, id: String): String = NachosIds.title(type, id) ?: "${NachosIds.kind(type) ?: type}:$id"
 

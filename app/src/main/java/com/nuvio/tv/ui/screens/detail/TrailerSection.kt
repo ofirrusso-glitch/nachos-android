@@ -66,11 +66,14 @@ fun TrailerSection(
     onRestoreFocusHandled: () -> Unit = {},
     onTrailerFocused: (MetaTrailer) -> Unit = {},
     onTrailerClick: (MetaTrailer) -> Unit,
-    windowResetKey: String? = null
+    windowResetKey: String? = null,
+    /** The row's own title; null under a tab that says it already. */
+    title: String? = null
 ) {
     if (trailers.isEmpty()) return
 
     val trailerFallbackTitle = stringResource(R.string.detail_tab_trailer)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val trailerItems = remember(trailers, trailerFallbackTitle, fallbackThumbnail) {
         val orderedTrailers = if (AppFeaturePolicy.youTubeTrailerPlaybackEnabled) {
             trailers
@@ -80,13 +83,9 @@ fun TrailerSection(
         orderedTrailers.mapNotNull { trailer ->
             val key = trailer.playbackKey ?: return@mapNotNull null
             val ytId = trailer.ytId?.trim()?.takeIf { it.isNotBlank() }
-            val title = trailer.name?.takeIf { it.isNotBlank() }
-                ?: trailer.type?.takeIf { it.isNotBlank() }
-                ?: trailerFallbackTitle
-            val subtitle = buildList {
-                trailer.type?.takeIf { it.isNotBlank() }?.let(::add)
-                trailer.lang?.takeIf { it.isNotBlank() }?.uppercase()?.let(::add)
-            }.joinToString(" • ")
+            val kind = com.nuvio.tv.nachos.NachosVideoRules.label(trailer.type)?.let(context::getString)
+            val title = trailer.name?.takeIf { it.isNotBlank() } ?: kind ?: trailerFallbackTitle
+            val subtitle = kind.takeIf { it != title }.orEmpty()
 
             TrailerListItem(
                 trailer = trailer,
@@ -94,7 +93,7 @@ fun TrailerSection(
                     id = key,
                     type = ContentType.MOVIE,
                     name = title,
-                    poster = ytId?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
+                    poster = ytId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
                         ?: trailer.thumbnail
                         ?: fallbackThumbnail,
                     posterShape = PosterShape.LANDSCAPE,
@@ -177,6 +176,12 @@ fun TrailerSection(
             .fillMaxWidth()
             .padding(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.sm)
     ) {
+        if (title != null) Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = NuvioTheme.colors.TextPrimary,
+            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxxl)
+        )
         LazyRow(
             state = listState,
             modifier = Modifier

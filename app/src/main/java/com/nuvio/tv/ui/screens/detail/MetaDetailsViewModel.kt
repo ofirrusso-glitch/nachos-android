@@ -61,6 +61,7 @@ import java.time.LocalDate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
@@ -142,6 +143,7 @@ class MetaDetailsViewModel @Inject constructor(
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val simklSyncRepository: com.nuvio.tv.data.simkl.SimklSyncRepository,
     private val simklTrackingHistoryWriter: com.nuvio.tv.data.simkl.SimklTrackingHistoryWriter,
+    private val nachosExtras: dagger.Lazy<com.nuvio.tv.nachos.NachosExtras>,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
     private val itemId: String = savedStateHandle["itemId"] ?: ""
@@ -213,7 +215,7 @@ class MetaDetailsViewModel @Inject constructor(
     init {
         applyTrailerHandoff()
         posterOptions.bind(viewModelScope)
-        observeMetaViewSettings()
+        loadServerExtras()
         observeTrailerAutoplaySettings()
         observeTraktCommentsAvailability()
         observeLibraryState()
@@ -285,19 +287,11 @@ class MetaDetailsViewModel @Inject constructor(
         }
     }
 
-    private fun observeMetaViewSettings() {
+    /** Asked once, next to everything else: the page never waits for it. */
+    private fun loadServerExtras() {
         viewModelScope.launch {
-            layoutPreferenceDataStore.detailPageTrailerButtonEnabled
-                .distinctUntilChanged()
-                .collectLatest { enabled ->
-                    _uiState.update { state ->
-                        if (state.trailerButtonEnabled == enabled) {
-                            state
-                        } else {
-                            state.copy(trailerButtonEnabled = enabled)
-                        }
-                    }
-                }
+            val found = withContext(Dispatchers.IO) { nachosExtras.get().of(itemType, itemId) }
+            if (found.isNotEmpty()) _uiState.update { it.copy(serverExtras = found) }
         }
     }
 

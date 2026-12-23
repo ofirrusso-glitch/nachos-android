@@ -1,5 +1,19 @@
 package com.nuvio.tv.ui.screens.library
 
+import androidx.compose.foundation.focusable
+import androidx.compose.runtime.key
+import androidx.compose.ui.focus.onFocusChanged
+import com.nuvio.tv.nachos.NachosStatus
+import com.nuvio.tv.nachos.NachosTasteProfile
+import kotlin.math.roundToInt
+import com.nuvio.tv.NachosFeatures
+import com.nuvio.tv.nachos.LocalNachosPageTop
+import com.nuvio.tv.nachos.NachosTopBarSpace
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import com.nuvio.tv.nachos.nachosPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -70,7 +84,7 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 
 /** The parts of the page, in their order. */
-internal enum class MyPart { CONTINUE, SAVED, LIKED, HISTORY, TASTE }
+internal enum class MyPart { CONTINUE, STATUS, SAVED, LIKED, HISTORY, TASTE }
 
 private const val ROW = 20
 
@@ -103,9 +117,9 @@ fun MyNachosScreen(
 
     when (all) {
         // The saved titles keep their lists, filters and order.
-        MyPart.SAVED -> LibraryScreen(savedOnly = true, onOpenDownloads = {}, onNavigateToDetail = onNavigateToDetail)
-        MyPart.LIKED -> MyNachosList(stringResource(R.string.nachos_my_liked), state.liked, cardStyle, watched, open, options)
-        MyPart.HISTORY -> MyNachosList(stringResource(R.string.nachos_my_history), state.history, cardStyle, watched, open, options)
+        MyPart.SAVED -> BelowTheBar { LibraryScreen(savedOnly = true, onOpenDownloads = {}, onNavigateToDetail = onNavigateToDetail) }
+        MyPart.LIKED -> BelowTheBar { MyNachosList(stringResource(R.string.nachos_my_liked), state.liked, cardStyle, watched, open, options) }
+        MyPart.HISTORY -> BelowTheBar { MyNachosList(stringResource(R.string.nachos_my_history), state.history, cardStyle, watched, open, options) }
         else -> MyNachosParts(state, cardStyle, watched, open, options, { all = it }, onContinue, onOpenDetails, onStartFromBeginning,
             viewModel::removeFromContinueWatching, viewModel::markWatched)
     }
@@ -139,14 +153,16 @@ internal fun MyNachosParts(
     val list = rememberLazyListState()
 
     val rows = remember(state) {
-        listOf(MyPart.SAVED to state.saved, MyPart.LIKED to state.liked, MyPart.HISTORY to state.history, MyPart.TASTE to state.forYou).filter { it.second.isNotEmpty() }
+        listOf(MyPart.STATUS to state.standings.firstOrNull()?.second.orEmpty(), MyPart.SAVED to state.saved, MyPart.LIKED to state.liked, MyPart.HISTORY to state.history, MyPart.TASTE to state.forYou).filter { it.second.isNotEmpty() }
     }
     val first = if (state.continueWatching.isNotEmpty()) MyPart.CONTINUE else rows.firstOrNull()?.first
     val target = part?.takeIf { p -> p == first || rows.any { it.first == p } } ?: first
     fun focusIn(p: MyPart) = if (!placed && p == target) index else -1
     val focused = { p: MyPart, i: Int, back: String? -> placed = true; part = p; index = i; behind = back }
 
-    Box(Modifier.fillMaxSize().background(NuvioTheme.colors.Background)) {
+    // The menu floats over this page: its background is one piece from the top of the screen down.
+    val above = if (NachosFeatures.TOP_NAV) NachosTopBarSpace else 0.dp
+    Box(Modifier.fillMaxSize().nachosPage()) {
         MyNachosBackdrop(behind)
         com.nuvio.tv.nachos.NachosArtworkGlow(address = { behind }, hidden = { false })
         when {
@@ -157,19 +173,25 @@ internal fun MyNachosParts(
             )
             else -> LazyColumn(
                 state = list, modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = NuvioTheme.spacing.xl, bottom = NuvioTheme.spacing.xxxl),
+                contentPadding = PaddingValues(top = above + NuvioTheme.spacing.xl, bottom = NuvioTheme.spacing.xxxl),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
             ) {
-                if (state.continueWatching.isNotEmpty()) item(key = MyPart.CONTINUE) {
+                if (state.continueWatching.isNotEmpty()) item(key = MyPart.CONTINUE) { Box(Modifier.fadesUnder(list, MyPart.CONTINUE, above)) {
                     ContinueWatchingSection(
                         items = state.continueWatching, onItemClick = onContinue, onDetailsClick = onDetails, onRemoveItem = onRemove,
                         onStartFromBeginning = onStartFromBeginning, onMarkWatched = onMarkWatched, focusedItemIndex = focusIn(MyPart.CONTINUE),
                         onItemFocused = { i -> focused(MyPart.CONTINUE, i, (state.continueWatching.getOrNull(i) as? ContinueWatchingItem.InProgress)?.progress?.backdrop) }
                     )
-                }
+                } }
                 rows.forEach { (p, items) ->
-                    if (p == MyPart.TASTE) item(key = "genres") { MyNachosGenres(state.genres) }
-                    item(key = p) {
+                    if (p == MyPart.STATUS) {
+                        item(key = p) { Box(Modifier.fadesUnder(list, p, above)) {
+                            MyNachosStatus(state, cardStyle, focusIn(p), watched, onOpen, onOptions) { i, back -> focused(p, i, back) }
+                        } }
+                        return@forEach
+                    }
+                    if (p == MyPart.TASTE) item(key = "genres") { Box(Modifier.fadesUnder(list, "genres", above)) { MyNachosGenres(state.genres, state.taste) } }
+                    item(key = p) { Box(Modifier.fadesUnder(list, p, above)) {
                         val title = stringResource(when (p) {
                             MyPart.SAVED -> R.string.nachos_my_saved
                             MyPart.LIKED -> R.string.nachos_my_liked
@@ -190,10 +212,10 @@ internal fun MyNachosParts(
                             focusedItemIndex = focusIn(p).coerceAtMost(row.items.lastIndex),
                             onItemFocused = { i -> focused(p, i, row.items.getOrNull(i)?.background) }
                         )
-                    }
+                    } }
                 }
                 // Enough to say something about the taste, while its suggestions are still on their way.
-                if (state.genres.isNotEmpty() && state.forYou.isEmpty()) item(key = "genres") { MyNachosGenres(state.genres) }
+                if (state.genres.isNotEmpty() && state.forYou.isEmpty()) item(key = "genres") { MyNachosGenres(state.genres, state.taste) }
             }
         }
     }
@@ -206,6 +228,27 @@ internal fun MyNachosParts(
     }
 }
 
+/** A part's whole list, which starts under the menu, on the same background as behind the menu. */
+@Composable
+private fun BelowTheBar(content: @Composable () -> Unit) {
+    val above = if (NachosFeatures.TOP_NAV) NachosTopBarSpace else 0.dp
+    Box(Modifier.fillMaxSize().nachosPage().padding(top = above)) {
+        CompositionLocalProvider(LocalNachosPageTop provides above, content = content)
+    }
+}
+
+/** A row that has gone up behind the menu fades out with it, so the menu's words stay readable. */
+private fun Modifier.fadesUnder(list: LazyListState, key: Any, above: Dp): Modifier = graphicsLayer {
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+    val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@graphicsLayer
+    val hidden = above.toPx() - (row.offset - list.layoutInfo.viewportStartOffset)
+    alpha = (1f - hidden / FADE.toPx()).coerceIn(0f, 1f)
+}
+
+private val FADE = 72.dp
+/** How far down the focused title's picture goes. */
+private const val PICTURE = 0.72f
+
 /** The focused title's picture, far behind the rows; one picture, changed only once the focus rests. */
 @Composable
 private fun MyNachosBackdrop(address: String?) {
@@ -213,25 +256,32 @@ private fun MyNachosBackdrop(address: String?) {
     LaunchedEffect(address) { delay(350); shown = address }
     val context = LocalContext.current
     val base = NuvioTheme.colors.Background
-    Box(Modifier.fillMaxWidth().fillMaxHeight(0.72f)) {
+    Box(Modifier.fillMaxSize()) {
         shown?.let { picture ->
             AsyncImage(
                 model = remember(picture) {
                     // (A quarter of the screen's points: it is dark and out of the way, and costs little.)
                     ImageRequest.Builder(context).data(picture.replace("/t/p/original/", "/t/p/w1280/").replace("/t/p/w1280/", "/t/p/w780/")).size(780, 440).crossfade(400).build()
                 },
-                contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.5f, modifier = Modifier.fillMaxSize()
+                contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.5f, modifier = Modifier.fillMaxWidth().fillMaxHeight(PICTURE)
             )
+            // (To the end of the screen: stopping with the picture left a line across the page.)
+            Box(Modifier.fillMaxSize().background(remember(base) { Brush.verticalGradient(0f to base.copy(alpha = 0.55f), 0.35f * PICTURE to base.copy(alpha = 0.25f), PICTURE to base, 1f to base) }))
         }
-        Box(Modifier.fillMaxSize().background(remember(base) { Brush.verticalGradient(0f to base.copy(alpha = 0.55f), 0.35f to base.copy(alpha = 0.25f), 1f to base) }))
     }
 }
 
 /** What the profile tends to like: each genre as strong as it is. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun MyNachosGenres(genres: List<Pair<String, Float>>) {
-    Column(Modifier.padding(horizontal = NuvioTheme.spacing.xxxl), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+internal fun MyNachosGenres(genres: List<Pair<String, Float>>, taste: NachosTasteProfile? = null) {
+    // One stop for the remote: at the end of the page nothing else would bring this onto the screen.
+    var focused by remember { mutableStateOf(false) }
+    val frame = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.padding(horizontal = NuvioTheme.spacing.xxxl - 14.dp).onFocusChanged { focused = it.isFocused }.focusable()
+            .border(2.dp, if (focused) Color.White.copy(alpha = 0.85f) else Color.Transparent, frame).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         Text(stringResource(R.string.nachos_my_taste), style = MaterialTheme.typography.headlineMedium, color = NuvioTheme.colors.TextPrimary)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
             val shape = RoundedCornerShape(14.dp)
@@ -248,6 +298,107 @@ internal fun MyNachosGenres(genres: List<Pair<String, Float>>) {
                 }
             }
         }
+        if (taste != null) MyNachosTasteLine(taste)
+    }
+}
+
+/** What else can honestly be said about the taste, in one line. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun MyNachosTasteLine(taste: NachosTasteProfile) {
+    val movies = taste.movies
+    val parts = listOfNotNull(
+        movies?.let {
+            when {
+                it >= 0.6f -> stringResource(R.string.nachos_taste_mostly_movies, (it * 100).roundToInt())
+                it <= 0.4f -> stringResource(R.string.nachos_taste_mostly_shows, 100 - (it * 100).roundToInt())
+                else -> stringResource(R.string.nachos_taste_both)
+            }
+        },
+        taste.decades.firstOrNull()?.takeIf { it.second >= 0.4f }?.let { stringResource(R.string.nachos_taste_decade, it.first) },
+        taste.rating?.let { stringResource(R.string.nachos_taste_rating, String.format(java.util.Locale.US, "%.1f", it)) },
+        taste.people.take(3).takeIf { it.isNotEmpty() }?.let { people -> stringResource(R.string.nachos_taste_people, people.joinToString(", ") { it.name }) }
+    )
+    Text(parts.joinToString("   ·   "), style = MaterialTheme.typography.bodyLarge, color = NuvioTheme.colors.TextPrimary)
+    Text(stringResource(R.string.nachos_taste_from, taste.titles), style = MaterialTheme.typography.bodySmall, color = NuvioTheme.colors.TextTertiary)
+}
+
+/** Where the profile stands: how much it watched, and its titles by status; the status in focus shows its row. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun MyNachosStatus(
+    state: MyNachosState,
+    cardStyle: PosterCardStyle,
+    focusedIndex: Int,
+    watched: (MetaPreview) -> Boolean,
+    onOpen: (MetaPreview) -> Unit,
+    onOptions: (MetaPreview) -> Unit,
+    onFocused: (Int, String?) -> Unit
+) {
+    var wanted by rememberSaveable(state.profileId) { mutableStateOf<NachosStatus?>(null) }
+    val (status, items) = state.standings.firstOrNull { it.first == wanted } ?: state.standings.firstOrNull() ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = NuvioTheme.spacing.xxxl), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+        ) {
+            Text(stringResource(R.string.nachos_my_status), style = MaterialTheme.typography.headlineMedium, color = NuvioTheme.colors.TextPrimary)
+            state.stats?.let { s ->
+                Text(
+                    listOfNotNull(
+                        s.movies.takeIf { it > 0 }?.let { "$it ${stringResource(R.string.nachos_stat_movies)}" },
+                        s.episodes.takeIf { it > 0 }?.let { "$it ${stringResource(R.string.nachos_stat_episodes)}" },
+                        s.hours.takeIf { it > 0 }?.let { "$it ${stringResource(R.string.nachos_stat_hours)}" },
+                        s.days30.takeIf { it > 0 }?.let { "$it ${stringResource(R.string.nachos_stat_days)}" }
+                    ).joinToString("  ·  "),
+                    style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextSecondary, maxLines = 1
+                )
+            }
+        }
+        Row(Modifier.padding(horizontal = NuvioTheme.spacing.xxxl), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            state.standings.forEach { (s, all) ->
+                MyNachosStatusChip(stringResource(s.label), all.size, s == status) { wanted = s; onFocused(0, null) }
+            }
+        }
+        val title = stringResource(status.label)
+        val row = remember(items, title) {
+            CatalogRow(
+                addonId = "nachos-my", addonName = "", addonBaseUrl = "", catalogId = "status-${status.key}", catalogName = "",
+                type = items.first().type, items = items, hasMore = false
+            )
+        }
+        key(status) {
+            CatalogRowSection(
+                catalogRow = row, posterCardStyle = cardStyle, showAddonName = false, showCatalogTypeSuffix = false, showSeeAll = false, onSeeAll = {},
+                onItemClick = { id, type, _ -> items.firstOrNull { it.id == id && it.apiType == type }?.let(onOpen) },
+                onItemLongPress = { item, _ -> onOptions(item) }, isItemWatched = watched,
+                focusedItemIndex = focusedIndex.coerceAtMost(items.lastIndex),
+                onItemFocused = { i -> onFocused(i, items.getOrNull(i)?.background) }
+            )
+        }
+    }
+}
+
+private val NachosStatus.label: Int
+    get() = when (this) {
+        NachosStatus.WATCHING -> R.string.nachos_status_watching
+        NachosStatus.COMPLETED -> R.string.nachos_status_completed
+        NachosStatus.PAUSED -> R.string.nachos_status_paused
+        NachosStatus.PLANNED -> R.string.nachos_status_planned
+    }
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun MyNachosStatusChip(label: String, count: Int, selected: Boolean, onFocused: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier.onFocusChanged { if (it.isFocused && !focused) onFocused(); focused = it.isFocused }.focusable().clip(shape)
+            .background(if (focused) Color.White else Color.White.copy(alpha = if (selected) 0.22f else 0.08f)).padding(horizontal = 16.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (focused) Color.Black else Color.White, maxLines = 1)
+        Text("$count", style = MaterialTheme.typography.labelLarge, color = (if (focused) Color.Black else Color.White).copy(alpha = 0.6f), maxLines = 1)
     }
 }
 

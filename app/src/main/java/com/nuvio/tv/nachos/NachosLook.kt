@@ -1,5 +1,10 @@
 package com.nuvio.tv.nachos
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -88,8 +93,8 @@ object NachosLook {
         return android.graphics.Bitmap.createBitmap(pixels, WIDE, HIGH, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 
-    internal fun DrawScope.stretch(picture: ImageBitmap, tint: ColorFilter? = null) {
-        scale(scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, scaleY = 1f) {
+    internal fun DrawScope.stretch(picture: ImageBitmap, tint: ColorFilter? = null, size: Size = this.size) {
+        scale(scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, scaleY = 1f, pivot = Offset(size.width / 2f, size.height / 2f)) {
             drawImage(
                 image = picture,
                 dstSize = IntSize(kotlin.math.ceil(size.width).toInt(), kotlin.math.ceil(size.height).toInt()),
@@ -100,15 +105,36 @@ object NachosLook {
     }
 }
 
-/** The background of a full page. The "pure black" setting keeps its plain black. */
+/** How far below the top of the screen this page starts (under the menu), so that its background goes on where the one behind the menu is. */
+val LocalNachosPageTop = compositionLocalOf { 0.dp }
+
+/** What a page is painted with; [picture] null: plain [background]. */
+class NachosPagePaint(private val background: Color, private val picture: ImageBitmap?, private val above: Dp) {
+    /** The piece of the screen's background that lies behind this place, which is [size] big and ends where the screen ends. */
+    fun paint(scope: DrawScope, size: Size = scope.size) = with(scope) {
+        if (picture == null) { drawRect(background, size = size); return }
+        val top = above.toPx()
+        translate(0f, -top) { with(NachosLook) { stretch(picture, size = Size(size.width, size.height + top)) } }
+    }
+}
+
 @Composable
-fun Modifier.nachosPage(): Modifier {
+fun rememberNachosPagePaint(): NachosPagePaint {
     val background = NuvioTheme.colors.Background
-    if (background == Color.Black) return background(background)
     val blue = NuvioTheme.colors.Secondary
     val violet = NuvioTheme.colors.SecondaryVariant
-    val picture = remember(background, blue, violet) { NachosLook.page(background, blue, violet) }
-    return drawBehind { with(NachosLook) { stretch(picture) } }
+    val above = LocalNachosPageTop.current
+    return remember(background, blue, violet, above) {
+        // (The "pure black" setting keeps its plain black.)
+        NachosPagePaint(background, if (background == Color.Black) null else NachosLook.page(background, blue, violet), above)
+    }
+}
+
+/** The background of a full page: one picture for the whole screen, also where the menu floats over it. */
+@Composable
+fun Modifier.nachosPage(): Modifier {
+    val paint = rememberNachosPagePaint()
+    return drawBehind { paint.paint(this) }
 }
 
 /** A glass card: a little light over the page, stronger at the top, and a thin light edge. */

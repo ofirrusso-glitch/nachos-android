@@ -238,7 +238,12 @@ internal fun MetadataWire.externalIds(): TrackingExternalIds {
         tmdb = id("tmdb")?.let { LEADING_DIGITS.find(it)?.value?.toLongOrNull() },
         tvdb = id("tvdb")?.let { LEADING_DIGITS.find(it)?.value }
     )
-    return fromList.mergeMissing(legacyGuidIds(guid))
+    val kind = when (type?.lowercase()) {
+        "movie" -> com.nuvio.tv.data.mediaserver.ServerMediaKind.MOVIE
+        "show" -> com.nuvio.tv.data.mediaserver.ServerMediaKind.SERIES
+        else -> null
+    }
+    return com.nuvio.tv.nachos.NachosWrongIds.corrected(kind, fromList.mergeMissing(legacyGuidIds(guid)), year)
 }
 
 internal fun legacyGuidIds(guid: String?): TrackingExternalIds {

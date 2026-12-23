@@ -395,6 +395,7 @@ class NachosAccountManager @Inject constructor(
         // The owner's poster style, on the profile in use (each profile keeps its own setting).
         runCatching {
             val profile = profileManager.get().activeProfileId.value
+            NachosKeys.setCollectionTitles(context, app.collectionTitles)
             NachosPosters.setStyle(context, app.posterStyle?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.toString())
             // The app's own design, and plain posters, go over TMDB's picture; only "service" asks another site for one.
             val wanted = if (NachosPosters.style.mode != NachosPosterStyle.Mode.SERVICE) "" else app.posterPattern.trim().ifEmpty { NachosKeys.DEFAULT_POSTER_PATTERN }
@@ -602,6 +603,23 @@ class NachosAccountManager @Inject constructor(
         return client.sync(session, "nachos_taste_sync", profileId, since, changes)
     }
 
+    /** Titles' cards or only their ratings, as JSON text; null when nobody is signed in. */
+    suspend fun cards(titles: List<String>, language: String, onlyRating: Boolean): String? {
+        val session = currentSession() ?: return null
+        return client.cards(session, titles, language, onlyRating)
+    }
+
+    /** Where this profile stands with its titles, and its taste, as JSON text. */
+    suspend fun my(profileId: Int, language: String): String? {
+        val session = currentSession() ?: return null
+        return client.my(session, profileId, language)
+    }
+
+    suspend fun settingsSync(profileId: Int, since: Long, changes: String): String? {
+        val session = currentSession() ?: return null
+        return client.sync(session, "nachos_settings_sync", profileId, since, changes)
+    }
+
     suspend fun tasteList(profileId: Int): List<NachosTaste>? {
         val session = currentSession() ?: return null
         return client.tasteList(session, profileId)
@@ -624,6 +642,8 @@ class NachosAccountManager @Inject constructor(
             else -> "he"
         }
         if (prefs.getString(KEY_APPLIED_LANGUAGE, null) == wanted) return
+        // (A language the person chose, here or on another device, stays.)
+        if ("app.language" in chosenByPerson()) { prefs.edit().putString(KEY_APPLIED_LANGUAGE, wanted).apply(); return }
         val current = context.getSharedPreferences("app_locale", Context.MODE_PRIVATE).getString("locale_tag", null)
         context.getSharedPreferences("app_locale", Context.MODE_PRIVATE).edit().putString("locale_tag", wanted).apply()
         com.nuvio.tv.LocaleCache.localeTag = wanted
@@ -631,6 +651,29 @@ class NachosAccountManager @Inject constructor(
         runCatching { tmdbSettings.setLanguage(wanted) }
         prefs.edit().putString(KEY_APPLIED_LANGUAGE, wanted).apply()
         if (current != wanted) mutableLanguageChanges.tryEmit(wanted)
+    }
+
+    private fun chosenByPerson(): Set<String> =
+        NachosSettings.chosen(context, runCatching { profileManager.get().activeProfileId.value }.getOrDefault(0), readSession()?.userId)
+
+    /** What the owner's defaults last set here, under the shared names of the settings. */
+    fun ownersChoices(profileId: Int): Map<String, String> = buildMap {
+        prefs.getString(KEY_APPLIED_LANGUAGE, null)?.let { put("app.language", NachosSettingsRules.text(it)) }
+        val parts = prefs.getString("${KEY_APPLIED_PLAYER}_p$profileId", null)?.split("|")?.takeIf { it.size >= 5 } ?: return@buildMap
+        put("subtitles.on", parts[2])
+        put("subtitles.language", NachosSettingsRules.text(parts[1].substringBefore(",")))
+        put("play.autoNext", parts[4])
+    }
+
+    /** The person's own choice; "" follows the TV. The screens are built again in it. */
+    suspend fun chooseLanguage(tag: String) {
+        val store = context.getSharedPreferences("app_locale", Context.MODE_PRIVATE)
+        if (store.getString("locale_tag", null).orEmpty() == tag) return
+        store.edit().putString("locale_tag", tag).apply()
+        com.nuvio.tv.LocaleCache.localeTag = tag
+        // Titles, descriptions and cast in the same language.
+        runCatching { tmdbSettings.setLanguage(nachosAppLanguage()) }
+        mutableLanguageChanges.tryEmit(tag)
     }
 
     /**
@@ -657,7 +700,10 @@ class NachosAccountManager @Inject constructor(
         val never = autoSubtitles && playerSettings.playerSettings.first().subtitleStyle.isPreferredLanguageSystemDefault
         if (prefs.getString(appliedKey, null) == fingerprint && !never) return
 
-        if (autoSubtitles) {
+        val chosen = chosenByPerson()
+        if (chosen.any { it == "subtitles.on" || it == "subtitles.language" }) {
+            // The person's own choice of subtitles stays.
+        } else if (autoSubtitles) {
             playerSettings.setSubtitlePreferredLanguage(languages.first())
             playerSettings.setSubtitleSecondaryLanguage(languages.getOrNull(1))
         } else {
@@ -668,7 +714,7 @@ class NachosAccountManager @Inject constructor(
         // Always the best source automatically (manual picking isn't offered in Nachos).
         playerSettings.setStreamAutoPlayMode(com.nuvio.tv.data.local.StreamAutoPlayMode.QUALITY_RANK)
         playerSettings.setStreamListSort(com.nuvio.tv.data.local.StreamListSort.BEST_QUALITY_FIRST)
-        playerSettings.setStreamAutoPlayNextEpisodeEnabled(autoplayNext)
+        if ("play.autoNext" !in chosen) playerSettings.setStreamAutoPlayNextEpisodeEnabled(autoplayNext)
         prefs.edit().putString(appliedKey, fingerprint).apply()
     }
 

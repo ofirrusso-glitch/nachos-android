@@ -224,7 +224,7 @@ internal fun BaseItem.externalIds(): TrackingExternalIds {
         val id = value?.trim()?.takeIf { it.isNotEmpty() } ?: return@fold ids
         ids.mergeMissing(parseTrackingExternalIds("${providerNamespace(key)}:$id"))
     }
-    return ids.copy(imdb = ids.imdb?.takeIf { it.startsWith("tt") })
+    return com.nuvio.tv.nachos.NachosWrongIds.corrected(mediaKind(), ids.copy(imdb = ids.imdb?.takeIf { it.startsWith("tt") }), productionYear)
 }
 
 private fun providerNamespace(key: String): String = when (val name = key.trim().lowercase()) {

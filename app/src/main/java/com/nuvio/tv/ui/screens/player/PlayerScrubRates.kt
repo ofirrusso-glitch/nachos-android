@@ -25,11 +25,12 @@ object PlayerScrubRates {
     fun stepMsForKeyRepeat(repeatCount: Int): Long {
         val count = repeatCount.coerceAtLeast(0)
         return when {
+            // (Never less than the step the person chose.)
             count >= VERY_LONG_REPEAT_THRESHOLD -> STEP_VERY_LONG_MS
             count >= LONG_REPEAT_THRESHOLD -> STEP_LONG_MS
             count >= MEDIUM_REPEAT_THRESHOLD -> STEP_MEDIUM_MS
-            else -> STEP_SHORT_MS
-        }
+            else -> 0L
+        }.coerceAtLeast(com.nuvio.tv.nachos.NachosPlay.stepMs)
     }
 
     /** Signed delta for a left/rewind (negative) or right/forward (positive) scrub. */

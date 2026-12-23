@@ -116,14 +116,6 @@ internal fun LayoutDetailPageSection(
             )
         }
     }
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_trailer_button),
-        subtitle = stringResource(R.string.layout_trailer_button_sub),
-        checked = uiState.detailPageTrailerButtonEnabled,
-        onToggle = {
-            onEvent(LayoutSettingsEvent.SetDetailPageTrailerButtonEnabled(!uiState.detailPageTrailerButtonEnabled))
-        }
-    )
 
     SettingsSectionLabel(text = stringResource(R.string.layout_detail_group_metadata))
     SettingsToggleRow(

@@ -37,6 +37,8 @@ data class MetaPreview(
     val voteCount: Int? = null,
     val sourceAddonBaseUrl: String? = null,
     val mdbListRatings: MDBListRatings? = null,
+    /** Nachos: false when a list has this title and the media server doesn't: the card says so. Null: not known. */
+    val onServer: Boolean? = null,
     val mdbListRatingOrder: List<String> = MDBListSettings.DEFAULT_RATING_ORDER
 ) {
     val apiType: String

@@ -40,6 +40,7 @@ internal data class ItemsResult(
 
 @Serializable
 internal data class BaseItem(
+    @SerialName("ExtraType") val extraType: String? = null,
     @SerialName("OriginalTitle") val originalTitle: String? = null,
     @SerialName("Id") val id: String,
     @SerialName("Name") val name: String? = null,

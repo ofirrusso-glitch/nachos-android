@@ -64,6 +64,43 @@ class LibraryIndex(val entries: List<ServerIndexEntry>) {
             .filter { (it.kind == null || it.kind == kind) && yearsClose(year, it.year) }
             .map { it.itemId }.distinct()
 
+    /**
+     * Nachos: titles that carry a number, by a quick key of their names (the key's upper bits, then the
+     * entry's place). A library of 75,000 titles takes this in a moment; the real comparison comes after.
+     */
+    private val numbered: LongArray by lazy {
+        val keys = ArrayList<Long>()
+        entries.forEachIndexed { i, e -> if (e.year != null && (e.ids.tmdb != null || e.ids.imdb != null)) e.names.mapTo(HashSet()) { quickKey(it) }.forEach { keys += (it shl PLACE_BITS) or i.toLong() } }
+        keys.toLongArray().also { it.sort() }
+    }
+
+    /** Titles with one of [names] and this [year] whose number is another title's: perhaps this one, under a wrong number. */
+    fun otherwiseNumbered(names: List<String>, year: Int?, kind: ServerMediaKind): List<ServerIndexEntry> {
+        if (year == null || names.isEmpty()) return emptyList()
+        val wanted = names.map(com.nuvio.tv.nachos.NachosTitleWords::plainWords).filter { it.isNotEmpty() }
+        return names.mapTo(HashSet()) { quickKey(it) }.flatMap { key ->
+            val from = key shl PLACE_BITS
+            var at = numbered.binarySearch(from).let { if (it < 0) -it - 1 else it }
+            buildList { while (at < numbered.size && numbered[at] ushr PLACE_BITS == from ushr PLACE_BITS) add(entries[(numbered[at++] and PLACE_MASK).toInt()]) }
+        }.distinct().filter { e ->
+            (e.kind == null || e.kind == kind) && kotlin.math.abs(e.year!! - year) <= 1 && e.names.any { com.nuvio.tv.nachos.NachosTitleWords.plainWords(it) in wanted }
+        }
+    }
+
+    private companion object {
+        const val PLACE_BITS = 21
+        const val PLACE_MASK = (1L shl PLACE_BITS) - 1
+
+        /** Letters and digits only, without "the" in front and a mark like "(IL)" at the end. */
+        fun quickKey(name: String): Long {
+            val end = if (name.endsWith(')')) name.lastIndexOf('(').takeIf { it > 0 } ?: name.length else name.length
+            val start = if (name.startsWith("the ", ignoreCase = true)) 4 else 0
+            var h = 1125899906842597L
+            for (i in start until end) { val c = name[i]; if (c.isLetterOrDigit()) h = 31 * h + c.lowercaseChar().code }
+            return (h xor (h ushr 40)) and ((1L shl (62 - PLACE_BITS)) - 1)
+        }
+    }
+
     /** The IMDb id the server has for a TMDB title. */
     private val imdbs: Map<Pair<ServerMediaKind?, Long>, String> by lazy {
         entries.mapNotNull { e -> e.ids.tmdb?.let { t -> e.ids.imdb?.let { (e.kind to t) to it } } }.toMap()
@@ -94,6 +131,7 @@ class ServerMatcher internal constructor(
     private val tmdbService: TmdbService,
     private val metaRepository: MetaRepository,
     private val store: LibraryIndexStore? = null,
+    private val claims: com.nuvio.tv.nachos.NachosClaims? = null,
     private val originalTitle: (tmdbId: Long, kind: ServerMediaKind) -> String? = { _, _ -> null }
 ) {
     @Inject
@@ -102,8 +140,10 @@ class ServerMatcher internal constructor(
         tmdbService: TmdbService,
         metaRepository: MetaRepository,
         tmdbMetadata: TmdbMetadataService,
-        store: com.nuvio.tv.nachos.NachosLibraryIndexStore
+        store: com.nuvio.tv.nachos.NachosLibraryIndexStore,
+        claims: com.nuvio.tv.nachos.NachosClaims
     ) : this(
+        claims = claims,
         repository = repository,
         tmdbService = tmdbService,
         metaRepository = metaRepository,
@@ -129,6 +169,36 @@ class ServerMatcher internal constructor(
     private val titleNames = object : LinkedHashMap<String, TitleName>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TitleName>): Boolean =
             size > TITLE_NAME_CACHE_SIZE
+    }
+
+    init {
+        // Another wrong number was found: the lists that are ready take it at once.
+        scope.launch {
+            com.nuvio.tv.nachos.NachosWrongIds.version.collect { version ->
+                if (version == 0) return@collect
+                val ready = synchronized(lock) { indexes.values.filter { it.ready != null } }
+                ready.forEach { build -> build.ready = LibraryIndex(corrected(build.ready!!.entries)) }
+                synchronized(lock) { lookups.clear() }
+                changed.value += 1
+            }
+        }
+    }
+
+    private fun corrected(entries: List<ServerIndexEntry>): List<ServerIndexEntry> = entries.map { e ->
+        val ids = com.nuvio.tv.nachos.NachosWrongIds.corrected(e.kind ?: kindOfLibrary(e), e.ids, e.year)
+        if (ids === e.ids) e else e.copy(ids = ids)
+    }
+
+    /** Of an entry whose library holds one kind only: the one a wrong number is known for. */
+    private fun kindOfLibrary(e: ServerIndexEntry): ServerMediaKind? = listOf(ServerMediaKind.SERIES, ServerMediaKind.MOVIE)
+        .firstOrNull { com.nuvio.tv.nachos.NachosWrongIds.corrected(it, e.ids, e.year) !== e.ids }
+
+    /** The server's items that are this title under another title's number; what is found is remembered. */
+    private suspend fun underWrongNumber(index: LibraryIndex, names: List<String>, year: Int?, kind: ServerMediaKind, tmdb: Long?): List<String> {
+        val checker = claims ?: return emptyList()
+        if (tmdb == null) return emptyList()
+        return index.otherwiseNumbered(names, year, kind).filter { it.ids.tmdb != tmdb && checker.isWrong(kind, it.ids, it.year) }
+            .onEach { com.nuvio.tv.nachos.NachosWrongIds.learn(kind, it.ids, it.year!!, tmdb) }.map { it.itemId }
     }
 
     fun request(type: String, videoId: String, season: Int?, episode: Int?): MatchRequest? {
@@ -194,7 +264,8 @@ class ServerMatcher internal constructor(
         return try {
             libraries.any { library -> 
                 val index = index(connection, library, forceRefresh = false)
-                index.lookup(ids, kind).isNotEmpty() || index.lookupByName(names, year, kind).isNotEmpty()
+                index.lookup(ids, kind).isNotEmpty() || index.lookupByName(names, year, kind).isNotEmpty() ||
+                    underWrongNumber(index, names, year, kind, ids.tmdb).isNotEmpty()
             }
         } catch (error: CancellationException) {
             throw error
@@ -229,6 +300,13 @@ class ServerMatcher internal constructor(
         return titleItemIds(connection, request, forceRefresh = false).map { ServerItemRef(connection.id, it) }
     }
 
+    /** Nachos: the title's own items on [connection], a movie or a show. */
+    suspend fun titleItems(connection: ServerConnection, type: String, contentId: String): List<ServerItemRef> {
+        ServerItemRef.parse(contentId)?.let { return if (it.connectionId == connection.id) listOf(it) else emptyList() }
+        val request = titleRequest(type, contentId) ?: return emptyList()
+        return titleItemIds(connection, request, forceRefresh = false).map { ServerItemRef(connection.id, it) }
+    }
+
     private suspend fun titleItemIds(connection: ServerConnection, request: MatchRequest, forceRefresh: Boolean): List<String> {
         val found = titleItemIdsById(connection, request, forceRefresh)
         if (found.isNotEmpty()) return found
@@ -240,7 +318,11 @@ class ServerMatcher internal constructor(
             try {
                 // (A first list of a large library goes on being made; playing doesn't wait for all of it.)
                 kotlinx.coroutines.withTimeoutOrNull(NAME_WAIT_MS) { index(connection, library, forceRefresh = false) }
-                    ?.lookupByName(names, request.year, request.kind).orEmpty()
+                    ?.let { index ->
+                        (if (request.ids.tmdb != null) index.lookup(TrackingExternalIds(tmdb = request.ids.tmdb), request.kind) else emptyList())
+                            .ifEmpty { index.lookupByName(names, request.year, request.kind) }
+                            .ifEmpty { underWrongNumber(index, names, request.year, request.kind, request.ids.tmdb) }
+                    }.orEmpty()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -322,7 +404,7 @@ class ServerMatcher internal constructor(
 
     private suspend fun index(connection: ServerConnection, library: ServerLibrary, forceRefresh: Boolean): LibraryIndex {
         val build = build(connection, library, forceRefresh)
-        return withTimeoutOrNull(INDEX_WAIT_MS) { build.result.await() } ?: run {
+        return withTimeoutOrNull(INDEX_WAIT_MS) { build.result.await().let { build.ready ?: it } } ?: run {
             Log.w(TAG, "${connection.providerId} library ${library.name} was not indexed within ${INDEX_WAIT_MS}ms")
             throw ServerException(ServerFailure.INCOMPLETE)
         }
@@ -346,7 +428,7 @@ class ServerMatcher internal constructor(
         }
         scope.launch {
             if (kept == null && !forceRefresh) store?.read(key)?.let { (entries, madeAt) ->
-                build.ready = LibraryIndex(entries)
+                build.ready = LibraryIndex(corrected(entries))
                 build.result.complete(build.ready!!)
                 if (now - madeAt < INDEX_TTL_MS) return@launch
             }

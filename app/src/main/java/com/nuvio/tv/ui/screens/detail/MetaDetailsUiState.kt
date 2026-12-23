@@ -50,7 +50,8 @@ data class MetaDetailsUiState(
     val sharedTrailerAudioUrl: String? = null,
     val sharedTrailerErrorMessage: String? = null,
     val selectedSharedTrailer: MetaTrailer? = null,
-    val trailerButtonEnabled: Boolean = false,
+    /** Nachos: trailers and extras that lie next to the title on the media server. */
+    val serverExtras: List<com.nuvio.tv.domain.model.MetaTrailer> = emptyList(),
     val librarySourceMode: LibrarySourceMode = LibrarySourceMode.LOCAL,
     val libraryListTabs: List<LibraryListTab> = emptyList(),
     val isInWatchlist: Boolean = false,

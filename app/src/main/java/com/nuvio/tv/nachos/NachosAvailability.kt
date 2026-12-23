@@ -91,7 +91,14 @@ class NachosAvailability @Inject constructor(
         return coroutineScope { items.map { item -> async { item.takeIf { isOnServer(it) } } }.awaitAll() }.filterNotNull()
     }
 
-    suspend fun isOnServer(item: MetaPreview): Boolean {
+    /** For each title whether it's on a connected server; null when nobody could say. */
+    suspend fun known(items: List<MetaPreview>): List<Boolean?> = coroutineScope {
+        items.map { item -> async { check(item) } }.awaitAll()
+    }
+
+    suspend fun isOnServer(item: MetaPreview): Boolean = check(item) == true
+
+    private suspend fun check(item: MetaPreview): Boolean? {
         val type = item.rawType
         val key = "$type:${item.id}"
         val kind = ServerMediaKind.fromContentType(type) ?: return false
@@ -112,11 +119,11 @@ class NachosAvailability @Inject constructor(
                 repository.enabledConnections()
                     .filter { matcher.supports(it, kind) }
                     .any { matcher.match(it, request, forceRefresh = false).isNotEmpty() }
-            } } ?: return false
+            } } ?: return null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return false
+            return null
         }
         synchronized(known) { known[key] = found to System.currentTimeMillis() }
         scheduleSave()

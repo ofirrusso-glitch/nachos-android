@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.nachos.NachosKindMark
 import androidx.compose.foundation.layout.Row
 import com.nuvio.tv.nachos.nachosPoster
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -1511,6 +1512,8 @@ private fun ModernCarouselCard(
             } else {
                 MonochromePosterPlaceholder(modifier = mediaLayerModifier)
             }
+
+            if (isCollectionFolder) NachosKindMark(payload?.kind)
 
             // GIF overlay: renders on top of image or emoji, visible only once loaded
             if (!focusGifUrl.isNullOrBlank()) {

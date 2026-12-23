@@ -444,7 +444,7 @@ private fun TabbedGridContent(
                                 text = if (tab.isAllTab) stringResource(R.string.collections_tab_all) else tab.label,
                                 style = MaterialTheme.typography.labelLarge
                             )
-                            if (uiState.catalogTypeSuffixEnabled && tab.typeLabel.isNotBlank()) {
+                            if (tab.typeLabel.isNotBlank()) {
                                 val localizedType = when {
                                     tab.isAllTab -> stringResource(R.string.collections_tab_combined)
                                     tab.rawType.lowercase() == "movie" -> stringResource(R.string.type_movie)
@@ -1019,7 +1019,7 @@ private fun RowsContent(
                             seeAllLabel = loadMoreLabel,
                             showPosterLabels = true,
                             showAddonName = false,
-                            showCatalogTypeSuffix = uiState.catalogTypeSuffixEnabled,
+                            showCatalogTypeSuffix = uiState.nachosType == null,
                             isItemWatched = isItemWatched,
                             onItemFocus = onItemFocus,
                             listState = listState,

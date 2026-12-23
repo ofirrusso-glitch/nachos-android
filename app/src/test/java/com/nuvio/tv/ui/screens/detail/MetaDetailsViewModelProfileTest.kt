@@ -266,7 +266,8 @@ class MetaDetailsViewModelProfileTest {
             mockk<MetaDetailsSessionState>(relaxed = true) { every { getNextToWatch(any(), any(), any(), any()) } returns null },
             holder, mockk(relaxed = true),
             mockk<SimklSyncRepository>(relaxed = true) { every { state } returns MutableStateFlow(SimklSyncState()) },
-            mockk(relaxed = true), SavedStateHandle(mapOf("itemId" to contentId, "itemType" to itemType))
+            mockk(relaxed = true), dagger.Lazy { mockk<com.nuvio.tv.nachos.NachosExtras> { io.mockk.coEvery { of(any(), any()) } returns emptyList() } },
+            SavedStateHandle(mapOf("itemId" to contentId, "itemType" to itemType))
         )
     }
 

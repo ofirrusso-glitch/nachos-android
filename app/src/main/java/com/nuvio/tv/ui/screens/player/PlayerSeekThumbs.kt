@@ -26,7 +26,10 @@ internal fun PlayerSeekThumbsHook(viewModel: PlayerViewModel) {
             delay(2_000)
         }
     }
-    DisposableEffect(Unit) { onDispose { SeekThumbs.close(SeekThumbs.Owner.MAIN) } }
+    DisposableEffect(Unit) {
+        com.nuvio.tv.nachos.NachosPlay.watching = true
+        onDispose { com.nuvio.tv.nachos.NachosPlay.watching = false; SeekThumbs.close(SeekThumbs.Owner.MAIN) }
+    }
 }
 
 private fun update(context: android.content.Context, viewModel: PlayerViewModel) {

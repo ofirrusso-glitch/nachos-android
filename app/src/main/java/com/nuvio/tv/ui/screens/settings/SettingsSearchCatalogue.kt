@@ -205,6 +205,7 @@ internal fun settingsSearchCatalogue(
     group(SettingsCategory.APPEARANCE) {
         row(R.string.appearance_amoled_mode, R.string.appearance_amoled_mode_subtitle)
         row(R.string.appearance_language, R.string.appearance_language_subtitle)
+        row(R.string.nachos_set_poster_size)
     }
     group(SettingsCategory.VPN) {
         row(VpnR.string.vpn_wireguard_title, VpnR.string.vpn_wireguard_detail)
@@ -268,7 +269,29 @@ internal fun settingsSearchCatalogue(
         row("Your Country", "For Airing Today and movie release dates")
         row("Airing Today: Leave Out News and Talk Shows", "Also sports and panel shows")
     }
-    if (essentialMode) {
+    // Nachos: the pages that follow the person; Nuvio's technical ones aren't shown, so they aren't found.
+    group(SettingsCategory.PLAYBACK) {
+        if (!com.nuvio.tv.NachosFeatures.TECHNICAL_SETTINGS) {
+            row(R.string.nachos_set_auto_next, R.string.nachos_set_auto_next_sub)
+            row(R.string.nachos_set_auto_skip, R.string.nachos_set_auto_skip_sub)
+            row(R.string.nachos_set_seek_step, R.string.nachos_set_seek_step_sub)
+            row(R.string.nachos_set_seek_previews, R.string.nachos_set_seek_previews_sub)
+            row(R.string.nachos_set_speed, R.string.nachos_set_speed_sub)
+            row(R.string.nachos_set_audio, R.string.nachos_set_audio_sub)
+        }
+    }
+    group(SettingsCategory.SUBTITLES) {
+        row(R.string.nachos_set_subtitles_on, R.string.nachos_set_subtitles_on_sub)
+        row(R.string.nachos_set_subtitles_language)
+        row(R.string.nachos_set_subtitles_size)
+        row(R.string.nachos_set_subtitles_color)
+        row(R.string.nachos_set_subtitles_background)
+        row(R.string.nachos_set_subtitles_outline)
+        row(R.string.nachos_set_subtitles_shadow)
+        row(R.string.nachos_set_subtitles_bold)
+    }
+    if (!com.nuvio.tv.NachosFeatures.TECHNICAL_SETTINGS) Unit
+    else if (essentialMode) {
         group(SettingsCategory.PLAYBACK) {
             row(R.string.essential_stream_selection, R.string.essential_stream_selection_subtitle)
             row(R.string.essential_autoplay_next_episode, R.string.essential_autoplay_next_episode_subtitle)

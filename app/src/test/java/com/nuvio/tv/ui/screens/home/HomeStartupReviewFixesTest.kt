@@ -95,8 +95,12 @@ class HomeStartupReviewFixesTest {
 
     private val created = mutableListOf<HomeViewModel>()
 
+    @org.junit.Before
+    fun nachosParts() = NachosHomeParts.install()
+
     @After
     fun tearDown() = runBlocking {
+        NachosHomeParts.remove()
         cancelViewModels()
     }
 

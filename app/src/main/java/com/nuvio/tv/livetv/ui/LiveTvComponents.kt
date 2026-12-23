@@ -1,5 +1,6 @@
 package com.nuvio.tv.livetv.ui
 
+import com.nuvio.tv.nachos.nachosPage
 import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.model.LiveSubtitleAppearance
 
@@ -373,7 +374,7 @@ internal fun resolveBackdrop(style: String): String {
 internal fun Modifier.guideBackdrop(styleKey: String, modern: Boolean = ModernLook.on): Modifier {
     // Modern Interface: one flat charcoal, no colored glow (unless a background colour is picked: see MuiLiveTvScreen).
     if (modern) return this.background(ModernLook.Background)
-    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return this.background(NachosLiveLook.Background)
+    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return this.nachosPage()
     val style = resolveBackdrop(styleKey)
     if (style == GuideColors.BLACK_BACKDROP) return this.background(Color.Black)
     // One modifier per style, kept across redraws. Built fresh on every pass, its picture was
@@ -414,9 +415,9 @@ private fun backdropBrushes(style: String, w: Float, h: Float): List<Brush> {
  * The same backdrop drawn by hand over a [w] x [h] area (the whole screen): the preview window's
  * rounded corners are painted over the video's square corners with exactly what's behind them.
  */
-internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGuideBackdrop(style: String, w: Float, h: Float) {
-    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) {
-        drawRect(NachosLiveLook.Background, size = androidx.compose.ui.geometry.Size(w, h))
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGuideBackdrop(style: String, w: Float, h: Float, page: com.nuvio.tv.nachos.NachosPagePaint? = null) {
+    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK && page != null) {
+        page.paint(this, androidx.compose.ui.geometry.Size(w, h))
         return
     }
     if (style == GuideColors.BLACK_BACKDROP) {
@@ -455,13 +456,12 @@ internal val GuideGlassEdge: Color
     get() = if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) Color.Transparent else Color.White.copy(alpha = 0.10f)
 
 /**
- * Nachos look for the Live TV guide (like the app's own screens): a flat near-black page, charcoal
+ * Nachos look for the Live TV guide (like the app's own screens): the app's own page, dark navy
  * rounded tiles with no glass edge, and focus as a lighter tile with a soft white outline.
  */
 internal object NachosLiveLook {
-    val Background = Color(0xFF111111)
-    val Tile = Color(0xFF232326)
-    val TileRaised = Color(0xFF2C2C30)
+    val Tile = Color(0xFF1E222E)
+    val TileRaised = Color(0xFF282D3B)
     val Focus = Color(0xFF46464C)
     val FocusRing = Color.White.copy(alpha = 0.85f)
     val Corner = 12.dp
@@ -593,6 +593,8 @@ internal object DeadLogos {
 @Composable
 internal fun ThemeGlow(backdrop: String, modifier: Modifier = Modifier) {
     if (ModernLook.on || com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return // flat background, no glow
+    // (The page has its own light, which goes on behind the menu; this one started below it, in a line.)
+    if (com.nuvio.tv.NachosFeatures.LIVE_NACHOS_LOOK) return
     val style = resolveBackdrop(backdrop)
     if (style == GuideColors.BLACK_BACKDROP) return
     val accent = NuvioTheme.colors.Secondary

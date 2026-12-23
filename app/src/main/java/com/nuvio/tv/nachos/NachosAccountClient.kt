@@ -200,6 +200,18 @@ class NachosAccountClient @Inject constructor() {
     suspend fun today(session: NachosSession): String =
         post("/functions/v1/nachos", buildJsonObject { put("action", "today") }, session.accessToken).toString()
 
+    /** Many titles in one request (see [NachosTitleCards]). */
+    suspend fun cards(session: NachosSession, titles: List<String>, language: String, onlyRating: Boolean): String =
+        post("/functions/v1/nachos", buildJsonObject {
+            put("action", "cards")
+            put("language", language)
+            if (onlyRating) put("fields", "rating")
+            put("titles", kotlinx.serialization.json.JsonArray(titles.map(::JsonPrimitive)))
+        }, session.accessToken).toString()
+
+    suspend fun my(session: NachosSession, profileId: Int, language: String): String =
+        post("/functions/v1/nachos", buildJsonObject { put("action", "my"); put("profile", profileId); put("language", language) }, session.accessToken).toString()
+
     /** Throws when the owner doesn't let this person download (or this device isn't theirs any more). */
     suspend fun downloadAllowed(session: NachosSession, deviceId: String) {
         rpc(session, "nachos_download_allowed", buildJsonObject { put("p_device_id", deviceId) })

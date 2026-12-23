@@ -15,6 +15,13 @@ import com.nuvio.tv.domain.model.WatchProgress
 import com.nuvio.tv.domain.model.WatchedItem
 import com.nuvio.tv.domain.repository.LibraryRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
+import com.nuvio.tv.nachos.NachosGenres
+import com.nuvio.tv.nachos.NachosMy
+import com.nuvio.tv.nachos.NachosMyAnswer
+import com.nuvio.tv.nachos.NachosStanding
+import com.nuvio.tv.nachos.NachosStats
+import com.nuvio.tv.nachos.NachosStatus
+import com.nuvio.tv.nachos.NachosTasteProfile
 import com.nuvio.tv.nachos.NachosIds
 import com.nuvio.tv.nachos.NachosKids
 import com.nuvio.tv.nachos.NachosMark
@@ -28,6 +35,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,13 +62,17 @@ data class MyNachosState(
     val saved: List<MetaPreview> = emptyList(),
     val liked: List<MetaPreview> = emptyList(),
     val history: List<MetaPreview> = emptyList(),
+    /** Where the profile stands with its titles, from the backend; empty until it answered once. */
+    val standings: List<Pair<NachosStatus, List<MetaPreview>>> = emptyList(),
+    val stats: NachosStats? = null,
     /** Genre and its strength; empty until the profile watched or marked enough. */
     val genres: List<Pair<String, Float>> = emptyList(),
+    val taste: NachosTasteProfile? = null,
     val forYou: List<MetaPreview> = emptyList(),
     /** Saved from an add-on: that add-on, by "type:id". */
     val addons: Map<String, String> = emptyMap()
 ) {
-    val empty: Boolean get() = !loading && continueWatching.isEmpty() && saved.isEmpty() && liked.isEmpty() && history.isEmpty()
+    val empty: Boolean get() = !loading && continueWatching.isEmpty() && saved.isEmpty() && liked.isEmpty() && history.isEmpty() && standings.isEmpty()
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -67,6 +82,7 @@ class MyNachosViewModel @Inject constructor(
     private val progress: WatchProgressRepository,
     private val recommendations: NachosRecommendations,
     private val cards: NachosTitleCards,
+    private val my: NachosMy,
     private val kids: NachosKids,
     private val layout: LayoutPreferenceDataStore,
     private val watchedSeries: WatchedSeriesStateHolder,
@@ -77,6 +93,14 @@ class MyNachosViewModel @Inject constructor(
 
     private val mutableForYou = MutableStateFlow<Pair<Int, List<MetaPreview>>>(0 to emptyList())
 
+    /** The kept answer at once, then a new one: when the page opens and after something was watched, marked or saved. */
+    @OptIn(FlowPreview::class)
+    private fun answers(profile: Int): Flow<NachosMyAnswer?> = flow {
+        emit(my.kept(profile))
+        merge(progress.allProgress, progress.watchedItems, library.libraryItems, recommendations.changes).map { }
+            .debounce(GATHER_MS).transformLatest { emitAll(my.fresh(profile, nachosAppLanguage())) }.collect { emit(it) }
+    }
+
     /** Changes with the profile: nothing of one profile is ever shown under another. */
     val state: StateFlow<MyNachosState> = profiles.activeProfileId.flatMapLatest { profile ->
         flow {
@@ -85,16 +109,17 @@ class MyNachosViewModel @Inject constructor(
             val source: Flow<Source> = combine(
                 library.libraryItems, progress.allProgress, progress.watchedItems, combine(recommendations.changes, NachosIds.version) { a, b -> a to b }.distinctUntilChanged()
             ) { saved, all, watched, _ -> Source(profile, saved, all, watched, recommendations.marks(profile)) }
-            val shown = source.transformLatest { from ->
+            val shown = combine(source, answers(profile).distinctUntilChanged()) { from, answer -> from to answer }.transformLatest { (from, answer) ->
                 val language = nachosAppLanguage()
                 val history = NachosMyRules.history(from.watched, from.progress)
                 val liked = NachosMyRules.liked(from.marks)
                 val saved = from.saved.sortedByDescending { it.listedAt }
-                val first = cards.kept(language)
-                emit(build(from, saved, liked, history, first))
                 val wanted = liked.take(PART) + saved.take(PART).mapNotNull { NachosIds.title(it.type, it.id) } +
-                    history.take(PART).mapNotNull { NachosIds.title(it.rawType, it.id) }
-                if (wanted.any { it !in first }) emit(build(from, saved, liked, history, cards.of(wanted, language)))
+                    history.take(PART).mapNotNull { NachosIds.title(it.rawType, it.id) } +
+                    answer?.statuses?.values.orEmpty().flatMap { it.map(NachosStanding::title) }
+                val first = cards.kept(wanted.distinct(), language)
+                emit(build(from, answer, saved, liked, history, first))
+                if (wanted.any { it !in first }) emit(build(from, answer, saved, liked, history, cards.of(wanted.distinct(), language)))
             }
             combine(shown, mutableForYou, layout.customPosterUrlPattern, layout.customPosterEnabledScreens) { s, forYou, pattern, screens ->
                 val address = patternForScreen(pattern, CustomPosterScreen.LIBRARY, screens)
@@ -123,9 +148,15 @@ class MyNachosViewModel @Inject constructor(
         }
     }
 
-    private fun build(from: Source, saved: List<LibraryEntry>, liked: List<String>, history: List<MetaPreview>, cards: Map<String, MetaPreview>): MyNachosState {
+    private fun build(from: Source, answer: NachosMyAnswer?, saved: List<LibraryEntry>, liked: List<String>, history: List<MetaPreview>, cards: Map<String, MetaPreview>): MyNachosState {
         fun complete(item: MetaPreview) = NachosMyRules.complete(item, NachosIds.title(item.rawType, item.id)?.let(cards::get))
         val seen = history.map(::complete).filter { it.name.isNotBlank() }
+        val hebrew = nachosAppLanguage() == "he"
+        val local = seen.associateBy { NachosIds.title(it.rawType, it.id) }
+        val standings = answer?.statuses.orEmpty().map { (status, titles) ->
+            status to titles.mapNotNull { t -> (local[t.title] ?: cards[t.title])?.let { NachosMyRules.standing(it, t) } }
+        }.filter { it.second.isNotEmpty() }
+        val top = answer?.taste?.genres?.firstOrNull()?.second ?: 0f
         return MyNachosState(
             profileId = from.profile, loading = false,
             continueWatching = NachosMyRules.continueWatching(from.progress).filter { it.name.isNotBlank() }.map { p ->
@@ -138,7 +169,15 @@ class MyNachosViewModel @Inject constructor(
             saved = saved.map { complete(it.toMetaPreview()) },
             liked = liked.mapNotNull(cards::get),
             history = seen,
-            genres = if (NachosMyRules.knowsTaste(history, from.marks)) NachosMyRules.genres(seen, from.marks, cards) else emptyList(),
+            standings = standings,
+            stats = answer?.stats?.takeIf { it.movies + it.episodes > 0 },
+            // The backend's word, the same on every device; this TV's own count only while there is none.
+            genres = when {
+                answer != null -> answer.taste?.genres.orEmpty().mapNotNull { (id, share) -> NachosGenres.name(id, hebrew)?.let { it to if (top > 0) share / top else 0f } }
+                NachosMyRules.knowsTaste(history, from.marks) -> NachosMyRules.genres(seen, from.marks, cards)
+                else -> emptyList()
+            },
+            taste = answer?.taste,
             addons = saved.mapNotNull { entry -> entry.addonBaseUrl?.takeIf { it.isNotBlank() }?.let { "${entry.type}:${entry.id}" to it } }.toMap()
         )
     }
@@ -156,5 +195,6 @@ class MyNachosViewModel @Inject constructor(
     private companion object {
         /** Titles of one part that get their full card (the rest show what was saved with them). */
         const val PART = 40
+        const val GATHER_MS = 1_500L
     }
 }

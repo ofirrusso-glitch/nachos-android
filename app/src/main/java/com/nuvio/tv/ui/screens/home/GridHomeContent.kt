@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.nachos.NachosKindMark
+import com.nuvio.tv.nachos.nachosKindOf
 import com.nuvio.tv.nachos.nachosPage
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -1161,6 +1163,8 @@ private fun GridCollectionFolderCard(
                     onSuccess = { gifLoaded = true }
                 )
             }
+
+            NachosKindMark(remember(folder) { nachosKindOf(folder) })
 
             if (!folder.hideTitle) {
                 Box(

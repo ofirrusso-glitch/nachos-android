@@ -17,11 +17,10 @@ internal enum class SettingsCategory(val group: SettingsRailGroup) {
     PROFILES(SettingsRailGroup.YOU),
     WATCH_PARTY(SettingsRailGroup.YOU),
     APPEARANCE(SettingsRailGroup.LOOK),
-    LAYOUT(SettingsRailGroup.LOOK),
     SIDE_MENU(SettingsRailGroup.LOOK), // Live TV fork
     CONTENT_DISCOVERY(SettingsRailGroup.WATCH),
     PLAYBACK(SettingsRailGroup.WATCH),
-    REMOTE_BUTTONS(SettingsRailGroup.WATCH), // Live TV fork
+    SUBTITLES(SettingsRailGroup.WATCH), // Nachos
     LIVE_TV(SettingsRailGroup.EXTRAS), // Live TV fork
     ON_DEMAND(SettingsRailGroup.EXTRAS), // Live TV fork
     SPORTS(SettingsRailGroup.EXTRAS), // Live TV fork
@@ -31,6 +30,9 @@ internal enum class SettingsCategory(val group: SettingsRailGroup) {
     VPN(SettingsRailGroup.EXTRAS),
     INTEGRATION(SettingsRailGroup.SERVICES),
     TRACKING(SettingsRailGroup.SERVICES),
+    // Nachos: what belongs to this TV and stays on it comes last (the same order in every Nachos app).
+    LAYOUT(SettingsRailGroup.SYSTEM),
+    REMOTE_BUTTONS(SettingsRailGroup.SYSTEM), // Live TV fork
     ADVANCED(SettingsRailGroup.SYSTEM),
     ABOUT(SettingsRailGroup.SYSTEM),
     DEBUG(SettingsRailGroup.SYSTEM),
@@ -67,8 +69,9 @@ internal fun visibleSettingsCategories(
         SettingsCategory.TRACKING -> false
         SettingsCategory.SIDE_MENU -> !com.nuvio.tv.NachosFeatures.TOP_NAV
         // Nachos: the basics are the owner's (dashboard): player engine, sources, quality rules,
-        // subtitle providers, API keys and technical options. People keep the look-and-feel pages.
-        SettingsCategory.PLAYBACK, SettingsCategory.INTEGRATION, SettingsCategory.ADVANCED ->
+        // subtitle providers, API keys and technical options. People keep the look-and-feel pages, and
+        // Playback and Subtitles hold the choices that follow them to every device.
+        SettingsCategory.INTEGRATION, SettingsCategory.ADVANCED ->
             com.nuvio.tv.NachosFeatures.TECHNICAL_SETTINGS
         else -> true
     }

@@ -57,7 +57,8 @@ class NachosServerSearch @Inject constructor(
     private val matcher: ServerMatcher,
     private val repository: ServerRepository,
     private val tmdbApi: TmdbApi,
-    private val tmdb: TmdbService
+    private val tmdb: TmdbService,
+    private val claims: NachosClaims
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val titles = ConcurrentHashMap<String, ServerTitle>()
@@ -144,8 +145,25 @@ class NachosServerSearch @Inject constructor(
         }.collect { (l, h, o, complete) ->
             if (l == null && o == null) return@collect
             val answer = answer(run.query, l.orEmpty(), h.orEmpty(), o.orEmpty(), complete)
+            if (complete) scope.launch { correct(l.orEmpty(), h.orEmpty()) }
             // An empty row in the middle would show "nothing found" for a moment.
             if (complete || answer.movies.isNotEmpty() || answer.shows.isNotEmpty()) run.answer.value = answer
+        }
+    }
+
+    /**
+     * Titles in the results that carry another title's number: once TMDB confirms that the number is
+     * another's, the right one is remembered, and the result opens the right page.
+     */
+    private suspend fun correct(library: List<Item>, hits: List<NachosSearchRules.Hit>) {
+        val items = library.filter { it.entry.year != null && (it.entry.ids.tmdb != null || it.entry.ids.imdb != null) }.associateBy { it.key }
+        val suspects = NachosSearchRules.mislabelled(items.values.map { title(it.key, it.kind == ServerMediaKind.SERIES, it.entry.names, it.entry.ids.tmdb, it.entry.ids.imdb, it.entry.year) }, hits)
+        for ((title, hit) in suspects.take(8)) {
+            val item = items.getValue(title.key)
+            if (!claims.isWrong(item.kind, item.entry.ids, item.entry.year)) continue
+            NachosWrongIds.learn(item.kind, item.entry.ids, item.entry.year!!, hit.tmdb)
+            titles.remove(title.key)
+            last = null // the next look at these results reads them with the right number
         }
     }
 

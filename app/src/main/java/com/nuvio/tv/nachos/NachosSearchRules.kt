@@ -22,6 +22,15 @@ object NachosTitleWords {
         return if (words.size > 1 && words[0] in ARTICLES) words.drop(1) else words
     }
 
+    private val MARK = Regex("""\s*\((?:[A-Z]{2,3}|\d{4})\)\s*$""")
+
+    /** The same without what TMDB or a server adds to tell two titles apart: "The Next Star (IL)", "Title (2013)". */
+    fun plainWords(text: String): List<String> {
+        var t = text
+        while (true) { val next = MARK.replace(t, ""); if (next == t || next.isBlank()) break; t = next }
+        return words(t)
+    }
+
     /** Without the Hebrew "and" and then "the" in front, each only when enough of the word is left. */
     fun bare(word: String): String {
         var w = word
@@ -53,6 +62,8 @@ object NachosSearchRules {
         if (typed.isEmpty()) return emptyList()
         val cache = HashMap<String, List<String>>()
         fun words(name: String) = cache.getOrPut(name) { NachosTitleWords.words(name) }
+        val plainCache = HashMap<String, List<String>>()
+        fun plain(name: String) = plainCache.getOrPut(name) { NachosTitleWords.plainWords(name) }
         val byTmdb = HashMap<Pair<Boolean, Long>, Int>()
         hits.forEachIndexed { i, h -> byTmdb.putIfAbsent(h.series to h.tmdb, i) }
         val byImdb = HashMap<String, Int>()
@@ -61,12 +72,7 @@ object NachosSearchRules {
         fun hitOf(t: Title): Int? {
             t.tmdb?.let { byTmdb[t.series to it] }?.let { return it }
             t.imdb?.let { byImdb[it] }?.let { return it }
-            if (t.tmdb != null || t.imdb != null) return null
-            return hits.indices.firstOrNull { i ->
-                val h = hits[i]
-                h.series == t.series && (h.year == null || t.year == null || kotlin.math.abs(h.year - t.year) <= 1) &&
-                    t.names.any { mine -> words(mine).isNotEmpty() && h.names.any { words(it) == words(mine) } }
-            }
+            return byName(t, hits) { plain(it) }
         }
 
         class Placed(val title: Title, val rank: Int, val hit: Int, val first: String)
@@ -82,6 +88,32 @@ object NachosSearchRules {
                 .thenByDescending { it.title.year ?: Int.MIN_VALUE }
                 .thenBy { it.first }.thenBy { it.title.key }
         ).map { Found(it.title, it.rank) }
+    }
+
+    /**
+     * The answer with this title's name and year. One that carries a number of its own needs both years:
+     * the server gave it another title's number (see [NachosWrongIds]).
+     */
+    private inline fun byName(t: Title, hits: List<Hit>, words: (String) -> List<String>): Int? {
+        val numbered = t.tmdb != null || t.imdb != null
+        val mine = t.names.map { words(it) }.filter { it.isNotEmpty() }
+        for (i in hits.indices) {
+            val h = hits[i]
+            if (h.series != t.series) continue
+            val years = if (h.year == null || t.year == null) !numbered else kotlin.math.abs(h.year - t.year) <= 1
+            if (years && h.names.any { name -> words(name) in mine }) return i
+        }
+        return null
+    }
+
+    /** Titles that carry a number TMDB's search didn't answer with, and the answer that has their name and year. */
+    fun mislabelled(library: List<Title>, hits: List<Hit>): List<Pair<Title, Hit>> {
+        val tmdb = hits.mapTo(HashSet()) { it.series to it.tmdb }
+        val imdb = hits.mapNotNullTo(HashSet()) { it.imdb }
+        val had = library.mapNotNullTo(HashSet()) { t -> t.tmdb?.let { t.series to it } }
+        return library.filter { t -> (t.tmdb != null || t.imdb != null) && (t.series to t.tmdb) !in tmdb && t.imdb !in imdb }
+            // (A title the server has under its right number as well needs no other.)
+            .mapNotNull { t -> byName(t, hits) { NachosTitleWords.plainWords(it) }?.let { t to hits[it] } }.filter { (t, h) -> (t.series to h.tmdb) !in had }
     }
 
     private fun nameRank(typed: List<String>, names: List<List<String>>): Int? {

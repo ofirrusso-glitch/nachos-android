@@ -97,7 +97,9 @@ sealed class ModernPayload {
         val titleLogoUrl: String?,
         val coverEmoji: String? = null,
         val textCardTint: Long? = null,
-        val textCardLocked: Boolean = false
+        val textCardLocked: Boolean = false,
+        /** What the card opens: "movie", "series", or null (both). */
+        val kind: String? = null
     ) : ModernPayload()
 }
 
@@ -644,7 +646,8 @@ internal fun buildCollectionFolderItem(
             titleLogoUrl = folder.titleLogoUrl,
             coverEmoji = folder.coverEmoji,
             textCardTint = folder.textCardTint,
-            textCardLocked = folder.textCardLocked
+            textCardLocked = folder.textCardLocked,
+            kind = com.nuvio.tv.nachos.nachosKindOf(folder)
         )
     )
 }

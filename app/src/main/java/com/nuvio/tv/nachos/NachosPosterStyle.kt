@@ -39,8 +39,9 @@ data class NachosPosterStyle(
 
     data class Words(val tag: String, val genre: String, val rating: String)
 
-    /** [place]: in today's list, 0 when it isn't there. [votes]: null when nobody said how many there are. */
-    fun words(score: Double?, votes: Int?, genre: String, released: String?, place: Int, numbered: Boolean, hebrew: Boolean, today: LocalDate = LocalDate.now()): Words {
+    /** [place]: in today's list, 0 when it isn't there. [votes]: TMDB's, null when nobody said how many
+     *  there are. [combined]: [score] is the average of several platforms, which left out the ones with hardly any votes. */
+    fun words(score: Double?, votes: Int?, genre: String, released: String?, place: Int, numbered: Boolean, hebrew: Boolean, today: LocalDate = LocalDate.now(), combined: Boolean = false): Words {
         val day = released?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val tag = tags.firstNotNullOfOrNull { t ->
             when (t) {
@@ -49,7 +50,7 @@ data class NachosPosterStyle(
                 is Tag.Top -> if (score != null && score >= t.min && (votes ?: 0) >= 1000) (if (hebrew) "מדורג גבוה" else "Top rated") else null
             }
         }.orEmpty()
-        val enough = score != null && score > 0 && (votes == null || votes >= 10)
+        val enough = score != null && score > 0 && (combined || votes == null || votes >= 10)
         return Words(tag, if (this.genre) genre else "", if (rating && enough) String.format(Locale.US, "%.1f", score) else "")
     }
 

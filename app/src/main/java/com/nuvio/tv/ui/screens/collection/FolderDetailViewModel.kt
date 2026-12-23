@@ -129,7 +129,7 @@ data class FolderDetailGridFocusState(
 )
 
 private const val TRAILER_PREVIEW_DEBOUNCE_MS = 180L
-private const val MIN_FOLDER_ROW_ITEMS = 3
+private const val REBUILD_PAUSE_MS = 120L
 
 @HiltViewModel
 class FolderDetailViewModel @Inject constructor(
@@ -508,7 +508,23 @@ class FolderDetailViewModel @Inject constructor(
         rebuildFollowLayoutState()
     }
 
+    private var rebuilding: Job? = null
+    @Volatile private var rebuildAgain = false
+
+    /** Several lists that come within a moment are one new drawing, not one each: every drawing goes over all rows. */
     private fun rebuildFollowLayoutState() {
+        rebuildAgain = true
+        if (rebuilding?.isActive == true) return
+        rebuilding = viewModelScope.launch {
+            while (rebuildAgain) {
+                rebuildAgain = false
+                rebuildNow()
+                delay(REBUILD_PAUSE_MS)
+            }
+        }
+    }
+
+    private suspend fun rebuildNow() {
         val state = _uiState.value
         if (state.viewMode != FolderViewMode.FOLLOW_LAYOUT) return
         val sourceTabs = state.tabs.filter { !it.isAllTab }
@@ -566,8 +582,8 @@ class FolderDetailViewModel @Inject constructor(
             loadedRows
         }
 
-        // Nachos: a finished row with only one or two titles (on the server) is left out.
-        val allRows = allRowsAll.filter { it.isLoading || it.hasMore || it.items.size >= MIN_FOLDER_ROW_ITEMS }
+        // Nachos: only a list with nothing in it is left out (one with one or two titles used to be, too).
+        val allRows = allRowsAll.filter { it.isLoading || it.hasMore || it.items.isNotEmpty() }
         if (allRows.isEmpty() && state.nachosInside == null) return
 
         val homeRows = listOfNotNull(state.nachosInside?.let { HomeRow.CollectionRow(it) }) + allRows.map { HomeRow.Catalog(it) }
@@ -606,7 +622,7 @@ class FolderDetailViewModel @Inject constructor(
         // Build modern presentation off the main thread to avoid jank.
         val needsModernPresentation = _uiState.value.homeLayout == HomeLayout.MODERN
         if (needsModernPresentation) {
-            viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 val tmdbSettings = tmdbSettingsDataStore.settings.first()
                 val currentHomeLayout = _uiState.value.homeLayout
                 val tmdbEnabledForModern = tmdbSettings.enabled &&
@@ -620,7 +636,8 @@ class FolderDetailViewModel @Inject constructor(
                         continueWatchingItems = emptyList(),
                         upcomingItems = emptyList(),
                         useLandscapePosters = state.modernLandscapePostersEnabled,
-                        showCatalogTypeSuffix = state.catalogTypeSuffixEnabled,
+                        // Two lists can have one name: without the switch at the top, the row itself says what it holds.
+                        showCatalogTypeSuffix = state.nachosType == null,
                         showFullReleaseDate = state.showFullReleaseDate,
                         showImdbRatings = state.homeImdbRatingsVisibility.showRatings,
                         localeTag = com.nuvio.tv.LocaleCache.localeTag
@@ -644,7 +661,7 @@ class FolderDetailViewModel @Inject constructor(
                         alwaysShowLandscapeClearlogo = s.alwaysShowLandscapeClearlogo,
                         heroDescriptionAutoScrollEnabled = s.heroDescriptionAutoScrollEnabled,
                         catalogAddonNameEnabled = s.catalogAddonNameEnabled,
-                        catalogTypeSuffixEnabled = s.catalogTypeSuffixEnabled,
+                        catalogTypeSuffixEnabled = s.nachosType == null,
                         focusedPosterBackdropExpandEnabled = s.focusedPosterBackdropExpandEnabled,
                         focusedPosterBackdropExpandDelaySeconds = s.focusedPosterBackdropExpandDelaySeconds,
                         focusedPosterBackdropTrailerEnabled = s.focusedPosterBackdropTrailerEnabled,
@@ -682,7 +699,7 @@ class FolderDetailViewModel @Inject constructor(
                     alwaysShowLandscapeClearlogo = s.alwaysShowLandscapeClearlogo,
                     heroDescriptionAutoScrollEnabled = s.heroDescriptionAutoScrollEnabled,
                     catalogAddonNameEnabled = s.catalogAddonNameEnabled,
-                    catalogTypeSuffixEnabled = s.catalogTypeSuffixEnabled,
+                    catalogTypeSuffixEnabled = s.nachosType == null,
                     focusedPosterBackdropExpandEnabled = s.focusedPosterBackdropExpandEnabled,
                     focusedPosterBackdropExpandDelaySeconds = s.focusedPosterBackdropExpandDelaySeconds,
                     focusedPosterBackdropTrailerEnabled = s.focusedPosterBackdropTrailerEnabled,
@@ -1122,7 +1139,8 @@ class FolderDetailViewModel @Inject constructor(
                         _uiState.update { s ->
                             val tabs = s.tabs.toMutableList()
                             val currentRow = tabs.getOrNull(tabIndex)?.catalogRow
-                            val filteredData = result.data.filteredForRelease(
+                            // (A list somebody made is shown as it is, with what isn't out yet.)
+                            val filteredData = if (source.picked != null || source.mdbList != null) result.data else result.data.filteredForRelease(
                                 hideUnreleased = s.hideUnreleasedContent,
                                 treatMissingDateAsUnreleased = true
                             )
@@ -1185,10 +1203,8 @@ class FolderDetailViewModel @Inject constructor(
                         _uiState.update { s ->
                             val tabs = s.tabs.toMutableList()
                             val currentRow = tabs.getOrNull(tabIndex)?.catalogRow
-                            val filteredData = result.data.filteredForRelease(
-                                hideUnreleased = s.hideUnreleasedContent,
-                                treatMissingDateAsUnreleased = true
-                            )
+                            // (A list somebody made, like the picked ones: nothing of it is left out.)
+                            val filteredData = result.data
                             val row = if (append && currentRow != null) {
                                 val existingIds = currentRow.items.map { "${it.apiType}:${it.id}" }.toHashSet()
                                 val newItems = filteredData.items.filter { "${it.apiType}:${it.id}" !in existingIds }

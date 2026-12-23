@@ -23,7 +23,9 @@ import com.nuvio.tv.domain.model.TmdbCollectionSourceType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -47,7 +49,8 @@ class TmdbCollectionSourceResolver @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val tmdbApi: TmdbApi,
     private val tmdbSettingsDataStore: TmdbSettingsDataStore,
-    private val nachosAvailability: dagger.Lazy<com.nuvio.tv.nachos.NachosAvailability>? = null
+    private val nachosAvailability: dagger.Lazy<com.nuvio.tv.nachos.NachosAvailability>? = null,
+    private val nachosCards: dagger.Lazy<com.nuvio.tv.nachos.NachosTitleCards>? = null
 ) {
     private fun string(resId: Int): String = appContext.getString(resId)
 
@@ -61,12 +64,25 @@ class TmdbCollectionSourceResolver @Inject constructor(
     }.getOrDefault(false)
 
     fun resolve(source: TmdbCollectionSource, page: Int = 1): Flow<NetworkResult<CatalogRow>> = flow {
-        val cacheKey = "$source|$page|${kidsActive()}"
+        val cacheKey = "$source|$page|${kidsActive()}|${com.nuvio.tv.nachos.NachosKeys.allCollectionTitles}"
         rowCache[cacheKey]?.takeIf { System.currentTimeMillis() - it.at < ROW_CACHE_MS }?.let {
             emit(NetworkResult.Success(it.row))
             return@flow
         }
         emit(NetworkResult.Loading)
+        // Nachos: a list of numbers shows its first titles at once and the rest as it comes.
+        val cards = nachosCards?.get()
+        if (cards != null && source.picked != null) {
+            if (page > 1) { emit(NetworkResult.Success(row(source, page, false, emptyList()))); return@flow }
+            pickedRow(cards, source).collect { (row, whole) ->
+                if (whole) {
+                    if (rowCache.size > ROW_CACHE_MAX) rowCache.clear()
+                    rowCache[cacheKey] = CachedRow(row, System.currentTimeMillis())
+                }
+                emit(NetworkResult.Success(row))
+            }
+            return@flow
+        }
         val result = runCatching {
             withContext(Dispatchers.IO) {
                 // Nachos: rows show only what's on the media server, so a page can come back with a
@@ -106,6 +122,38 @@ class TmdbCollectionSourceResolver @Inject constructor(
             }
         )
     }
+
+    /**
+     * Nachos: the titles of a list in its order, first the ones that are known. Which of them are on the
+     * media server is found out meanwhile: the others are marked, or left out when the owner wants that.
+     * The second value says that nothing more is coming.
+     */
+    private fun pickedRow(cards: com.nuvio.tv.nachos.NachosTitleCards, source: TmdbCollectionSource): Flow<Pair<CatalogRow, Boolean>> = channelFlow {
+        val language = tmdbSettingsDataStore.settings.first().language
+        val kind = if (source.mediaType == TmdbCollectionMediaType.TV) "series" else "movie"
+        val all = com.nuvio.tv.nachos.NachosKeys.allCollectionTitles
+        val kids = runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(appContext, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java).nachosKids()
+        }.getOrNull()?.takeIf { it.active.value }
+        val titles = source.picked.orEmpty().distinct().map { "$kind:tmdb:$it" }
+            // A Top 10 of the whole list needs only its first ten (a few more, for ones TMDB took away).
+            .let { list -> source.limit?.takeIf { all && kids == null }?.let { n -> list.take(n + 5) } ?: list }
+        val available = nachosAvailability?.get()
+        suspend fun made(items: List<MetaPreview>): CatalogRow {
+            val shown = kids?.filterForKids(items) ?: items
+            return row(source, 1, false, source.limit?.let(shown::take) ?: shown)
+        }
+        var last: List<MetaPreview> = emptyList()
+        cards.inParts(titles, language).collect { known ->
+            last = titles.mapNotNull(known::get)
+            // (With "only what is on the server", what isn't checked yet isn't shown yet.)
+            if (all) send(made(last) to false)
+            else if (available != null) send(made(available.filterItems(last)) to false)
+        }
+        if (!all || available == null || !available.hasServer()) { send(made(if (all || available == null) last else available.filterItems(last)) to true); return@channelFlow }
+        val there = available.known(last)
+        send(made(last.mapIndexed { i, item -> if (there[i] == false) item.copy(onServer = false) else item }) to there.none { it == null })
+    }.flowOn(Dispatchers.IO)
 
     /** One page of the source, with Netflix's chart first (page 1) and narrowed to the server. */
     private suspend fun narrowedPage(source: TmdbCollectionSource, page: Int): CatalogRow {
@@ -161,7 +209,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
         val all = if (page > 1) emptyList() else ids.distinct().flatMap { id ->
             com.nuvio.tv.nachos.NachosMdbList.items(appContext, id, kind)
         }.distinctBy { it.id }
-        return row(source = source, page = page, hasMore = false, items = all.take(400))
+        return row(source = source, page = page, hasMore = false, items = all.take(500))
     }
 
     suspend fun searchCompanies(query: String): List<TmdbCompanySearchResult> = withContext(Dispatchers.IO) {

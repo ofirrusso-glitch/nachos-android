@@ -479,7 +479,7 @@ fun PlayerScreen(
             RemoteAction.PAUSE -> { viewModel.setRemotePaused(true); true }
             RemoteAction.SEEK_BACK, RemoteAction.SEEK_FORWARD -> {
                 if (uiState.isLive) unavailable()
-                else viewModel.onEvent(PlayerEvent.OnSeekBy(if (action == RemoteAction.SEEK_FORWARD) 10_000L else -10_000L))
+                else viewModel.onEvent(PlayerEvent.OnSeekBy(com.nuvio.tv.nachos.NachosPlay.stepMs * if (action == RemoteAction.SEEK_FORWARD) 1 else -1))
                 true
             }
             RemoteAction.NEXT_CHAPTER, RemoteAction.PREVIOUS_CHAPTER -> {

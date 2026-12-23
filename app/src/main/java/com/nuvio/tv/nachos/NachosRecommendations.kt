@@ -242,8 +242,10 @@ class NachosRecommendations @Inject constructor(
             logo = null,
             description = overview?.takeIf { it.isNotBlank() },
             releaseInfo = (if (series) firstAirDate else releaseDate)?.take(4),
+            released = (if (series) firstAirDate else releaseDate)?.takeIf { it.isNotBlank() },
             imdbRating = voteAverage?.toFloat(),
-            genres = emptyList()
+            voteCount = voteCount,
+            genres = NachosGenres.names(genreIds, nachosAppLanguage() == "he")
         )
     }
 

@@ -125,5 +125,6 @@ interface NachosKidsEntryPoint {
     fun nachosRecommendations(): NachosRecommendations
     fun nachosCollections(): NachosCollections
     fun nachosHistorySync(): NachosHistorySync
+    fun nachosTitleCards(): NachosTitleCards
     fun serverMatcher(): com.nuvio.tv.data.mediaserver.ServerMatcher
 }

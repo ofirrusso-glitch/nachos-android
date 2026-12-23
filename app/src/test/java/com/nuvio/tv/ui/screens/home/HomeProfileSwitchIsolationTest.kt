@@ -79,8 +79,12 @@ class HomeProfileSwitchIsolationTest {
     private val created = mutableListOf<HomeViewModel>()
     private val tempDirs = mutableListOf<File>()
 
+    @org.junit.Before
+    fun nachosParts() = NachosHomeParts.install()
+
     @After
     fun tearDown() = runBlocking {
+        NachosHomeParts.remove()
         created.forEach { it.cancelScope() }
         created.clear()
         tempDirs.forEach { it.deleteRecursively() }

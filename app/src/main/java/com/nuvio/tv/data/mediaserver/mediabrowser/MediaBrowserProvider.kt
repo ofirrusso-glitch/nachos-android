@@ -289,6 +289,24 @@ internal abstract class MediaBrowserProvider(
         )
     }
 
+    override suspend fun extras(session: ServerSession, itemId: String): List<com.nuvio.tv.domain.model.MetaTrailer> {
+        val item = itemEndpoint(session.userId, itemId)
+        // Both answer with a plain list of items, on Jellyfin and on Emby.
+        suspend fun list(name: String) = runCatching {
+            client.get(session.apiRoot, "${item.path}/$name", kotlinx.serialization.builtins.ListSerializer(BaseItem.serializer()), session.token, item.query)
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
+        val trailers = list("LocalTrailers").map { it to "Trailer" }
+        val others = list("SpecialFeatures").filterNot { it.extraType.equals("ThemeVideo", ignoreCase = true) || it.extraType.equals("ThemeSong", ignoreCase = true) }.map { it to (it.extraType ?: "Clip") }
+        return (trailers + others).distinctBy { it.first.id }.map { (video, type) ->
+            val path = pathSegment(video.id)
+            com.nuvio.tv.domain.model.MetaTrailer(
+                source = "server", type = type, name = video.name,
+                url = buildUrl(session.apiRoot, "/Videos/$path/stream", mapOf("static" to "true", API_KEY to session.token)),
+                thumbnail = video.imageTags["Primary"]?.let { tag -> buildUrl(session.apiRoot, "/Items/$path/Images/Primary", mapOf("tag" to tag, "maxWidth" to "640")) }
+            )
+        }
+    }
+
     override suspend fun externalIdIndex(
         session: ServerSession,
         library: ServerLibrary,

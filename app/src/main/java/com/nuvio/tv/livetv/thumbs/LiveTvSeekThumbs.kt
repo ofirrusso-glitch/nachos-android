@@ -34,7 +34,10 @@ fun LiveTvSeekThumbsHook(viewModel: com.nuvio.tv.livetv.ui.LiveTvViewModel) {
             delay(500)
         }
     }
-    DisposableEffect(Unit) { onDispose { SeekThumbs.close(SeekThumbs.Owner.LIVE) } }
+    DisposableEffect(Unit) {
+        com.nuvio.tv.nachos.NachosPlay.watching = true
+        onDispose { com.nuvio.tv.nachos.NachosPlay.watching = false; SeekThumbs.close(SeekThumbs.Owner.LIVE) }
+    }
 }
 
 /** What the player was doing at the last look (read on the main thread, used by the engine's). */

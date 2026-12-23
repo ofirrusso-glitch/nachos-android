@@ -150,10 +150,13 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         }
         MemoryBudget.init(this)
         com.nuvio.tv.nachos.NachosKeys.load(this)
+        com.nuvio.tv.nachos.NachosWrongIds.load(java.io.File(filesDir, "nachos_wrong_ids.json"))
         com.nuvio.tv.livetv.sports.SportsLeagueLogos.install(this)
         com.nuvio.tv.core.player.PlaybackDeviceSupport.init(this)
         super.onCreate()
         CustomInjection.inject(this)
+        // The posters ask it for their ratings from the first drawing on.
+        dagger.hilt.android.EntryPointAccessors.fromApplication(this, com.nuvio.tv.nachos.NachosKidsEntryPoint::class.java).nachosTitleCards()
         com.nuvio.tv.settings.sharing.SharingPolicy.bindAccount(
             { sharingAuth.currentUserId.orEmpty() },
             { account -> sharingPrefs.getString(com.nuvio.tv.settings.sharing.SharingPolicy.KEY+"_"+account,null) },

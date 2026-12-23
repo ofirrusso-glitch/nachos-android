@@ -32,14 +32,16 @@ interface TmdbApi {
     suspend fun getMovieVideos(
         @Path("movie_id") movieId: Int,
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_video_language") alsoLanguages: String? = null
     ): Response<TmdbVideosResponse>
 
     @GET("tv/{tv_id}/videos")
     suspend fun getTvVideos(
         @Path("tv_id") tvId: Int,
         @Query("api_key") apiKey: String,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_video_language") alsoLanguages: String? = null
     ): Response<TmdbVideosResponse>
 
     @GET("movie/{movie_id}")
@@ -184,6 +186,13 @@ interface TmdbApi {
         @Path(value = "path", encoded = true) path: String,
         @retrofit2.http.QueryMap params: Map<String, String>
     ): Response<TmdbDiscoverResponse>
+
+    /** Nachos: only when a title came out: "tv/7969", "movie/603", or "find/tt1314267". */
+    @GET("{path}")
+    suspend fun nachosDates(
+        @Path(value = "path", encoded = true) path: String,
+        @retrofit2.http.QueryMap params: Map<String, String>
+    ): Response<NachosTmdbDates>
 
     @GET("trending/{media_type}/week")
     suspend fun getTrending(
@@ -853,3 +862,13 @@ data class TmdbNetworkDetailsResponse(
     @Json(name = "logo_path") val logoPath: String? = null,
     @Json(name = "origin_country") val originCountry: String? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class NachosTmdbDates(
+    @Json(name = "release_date") val released: String? = null,
+    @Json(name = "first_air_date") val aired: String? = null,
+    @Json(name = "movie_results") val movies: List<NachosTmdbDates>? = null,
+    @Json(name = "tv_results") val shows: List<NachosTmdbDates>? = null
+) {
+    val date: String? get() = (released ?: aired)?.takeIf { it.isNotBlank() }
+}
