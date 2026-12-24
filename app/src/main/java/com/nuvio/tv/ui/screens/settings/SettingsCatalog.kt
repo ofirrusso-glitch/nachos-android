@@ -48,7 +48,7 @@ internal fun visibleSettingsCategories(
 ): List<SettingsCategory> = SettingsCategory.entries.filter { category ->
     when (category) {
         // Nachos: the Nachos account page (who is signed in, sources and their status).
-        SettingsCategory.ACCOUNT -> isPrimaryProfile
+        SettingsCategory.ACCOUNT -> true // every profile, as on Apple
         // Manage Profiles lives on Profiles & Sync now.
         SettingsCategory.PROFILES -> false
         SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable

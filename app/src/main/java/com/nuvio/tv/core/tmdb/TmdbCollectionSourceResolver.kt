@@ -40,7 +40,7 @@ data class TmdbSourceImportMetadata(
 )
 
 private const val MIN_ROW_ITEMS = 14
-private const val MAX_FILL_PAGES = 5
+private const val MAX_FILL_PAGES = 24
 private const val ROW_CACHE_MS = 20 * 60 * 1000L
 private const val ROW_CACHE_MAX = 300
 
@@ -91,9 +91,9 @@ class TmdbCollectionSourceResolver @Inject constructor(
                 var row = narrowedPage(source, page)
                 var last = page
                 val wanted = source.limit ?: MIN_ROW_ITEMS
-                // Two following pages at a time, so a short row fills in about half the time.
+                // Two following pages at a time, then five, so a small library's rows fill quickly too.
                 while (row.items.size < wanted && row.hasMore && last - page < MAX_FILL_PAGES) {
-                    val pages = (last + 1..minOf(last + 2, page + MAX_FILL_PAGES)).toList()
+                    val pages = (last + 1..minOf(last + (if (last == page) 2 else 5), page + MAX_FILL_PAGES)).toList()
                     val nextRows = kotlinx.coroutines.coroutineScope {
                         pages.map { p -> async { runCatching { narrowedPage(source, p) }.getOrNull() } }.map { it.await() }
                     }

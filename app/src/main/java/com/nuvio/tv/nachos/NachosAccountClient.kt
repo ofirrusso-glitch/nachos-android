@@ -219,6 +219,15 @@ class NachosAccountClient @Inject constructor() {
     suspend fun my(session: NachosSession, profileId: Int, language: String): String =
         post("/functions/v1/nachos", buildJsonObject { put("action", "my"); put("profile", profileId); put("language", language) }, session.accessToken).toString()
 
+    /** Titles the account knows a Hebrew-dubbed copy of. */
+    suspend fun dubbedList(session: NachosSession): Set<String> =
+        (rpc(session, "nachos_dubbed_list", buildJsonObject { }) as? kotlinx.serialization.json.JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+
+    suspend fun dubbedMark(session: NachosSession, item: String, available: Boolean) {
+        rpc(session, "nachos_dubbed_mark", buildJsonObject { put("p_item", item); put("p_available", available) })
+    }
+
     /** Throws when the owner doesn't let this person download (or this device isn't theirs any more). */
     suspend fun downloadAllowed(session: NachosSession, deviceId: String) {
         rpc(session, "nachos_download_allowed", buildJsonObject { put("p_device_id", deviceId) })

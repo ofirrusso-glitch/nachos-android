@@ -340,7 +340,8 @@ class CollectionsDataStore @Inject constructor(
                 type = type,
                 catalogId = catalogId,
                 genre = genre,
-                ranked = ranked
+                ranked = ranked,
+                title = title
             )
             is TmdbCollectionSource -> if (picked != null) SerializableSource(
                 provider = "nachos",
@@ -501,7 +502,8 @@ class CollectionsDataStore @Inject constructor(
                     type = sourceType,
                     catalogId = sourceCatalogId,
                     genre = genre,
-                    ranked = ranked
+                    ranked = ranked,
+                    title = title?.trim()?.takeIf { it.isNotEmpty() }
                 )
             }
         }

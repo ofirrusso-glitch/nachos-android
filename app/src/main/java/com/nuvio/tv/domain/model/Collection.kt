@@ -20,7 +20,9 @@ data class AddonCatalogCollectionSource(
     val catalogId: String,
     val genre: String? = null,
     /** Nachos: this list is a Top 10 (its cards show their places); null: not said. */
-    val ranked: Boolean? = null
+    val ranked: Boolean? = null,
+    /** Nachos: the owner's name for the list; null: the add-on's own. */
+    val title: String? = null
 ) : CollectionSource
 
 @Immutable

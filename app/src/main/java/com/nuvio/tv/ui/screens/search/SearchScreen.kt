@@ -807,6 +807,13 @@ fun SearchScreen(
                 )
             }
 
+            // Nachos: Telegram videos found by the text sent with them, and the Hebrew-dubbed list.
+            item(key = "nachos_telegram") {
+                com.nuvio.tv.nachos.NachosTelegramSearch(uiState.submittedQuery) { url, title ->
+                    onPlayOnDemand(url, title, "movie", null, "", title, null, null, null)
+                }
+            }
+
             // Modern Interface: the tabs under the search box and the gear for the search settings.
             if (muiSearch != null) {
                 item(key = "mui_search_tabs") {

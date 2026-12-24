@@ -617,9 +617,10 @@ class StreamRepositoryImpl @Inject constructor(
 
     /** An empty answer, an error (401, 502, 503…) or no answer in time all mean the same: no source. */
     private suspend fun nachosStreamGramVideos(addon: Addon, type: String, videoId: String): List<Stream> = try {
-        val answer = withTimeoutOrNull(NachosStreamGram.waitMs()) { getStreamsFromAddon(addon, type, videoId) }
+        val answer = withTimeoutOrNull(NachosStreamGram.TIMEOUT_MS) { getStreamsFromAddon(addon, type, videoId) }
         NachosStreamGram.answered(answer is NetworkResult.Success)
         NachosStreamGram.videos((answer as? NetworkResult.Success)?.data.orEmpty())
+            .also { com.nuvio.tv.nachos.NachosDubMemory.learn(videoId, it) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

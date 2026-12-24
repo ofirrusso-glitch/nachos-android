@@ -2081,7 +2081,7 @@ private fun MetaDetailsContent(
     // Nachos: trailers and what else there is have their own row right under the title's information.
     val videoRow = remember(meta.trailers, serverExtras) { com.nuvio.tv.nachos.NachosVideoRules.row(serverExtras, meta.trailers) }
     val hasVideoRow = videoRow.isNotEmpty()
-    val underHeroFocusRequester = if (hasVideoRow) trailerSectionFocusRequester else heroPlayFocusRequester
+    val underHeroFocusRequester = heroPlayFocusRequester
     val showEpisodeImdbRatings = detailImdbRatingsVisibility.showEpisodeRatings
     val visibleEpisodeImdbRatings = remember(
         episodeImdbRatings,
@@ -2221,7 +2221,7 @@ private fun MetaDetailsContent(
 
         // Keep late watch-progress updates from replacing the focused row on entry.
         onEntryEpisodeSeasonSelected(entryFocusSeason)
-        listState.scrollToItem(if (hasVideoRow) 2 else 1)
+        listState.scrollToItem(1)
         entryEpisodeFocusPending = false
         initialHeroFocusRequested = true
         initialEpisodeScrollDone = true
@@ -2268,6 +2268,7 @@ private fun MetaDetailsContent(
     }
     val commentsUpFocusRequester = when {
         shouldSplitCollection && collection.isNotEmpty() -> collectionSectionFocusRequester
+        hasVideoRow -> trailerSectionFocusRequester
         hasVisiblePeopleSection -> when (activePeopleTab) {
             PeopleSectionTab.CAST -> castSectionFocusRequester
             PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
@@ -2797,25 +2798,6 @@ private fun MetaDetailsContent(
                 }
             }
 
-            if (hasVideoRow) item(key = "videos", contentType = "horizontal_row") {
-                TrailerSection(
-                    trailers = videoRow,
-                    title = stringResource(R.string.nachos_videos),
-                    fallbackThumbnail = meta.backdropUrl,
-                    listState = trailerListState,
-                    posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                    upFocusRequester = heroPlayFocusRequester,
-                    sectionFocusRequester = trailerSectionFocusRequester,
-                    restoreTrailerId = if (restoreSharedTrailerFocusToken > 0) selectedSharedTrailer?.playbackKey else null,
-                    restoreFocusToken = restoreSharedTrailerFocusToken,
-                    lastFocusedTrailerId = lastFocusedTrailerId,
-                    onLastFocusedTrailerIdChange = { lastFocusedTrailerId = it },
-                    onRestoreFocusHandled = onSharedTrailerFocusRestored,
-                    windowResetKey = meta.id,
-                    onTrailerClick = onSharedTrailerSelected
-                )
-            }
-
             // Season tabs and episodes for series
             val showSeasonTabs = isSeries && seasons.isNotEmpty() && !(seasons.size == 1 && meta.apiType.equals("other", ignoreCase = true))
             val showEpisodesRow = isSeries && seasons.isNotEmpty()
@@ -2967,7 +2949,7 @@ private fun MetaDetailsContent(
                                 onEpisodeFocused = { episodeId ->
                                     lastFocusedEpisodeIdBySeason[rowSeason] = episodeId
                                     if (lastDetailDpadKey == KeyEvent.KEYCODE_DPAD_UP && !showSeasonTabs) {
-                                        val episodeListItemIndex = 1 + (if (hasVideoRow) 1 else 0) + if (showSeasonTabs) 1 else 0
+                                        val episodeListItemIndex = 1 + if (showSeasonTabs) 1 else 0
                                         val episodeItem = listState.layoutInfo.visibleItemsInfo
                                             .firstOrNull { it.index == episodeListItemIndex }
                                         if (episodeItem == null || episodeItem.offset < 0) {
@@ -3176,6 +3158,35 @@ private fun MetaDetailsContent(
                 }
             }
             
+            // Nachos: trailers and extras stand under the actors.
+            if (hasVideoRow) item(key = "videos", contentType = "horizontal_row") {
+                TrailerSection(
+                    trailers = videoRow,
+                    title = stringResource(R.string.nachos_videos),
+                    fallbackThumbnail = meta.backdropUrl,
+                    listState = trailerListState,
+                    posterCardCornerRadius = posterCardCornerRadiusDp.dp,
+                    upFocusRequester = when {
+                        hasVisiblePeopleSection -> when (activePeopleTab) {
+                            PeopleSectionTab.CAST -> castSectionFocusRequester
+                            PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
+                            PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
+                            PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
+                            PeopleSectionTab.TRAILER -> underHeroFocusRequester
+                        }
+                        else -> seasonDownFocusRequester ?: underHeroFocusRequester
+                    },
+                    sectionFocusRequester = trailerSectionFocusRequester,
+                    restoreTrailerId = if (restoreSharedTrailerFocusToken > 0) selectedSharedTrailer?.playbackKey else null,
+                    restoreFocusToken = restoreSharedTrailerFocusToken,
+                    lastFocusedTrailerId = lastFocusedTrailerId,
+                    onLastFocusedTrailerIdChange = { lastFocusedTrailerId = it },
+                    onRestoreFocusHandled = onSharedTrailerFocusRestored,
+                    windowResetKey = meta.id,
+                    onTrailerClick = onSharedTrailerSelected
+                )
+            }
+
             // Collection as separate section when there are too many tabs
             if (shouldSplitCollection && collection.isNotEmpty()) {
                 item(key = "collection_section", contentType = "horizontal_row") {
@@ -3184,7 +3195,7 @@ private fun MetaDetailsContent(
                         listState = collectionListState,
                         title = collectionName ?: strTabCollection,
                         posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                        upFocusRequester = if (hasVisiblePeopleSection) {
+                        upFocusRequester = if (hasVideoRow) trailerSectionFocusRequester else if (hasVisiblePeopleSection) {
                             when (activePeopleTab) {
                                 PeopleSectionTab.CAST -> castSectionFocusRequester
                                 PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester

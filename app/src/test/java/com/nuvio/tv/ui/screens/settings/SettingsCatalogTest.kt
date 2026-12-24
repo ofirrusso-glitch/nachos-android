@@ -40,7 +40,7 @@ class SettingsCatalogTest {
             isDebugBuild = false
         )
 
-        assertFalse(SettingsCategory.ACCOUNT in categories)
+        assertTrue(SettingsCategory.ACCOUNT in categories) // Nachos: every profile has it
         assertFalse(SettingsCategory.PROFILES in categories)
         assertEquals(listOf(SettingsCategory.SEARCH, SettingsCategory.APPEARANCE), categories.take(2))
     }

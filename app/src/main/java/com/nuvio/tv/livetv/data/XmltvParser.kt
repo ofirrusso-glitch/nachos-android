@@ -160,8 +160,16 @@ object XmltvParser {
                 break
             }
         }
+        for (i in programs.indices) {
+            val p = programs[i]
+            if (p.stopMs > p.startMs) continue
+            val next = (i + 1 until programs.size).firstOrNull { programs[it].startMs > p.startMs }?.let { programs[it].startMs }
+            programs[i] = p.copy(stopMs = next?.let { minOf(it, p.startMs + OPEN_END_MAX_MS) } ?: (p.startMs + 3_600_000L))
+        }
         return programs
     }
+
+    private const val OPEN_END_MAX_MS = 6 * 3_600_000L
 
     private fun readChannel(parser: XmlPullParser): XmltvChannel? {
         val id = parser.getAttributeValue(null, "id") ?: run { skip(parser); return null }
@@ -190,7 +198,10 @@ object XmltvParser {
         val providerProgramId = parser.getAttributeValue(null, "stalker-id")
         val providerSourceIdentity = providerIdentities.share(parser.getAttributeValue(null, "stalker-source"))
         val start = parseTime(parser.getAttributeValue(null, "start"))
-        val stop = parseTime(parser.getAttributeValue(null, "stop"))
+        val givenStop = parseTime(parser.getAttributeValue(null, "stop"))
+        // Nachos: "stop" may be left out. Such a show is stored with no length and ends at the channel's
+        // next one (see orderedPrograms); it used to be dropped, which emptied whole channels.
+        val stop = givenStop ?: start?.let { if (it > windowStart - OPEN_END_MAX_MS) maxOf(it, windowStart + 1) else null }
         if (start == null || stop == null || stop <= windowStart || start >= windowEnd) {
             skipProgramme(parser)
             return null
@@ -275,7 +286,7 @@ object XmltvParser {
         }
         return EpgProgram(
             startMs = start,
-            stopMs = stop,
+            stopMs = givenStop ?: start,
             // Repeated words (titles, categories, icon links) are stored once instead of once per
             // show, and very long descriptions are cut: a big guide held several hundred thousand
             // listings in memory, which is what made huge playlists freeze.

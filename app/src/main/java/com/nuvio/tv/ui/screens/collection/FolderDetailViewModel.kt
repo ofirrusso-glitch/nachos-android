@@ -117,8 +117,14 @@ data class FolderTab(
     /** Nachos: this list is a Top 10. */
     val ranked: Boolean = false
 ) {
-    /** The loaded row, marked as a Top 10 when the list is one. */
-    val row: CatalogRow? get() = catalogRow?.let { if (it.ranked == ranked) it else it.copy(ranked = ranked) }
+    /**
+     * The loaded row, marked as a Top 10 when the list is one, and always under a name: the owner's
+     * (the tab's), else the list's own, else what it holds.
+     */
+    val row: CatalogRow? get() = catalogRow?.let { loaded ->
+        val name = label.ifBlank { loaded.catalogName }.ifBlank { typeLabel }
+        if (loaded.ranked == ranked && loaded.catalogName == name) loaded else loaded.copy(ranked = ranked, catalogName = name)
+    }
 }
 
 data class FolderDetailGridFocusState(
@@ -322,8 +328,8 @@ class FolderDetailViewModel @Inject constructor(
                         val labels = buildAddonTabLabels(source, catalog?.name)
                         Triple(labels.first, labels.second, catalog?.apiType ?: source.type)
                     }
-                    is TmdbCollectionSource -> Triple(source.title, buildTmdbTypeLabel(source), source.mediaType.value.toCollectionRawType())
-                    is TraktCollectionSource -> Triple(source.title, buildTraktTypeLabel(source), source.mediaType.value.toCollectionRawType())
+                    is TmdbCollectionSource -> Triple(source.title.ifBlank { nachosKindName(source.mediaType == com.nuvio.tv.domain.model.TmdbCollectionMediaType.TV) }, buildTmdbTypeLabel(source), source.mediaType.value.toCollectionRawType())
+                    is TraktCollectionSource -> Triple(source.title.ifBlank { buildTraktTypeLabel(source) }, buildTraktTypeLabel(source), source.mediaType.value.toCollectionRawType())
                 }
                 // Generate placeholder CatalogRow with shimmer items for Modern/Classic follow-layout
                 val placeholderRow = if (useShimmerPlaceholders) {
@@ -1244,12 +1250,17 @@ class FolderDetailViewModel @Inject constructor(
         }
     }
 
+    private fun nachosKindName(series: Boolean): String =
+        appContext.getString(if (series) R.string.type_series_plural else R.string.type_movies)
+
     private fun buildAddonTabLabels(source: AddonCatalogCollectionSource, catalogName: String?): Pair<String, String> {
         val typeLabel = when (source.type.lowercase()) {
             "movie" -> appContext.getString(R.string.type_movies)
             "series" -> appContext.getString(R.string.type_series_plural)
             else -> source.type.replaceFirstChar { it.uppercase() }
         }
+        // Nachos: the owner's own name for the list wins, as in the Apple apps.
+        source.title?.takeIf { it.isNotBlank() }?.let { return it to typeLabel }
         val baseName = if (!catalogName.isNullOrBlank()) {
             catalogName.replaceFirstChar { it.uppercase() }
         } else {

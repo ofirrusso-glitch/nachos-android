@@ -17,6 +17,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -70,6 +71,7 @@ class NachosAccountManager @Inject constructor(
     private val layoutPrefs: dagger.Lazy<com.nuvio.tv.data.local.LayoutPreferenceDataStore>
 ) {
     private val prefs = context.getSharedPreferences("nachos_backend_account", Context.MODE_PRIVATE)
+    init { NachosDubMemory.init(context) }
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -361,25 +363,40 @@ class NachosAccountManager @Inject constructor(
         val statuses = mutableListOf<NachosSourceStatus>()
         runCatching { applyLanguage(config) }.onFailure { Log.w(TAG, "Language not applied: ${it.javaClass.simpleName}") }
         runCatching { applyPlayerPreferences(config) }.onFailure { Log.w(TAG, "Preferences not applied: ${it.javaClass.simpleName}") }
-        runCatching { applyApp(session, config) }.onFailure { Log.w(TAG, "App settings not applied: ${it.javaClass.simpleName}") }
+        // The keys Home needs, then who is watching: both are immediate.
+        config.app?.tmdbKey?.takeIf { it.isNotBlank() && it != NachosKeys.tmdb }?.let { NachosKeys.setTmdb(context, it) }
         runCatching { applyProfiles(session, config) }.onFailure { Log.w(TAG, "Profiles not applied: ${it.javaClass.simpleName}") }
-        // Each kind on its own, so one that fails doesn't keep the others from being added.
-        runCatching { applyServers(session, config, statuses) }.onFailure {
-            if (it is CancellationException) throw it
-            if (it is NachosAccountException && it.endsAccess) throw it
-            Log.w(TAG, "Servers not applied: ${it.javaClass.simpleName}")
-            statuses += NachosSourceStatus("", "server", NachosSourceStatus.State.PROBLEM, "not_applied")
+        // The media server doesn't wait for collections, posters and today's list any more (dozens of requests
+        // the first time): Home shows the server's titles, so it is what the first start is about.
+        kotlinx.coroutines.coroutineScope {
+            val appSettings = async {
+                runCatching { applyApp(session, config) }.onFailure {
+                    if (it is CancellationException) throw it
+                    Log.w(TAG, "App settings not applied: ${it.javaClass.simpleName}")
+                }
+            }
+            // Each kind on its own, so one that fails doesn't keep the others from being added.
+            runCatching { applyServers(session, config, statuses) }.onFailure {
+                if (it is CancellationException) throw it
+                if (it is NachosAccountException && it.endsAccess) throw it
+                Log.w(TAG, "Servers not applied: ${it.javaClass.simpleName}")
+                statuses += NachosSourceStatus("", "server", NachosSourceStatus.State.PROBLEM, "not_applied")
+            }
+            runCatching { applyAddons(config, statuses) }.onFailure {
+                if (it is CancellationException) throw it
+                Log.w(TAG, "Add-ons not applied: ${it.javaClass.simpleName}")
+            }
+            runCatching { applyIptv(config, statuses) }.onFailure {
+                if (it is CancellationException) throw it
+                Log.w(TAG, "Live TV not applied: ${it.javaClass.simpleName}")
+                statuses += NachosSourceStatus("", "iptv", NachosSourceStatus.State.PROBLEM, "not_applied")
+            }
+            mutableSources.value = statuses.toList()
+            appSettings.await()
         }
-        runCatching { applyAddons(config, statuses) }.onFailure {
-            if (it is CancellationException) throw it
-            Log.w(TAG, "Add-ons not applied: ${it.javaClass.simpleName}")
-        }
-        runCatching { applyIptv(config, statuses) }.onFailure {
-            if (it is CancellationException) throw it
-            Log.w(TAG, "Live TV not applied: ${it.javaClass.simpleName}")
-            statuses += NachosSourceStatus("", "iptv", NachosSourceStatus.State.PROBLEM, "not_applied")
-        }
-        mutableSources.value = statuses
+        // Told again now that the add-ons are in: a list from one of them isn't "missing".
+        tellShown(session, dagger.hilt.android.EntryPointAccessors.fromApplication(
+            context.applicationContext, NachosKidsEntryPoint::class.java).nachosCollections())
     }
 
     /**
@@ -438,14 +455,16 @@ class NachosAccountManager @Inject constructor(
                 Log.w(TAG, "Collections not applied: ${it.javaClass.simpleName}")
             }
         // The posters the owner made. A server without them yet (an older setup) has none.
-        runCatching {
+        // These three are extras on the screen: they arrive when they arrive.
+        scope.launch { syncDubbed(session) }
+        scope.launch { refreshToday(session) }
+        scope.launch { runCatching {
             val answer = client.postersInUse(session, NachosPosterLibrary.version)
             NachosPosterLibrary.set(context, answer) { client.publicFile("nachos-posters", it) }
         }.onFailure {
             if (it is CancellationException) throw it
             Log.w(TAG, "Posters not applied: ${it.javaClass.simpleName}")
-        }
-        refreshToday(session)
+        } }
         if (NachosKeys.tmdb.isBlank()) return
         // Everything from TMDB, always in the app's own language.
         val language = nachosAppLanguage()
@@ -457,6 +476,23 @@ class NachosAccountManager @Inject constructor(
         if (!current.useDetails) tmdbSettings.setUseDetails(true)
         if (!current.useEpisodes) tmdbSettings.setUseEpisodes(true)
         if (current.language != language) tmdbSettings.setLanguage(language)
+    }
+
+    /** Dubbed titles known to the account come here, and what only this TV knows goes there. */
+    private suspend fun syncDubbed(session: NachosSession) {
+        NachosDubMemory.init(context)
+        try {
+            val gone = NachosDubMemory.gone()
+            gone.forEach { client.dubbedMark(session, it, false) }
+            val remote = client.dubbedList(session)
+            (NachosDubMemory.known() - remote).take(200).forEach { client.dubbedMark(session, it, true) }
+            NachosDubMemory.merge(remote, gone)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A server without 4-nachos-dubbed.sql: remembered on this TV only.
+            Log.d(TAG, "Dubbed titles not shared: ${e.javaClass.simpleName}")
+        }
     }
 
     /** Today's places on the posters: asked for at most every six hours, one small answer for all of them. */
@@ -481,7 +517,6 @@ class NachosAccountManager @Inject constructor(
         }
         // (Cheap when nothing changed; a new Home layout can ask for other built-in collections.)
         collections.ensure(profileManager.get().activeProfileId.value)
-        tellShown(session, collections)
     }
 
     /** Tells the dashboard what this TV really made of the published collections, when that changed. */

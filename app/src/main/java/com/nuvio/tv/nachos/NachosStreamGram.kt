@@ -11,10 +11,10 @@ import com.nuvio.tv.domain.model.Stream
 object NachosStreamGram {
     const val ADDON_ID = "community.telegram-stream-addon"
     /** Asked alongside the other sources; this is the longest anyone waits for it. */
-    const val TIMEOUT_MS = 12_000L
+    const val TIMEOUT_MS = 20_000L
     /** After it didn't answer (the computer it runs on is asleep, say), wait much less for a while. */
-    private const val SHORT_TIMEOUT_MS = 3_000L
-    private const val SHORT_FOR_MS = 10 * 60_000L
+    private const val SHORT_TIMEOUT_MS = 10_000L
+    private const val SHORT_FOR_MS = 2 * 60_000L
     @Volatile private var silentAt = 0L
 
     fun waitMs(now: Long = System.currentTimeMillis()): Long = if (now - silentAt < SHORT_FOR_MS) SHORT_TIMEOUT_MS else TIMEOUT_MS
